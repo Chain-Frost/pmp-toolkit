@@ -39,6 +39,9 @@ only-include = [
     "pyproject.toml",
     "src/pmp_toolkit/__init__.py",
     "src/pmp_toolkit/cli.py",
+    "src/pmp_toolkit/core/__init__.py",
+    "src/pmp_toolkit/core/models.py",
+    "src/pmp_toolkit/core/codec.py",
     "src/pmp_toolkit/py.typed",
 ]
 
@@ -46,6 +49,9 @@ only-include = [
 only-include = [
     "src/pmp_toolkit/__init__.py",
     "src/pmp_toolkit/cli.py",
+    "src/pmp_toolkit/core/__init__.py",
+    "src/pmp_toolkit/core/models.py",
+    "src/pmp_toolkit/core/codec.py",
     "src/pmp_toolkit/py.typed",
 ]
 sources = ["src"]

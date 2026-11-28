@@ -71,9 +71,11 @@ availability before engineering release. The 2-million-coordinate limit avoids
 unbounded segmentization. Support real holes and multipolygon components.
 
 Point/area retains declared area and representative role. A point estimate
-may have zero area. Explicit circle/ellipse uses local ellipsoidal equal-area
-projection centred on the representative coordinate, 256 vertices, orientation
-clockwise from true north and polygon area correction. Record both the declared
+may have zero area. Explicit circle/ellipse uses a local GDA2020 ellipsoidal
+equal-area projection centred on the inverse-projected working sample, 256
+vertices, orientation clockwise from true north and polygon area correction.
+This avoids datum offsets from independent source-to-WGS84 and source-to-GDA2020
+paths; the projected footprint must cover its representative point. Record both the declared
 area and actual projected footprint area. An approximate footprint is always
 screening, even if it is wholly inside an eligibility zone. Manual area
 retains its value and optional evidence ID; no location is inferred.
@@ -88,7 +90,11 @@ geometry digest for pure point/manual. A geometry digest is exact normalized
 encoding identity, not equivalence across different CRS, vertex
 densification, library versions or datum transformations. GIS library versions
 are recorded; exact operation/grid and build identities must be included in
-engineering release evidence (#20). Keep local file names private in public
+engineering release evidence (#20). PROJ can choose different transformations
+according to coordinate location and installed grids, even with ballpark
+operations disabled. A vectorized transformer’s last-used operation alone is
+not proof that all vertices used that operation. Do not claim operation/grid
+reproducibility or a fixed datum accuracy from library versions alone. Keep local file names private in public
 reports. File hashing before/after reading detects ordinary changes, not an
 adversarial or concurrent-writer snapshot guarantee.
 
@@ -113,7 +119,10 @@ overlap, boundary contact/uncertainty, representative points and approximate
 footprints remain UNCERTAIN. Whole polygons strictly inside qualified regions
 may be APPLICABLE; READY refers to supplied zone evidence alone, not
 calculation inputs or implementation. Overlap and coverage fractions use the
-working polygon area, not BoM grid-point inclusion. Do not conflate the two.
+working polygon area, not BoM grid-point inclusion. Exact containment and
+disjointness return 1 and 0; partial-intersection fractions are numerical
+diagnostics. An out-of-range overlay fraction is rejected rather than silently
+clipped. Do not conflate polygon and grid-point inclusion.
 
 GSAM/WCTas remain external/unimplemented. Actual GSDM/GTSMR duration regions,
 seasons, area bounds, transition conventions, inclusion/interpolation and
@@ -137,3 +146,47 @@ contract. Independently qualify real zone boundaries and source coverage;
 test native centre inclusion and fractional-cell aggregation in the relevant
 raster work package (do not infer these from polygon intersection). No
 scientific or distribution readiness is claimed by this initial interface.
+
+### Independent acceptance probes (2026-11-28)
+
+Reviewed the original PR head `dc639c4b0676cea1a02e806434b1c648a454b8c9`
+using synthetic data only. Standalone Linux Python 3.13.5 probes used NumPy
+2.3.5, Shapely 2.1.2 / GEOS 3.13.1, PyProj 3.7.2 / PROJ 9.5.1,
+and Pyogrio 0.12.1 / GDAL 3.11.4. PROJ network access was disabled.
+These probes reproduced the projection and overlay algorithms; they were not
+a full repository or installed-wheel run.
+
+- Against dense GRS80 geodesic areas, regular geographic and projected cases
+  (including holes and multipart) differed by at most 0.00124 ppm at the
+  original sampling resolution. Finer sampling improved regular-case results
+  by roughly two orders of magnitude. Rotated MGA55 strips of 2 km and 100 km
+  length with 1 cm width remained valid; discrepancy against dense geodesic
+  integration was approximately -6.95 and -0.93 ppm, respectively. Very thin
+  geometries remain numerically sensitive; these are case-specific results,
+  not a general accuracy bound.
+- At synthetic longitude 145, latitude -38, the independent WGS84 footprint
+  route displaced the origin from the resolved GDA94 sample by 1.542 m
+  (AGD66: 3.181 m). A 1 square metre footprint excluded the sample. A
+  GDA2020-centred local LAEA reduced the origin mismatch below 1 micrometre in
+  six tested CRSs; the 24 corrected circle/ellipse probes (1 square metre to
+  10,000 square kilometres) had at most 0.00134 ppm area discrepancy.
+- A covered rotated thin polygon produced a raw overlay ratio
+  1.0000000011606454. Exact containment now yields 1.0. Two-sided boundary
+  uncertainty and incomplete coverage have explicit regression cases.
+- A synthetic Shapefile encoding-sidecar change (UTF-8 to CP1252) changed its
+  SHA-256 while the ASCII ID and WKB remained unchanged. Regression coverage
+  checks every contributing file digest and unchanged geometry identity.
+- Normalized WKB was stable under ring reversal and multipart ordering in
+  the synthetic probes. Source/working identities remain exact encoding
+  fingerprints, not cross-CRS or cross-version equivalence claims.
+- The available GDA94 to GDA2020 Helmert operation reported 0.01 m nominal
+  accuracy, whereas the WGS84 route reported 3 m nominal accuracy. The
+  conformal and conformal-plus-distortion Australian grid files were absent
+  in this runtime. Nominal operation accuracy is not an observed control
+  point residual. Exact pipeline selection across vertices, grid checksums,
+  grid-enabled comparisons and independently surveyed datum controls remain
+  unverified.
+
+Native Windows Python 3.11/3.14 GIS-extra installation, installed-wheel
+execution and exact-head test results remain required before GIS acceptance.
+No authoritative zone rules or restricted reference data were used.

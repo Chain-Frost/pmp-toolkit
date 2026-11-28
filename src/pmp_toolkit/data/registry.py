@@ -1,6 +1,6 @@
 """Explicitly pinned, offline access to prepared resources."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from copy import deepcopy
 from importlib.metadata import version
@@ -121,7 +121,7 @@ class Registry:
         raise MissingResource(f"Missing resource: {resource_id}")
 
     @contextmanager
-    def spatial_resource(self, resource_id: str, schema: str, format_name: str) -> Iterator[tuple[Path, Resource]]:
+    def spatial_resource(self, resource_id: str, schema: str, format_name: str) -> Generator[tuple[Path, Resource], None, None]:
         """Yield a verified local file with checks before and after use."""
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:

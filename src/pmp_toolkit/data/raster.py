@@ -129,7 +129,8 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
                         count += int(np.count_nonzero(enclosed))
                         if not enclosed.any():
                             continue
-                        values = dataset.read(1, window=Window(start, row, width, height), masked=True)
+                        window = Window(col_off=start, row_off=row, width=width, height=height)
+                        values = dataset.read(1, window=window, masked=True)
                         mask = np.ma.getmaskarray(values)
                         nodata += int(np.count_nonzero(enclosed & mask))
                         selected = np.asarray(values.data)[enclosed & ~mask]

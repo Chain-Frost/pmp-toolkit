@@ -8,16 +8,17 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are pl
 | 01 | #3 | Scientific and rights admission | — |
 | 02 | #4 | Common typed contracts | 00 |
 | 03 | #5 | GIS and input adapters | 02 |
-| 04 | #6 | External dataset manager and raster extraction | 01, 02 |
+| 04 | #6 | Resource registry, external geospatial data and raster extraction | 01, 02 |
+| 04a | #24 | One-time chart digitisation, table transcription and packaged JSON | 01, 02, 04 (schema/provider contract) |
 | 05 | #7 | Applicability and zones | 01–04 |
-| 06 | #8 | GSDM depth engine | 01, 02 |
+| 06 | #8 | GSDM depth engine | 01, 02, 04a |
 | 07 | #9 | DEM terrain and elevation | 03, 04 |
-| 08 | #10 | GTSMR depth engine | 01, 02, 04 |
+| 08 | #10 | GTSMR depth engine | 01, 02, 04, 04a |
 | 09 | #11 | Candidate envelope and 12-hour estimates | 06, 08 |
-| 10 | #12 | Temporal patterns | 01, 02, 06, 08, 09 |
-| 11 | #13 | GSDM spatial distribution | 01, 03, 06 |
+| 10 | #12 | Temporal patterns | 01, 02, 04a, 06, 08, 09 |
+| 11 | #13 | GSDM spatial distribution | 01, 03, 04a, 06 |
 | 12 | #14 | GTSMR spatial distribution | 03, 04, 08 |
-| 13 | #15 | Seasonal estimates and climate interface | 01, 06, 08, 09 |
+| 13 | #15 | Seasonal estimates and climate interface | 01, 04a, 06, 08, 09 |
 | 14 | #16 | API, CLI and batch | 02–12 as relevant |
 | 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods |
 | 16 | #18 | Rainfall model exports | 10–12, 14 |
@@ -27,7 +28,7 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are pl
 | Local | #22 | Settings and private source custody | Owner/local access |
 
 ## Release boundaries
-- v0.1: manual factors and separately admitted GSDM/GTSMR depth engines; source-backed numerical inputs, basic CLI and reference checks.
+- v0.1: manual factors and separately admitted GSDM/GTSMR depth engines; versioned prepared numerical resources, with public packaging subject to rights, basic CLI and reference checks.
 - v0.2: polygon and screening inputs, GIS factor extraction, method routing, reviewed duration envelopes and batch.
 - v0.3: admitted spatial and temporal patterns, seasonal cases, reports and gross rainfall export; climate scenario interface only until independently qualified.
 - v0.4: GSAM and transition-zone extension after source admission.

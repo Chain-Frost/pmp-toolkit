@@ -16,5 +16,7 @@ No calculation is currently qualified. An independent reviewer must review exact
 | Reports | Deterministic replay, source hashes, raw/preliminary/adopted separation, visible limitations and blocked methods |
 | Software | pytest, Ruff, strict Pyright, build, distribution inspection and clean installed wheel; Windows/Linux 3.11 and 3.14 at integration/release |
 
+For prepared numerical resources, check full table transcription independently against the original cells/printed values, digitised curves against independent readings and withheld anchors with predeclared tolerances, and metadata, units, domains, monotonicity where required, checksums, deterministic regeneration and installed-wheel resource access. Confirm normal calculations do not open PDFs or XLS sources. See [resource specification](DATA_RESOURCES.md).
+
 Use synthetic public fixtures; use restricted worked examples in authorised local verification only until rights approved. Report source precision and predeclare tolerances, do not tune tolerances retrospectively. Record known source inconsistencies, independent reference computations, exact commit, dependency versions and environment. Separate calculation status, engineering review and source admission. A partial supported matrix is acceptable; unsupported methods, unqualified data, invalid geometry and missing factors must be explicitly rejected or reported as unavailable. Publication requires owner approval.
 

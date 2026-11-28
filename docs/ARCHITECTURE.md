@@ -10,16 +10,17 @@ The software is a standalone Python package, distribution `pmp-toolkit`, import 
 5. Generate admitted temporal and spatial distributions and mass-conserving gross rainfall. Do not apply ARR ARF to already areal PMP or losses. Do not infer PMF or notional AEP.
 6. Export deterministic audit reports, CSV/JSON, optional GeoPackage/GeoTIFF and model adapters. NetCDF is optional and subject to interoperability checks.
 
-## Original source files
+## Immutable sources and prepared runtime resources
 
-Read the original BoM file tree directly from an explicit data root; support authorised local copies and, where redistribution rights are confirmed, intact third-party files in a separate reference bundle. Keep original filenames, formats, notices and hashes. XLS readers must not save workbooks; ASCII grids and GIS sidecars are read-only; safe archive extraction preserves member bytes. No mandatory reformatting or derived data publication. Any optional local acceleration cache is separate from immutable sources, explicitly qualified and subject to rights. Outputs go to a separate directory. See [source policy](SOURCES.md). A PDF-only DDA curve still needs manual readings or an independently qualified numerical lookup representation; do not imply that PDF storage alone enables automatic calculation.
+Use original BoM source files for development-time extraction and independent verification; do not modify them. For charts and tabular inputs, prepare canonical, versioned JSON resources once, rather than interpreting a chart or workbook every run. Package admitted resources under `src/pmp_toolkit/data/` and load them with `importlib.resources` through a typed resource registry. An explicit external provider with the identical schema supports authorised local-only resources where redistribution rights remain unresolved. Resource metadata must distinguish transcription from chart digitisation, preserve source precision and link to verified provenance and rights. Runtime must not require PDFs or XLS readers for bundled tables. Large gridded fields/zone geometry remain external or separately admitted GIS assets, not JSON arrays. No mandatory raster conversion; optional local cache is separate. See [resource specification](DATA_RESOURCES.md).
 
 ## Modules
 ```text
 src/pmp_toolkit/
   core/           # request/result schemas, units, validation, provenance
   inputs/         # vector, coordinates, manual, batch
-  datasets/       # registry, manifests, importers, cache
+  datasets/       # registry, manifests, providers and validators
+  data/           # qualified, redistribution-cleared JSON package resources
   gis/            # area, CRS, grids, coverage, terrain, zones
   methods/        # selection, gsdm/, gtsmr/, future gsam/ and wctas/
   rainfall/       # envelope, temporal, spatial, seasonal, climate
@@ -27,6 +28,7 @@ src/pmp_toolkit/
   exports/        # CSV, JSON, GIS, PyRORB and TUFLOW
   reporting/      # worksheets, plots, maps
   cli.py
+tools/            # development-only extraction and verification utilities
 tests/{unit,integration,regression,reference_cases,fixtures}/
 docs/
 examples/

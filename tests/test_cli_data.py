@@ -97,9 +97,7 @@ def test_config_replay_and_root_override(
     assert json.loads(capsys.readouterr().err)["status"] == "data_error"
 
 
-def test_inspect_unselected_screening_and_invalid_input(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_inspect_unselected_screening_and_invalid_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     request = tmp_path / "request.json"
     request.write_text(
         request_to_json(AssessmentRequest(PointAreaCatchment(120, -30, "EPSG:4283", 10))),

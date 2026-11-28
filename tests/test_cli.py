@@ -7,9 +7,13 @@ import pytest
 from pmp_toolkit.cli import main
 
 
-def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
+def test_no_arguments_prints_help(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COLUMNS", "72")
     assert main([]) == 0
-    assert "Calculation commands are unavailable." in capsys.readouterr().out
+    assert "Calculation commands are unavailable." in " ".join(capsys.readouterr().out.split())
 
 
 def test_version_matches_distribution_metadata(capsys: pytest.CaptureFixture[str]) -> None:

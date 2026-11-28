@@ -31,6 +31,8 @@ from pmp_toolkit.data.contract import IncompatibleResource
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods import gtsmr as tropical
 from pmp_toolkit.methods.gsdm import dda, engine
+from pmp_toolkit.rainfall import envelope as duration_envelope
+from pmp_toolkit.rainfall import temporal
 
 
 def _nonblank(value: object, message: str) -> None:
@@ -348,3 +350,131 @@ def calculate_candidate(
         gsdm=gs,
         gtsmr=gt,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class EnvelopeRun:
+    """A provisional fit with its original preliminary calculation records."""
+
+    gtsmr: CandidateRun
+    gsdm: CandidateRun | None
+    no_gsdm_reason: str | None
+    envelope: duration_envelope.EnvelopeResult
+    review: ReviewStatus = ReviewStatus.REVIEW_REQUIRED
+
+
+def fit_candidate_envelope(
+    gtsmr: CandidateRun,
+    gsdm: CandidateRun | None,
+    *,
+    case_reference: str,
+    eligibility_reference: str,
+    no_gsdm_reason: str | None = None,
+    twelve_hour_policy: duration_envelope.TwelveHourPolicy = duration_envelope.TwelveHourPolicy.OMIT,
+    twelve_hour_reference: str | None = None,
+    twelve_hour_depth_mm: float | None = None,
+) -> EnvelopeRun:
+    """Fit explicitly eligible, complete preliminary runs without inferring eligibility."""
+    method, season = _selection(gtsmr.request)
+    if method is not Method.GTSMR or gtsmr.gtsmr is None or gtsmr.calculation is not CalculationStatus.COMPUTED:
+        raise ValueError("Envelope requires a complete GTSMR preliminary run")
+    if gtsmr.catchment.mode == "screening":
+        raise ValueError("Screening inputs cannot establish an eligible envelope")
+    if gsdm is None:
+        _nonblank(no_gsdm_reason, "Explicit reason for absent GSDM anchors required")
+    else:
+        if no_gsdm_reason is not None:
+            raise ValueError("Cannot supply both GSDM anchors and a reason for their absence")
+        if (
+            _selection(gsdm.request) != (Method.GSDM, season)
+            or gsdm.calculation is not CalculationStatus.COMPUTED
+            or not gsdm.gsdm
+        ):
+            raise ValueError("Envelope requires a complete GSDM run for the same season")
+        if (
+            gsdm.request.catchment != gtsmr.request.catchment
+            or gsdm.catchment != gtsmr.catchment
+            or gsdm.options.area_evidence != gtsmr.options.area_evidence
+            or set(gsdm.packs) != set(gtsmr.packs)
+            or gsdm.toolkit_version != gtsmr.toolkit_version
+        ):
+            raise ValueError("Envelope inputs must identify the same catchment, build and pack selection")
+    fitted = duration_envelope.fit_duration_envelope(
+        () if gsdm is None else gsdm.depths,
+        gtsmr.depths,
+        case_reference=case_reference,
+        eligibility_reference=eligibility_reference,
+        twelve_hour_policy=twelve_hour_policy,
+        twelve_hour_reference=twelve_hour_reference,
+        twelve_hour_depth_mm=twelve_hour_depth_mm,
+    )
+    return EnvelopeRun(gtsmr, gsdm, no_gsdm_reason, fitted)
+
+
+class DepthKind(StrEnum):
+    HISTORICAL = "historical"
+    SCENARIO = "scenario"
+
+
+@dataclass(frozen=True, slots=True)
+class StormRequest:
+    """An explicitly chosen gross depth; no climate or adoption inference."""
+
+    method: Method
+    season: SeasonKind
+    area_km2: float
+    duration_s: int
+    timestep_s: int
+    gross_depth_mm: float
+    pattern_id: str
+    depth_kind: DepthKind
+    depth_reference: str
+    eligibility_reference: str
+    zone: str | None = None
+    standard_area_km2: float | None = None
+
+    def __post_init__(self) -> None:
+        if type(self.method) is not Method or type(self.season) is not SeasonKind:
+            raise ValueError("Explicit method and season required")
+        if type(self.depth_kind) is not DepthKind:
+            raise ValueError("Explicit historical or scenario depth kind required")
+        _nonblank(self.depth_reference, "Gross-depth reference required")
+        _nonblank(self.eligibility_reference, "Eligibility reference required")
+
+
+@dataclass(frozen=True, slots=True)
+class StormRun:
+    request: StormRequest
+    packs: tuple[PackReference, ...]
+    toolkit_version: str
+    series: temporal.RainfallSeries
+    review: ReviewStatus = ReviewStatus.REVIEW_REQUIRED
+
+
+def generate_storm(request: StormRequest, registries: RegistrySet) -> StormRun:
+    """Load an exact installed pattern and distribute the supplied gross depth once."""
+    if request.method is Method.GSDM:
+        if request.zone is not None or request.season is not SeasonKind.ANNUAL:
+            raise ValueError("Initial GSDM storm replay supports annual cases without a zone")
+    elif request.method is Method.GTSMR:
+        if request.zone is None:
+            raise ValueError("GTSMR requires an explicit zone")
+        tropical.table_for_case(request.zone, request.season)
+    else:
+        raise ValueError("No temporal workflow for this method")
+    resource_id = next(
+        identifier
+        for identifier, case in temporal.RESOURCE_IDS.items()
+        if case == (request.method, request.zone)
+    )
+    selection = temporal.load_pattern(
+        registries.resolve(resource_id),
+        resource_id,
+        duration_seconds=request.duration_s,
+        catchment_area_km2=request.area_km2,
+        pattern_id=request.pattern_id,
+        season=request.season,
+        standard_area_km2=request.standard_area_km2,
+    )
+    series = temporal.rainfall_series(selection, request.gross_depth_mm, request.timestep_s)
+    return StormRun(request, registries.packs, version("pmp-toolkit"), series)

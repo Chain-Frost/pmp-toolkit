@@ -3,7 +3,8 @@
 The pre-alpha CLI manages locally prepared packs and validates the common assessment
 request wire contract. The draft integration also supports explicitly selected preliminary
 candidate replay and independent JSONL batch requests; this is not a formal applicability
-assessment or an adopted PMP estimate. No storm generation or climate adjustment yet.
+assessment or an adopted PMP estimate. Provisional envelopes and gross rainfall series
+can be replayed explicitly; climate factor calculation is not implemented here.
 
 ## Offline prepared data
 
@@ -63,7 +64,7 @@ It emits the canonical request, input mode (including screening for point+area),
 pack identities and an explicit not_run calculation status. It does not resolve vector
 paths, validate geometry/CRS, infer missing factors, or assess applicability. A validated
 request is not an accepted calculation. Both input JSON documents have a 4 MiB limit.
-No GIS dependency is imported by the CLI's current operations.
+Data commands and manual-area calculation do not import optional GIS dependencies.
 
 ## Preliminary candidate replay (draft integration)
 
@@ -107,6 +108,46 @@ catchment, durations and evidence-backed overrides. Retain line order and
 individual validation/provider errors. Nested/overlapping catchments can be
 evaluated independently; no aggregation, partition or routing inference.
 
+## Duration envelope and gross rainfall
+
+`envelope` replays a GTSMR request containing the selected standard preliminary
+durations (include 24 h, not 12 h). Supply exactly one of `--gsdm-request` or
+`--no-gsdm-reason`, and explicit case and eligibility references. The requests
+must identify the same catchment and season and use the same selected pack
+profiles and area evidence. Both must have completed all requested preliminary
+durations. The command rejects screening inputs. Eligibility is supplied by
+the caller, not independently established by this workflow. Both requests
+use the specified manual or native route; factor policy applies to GSDM only.
+
+```sh
+pmp-toolkit envelope long.json --config project.json --route manual --zone coastal \
+  --area-evidence worksheet --no-gsdm-reason "Outside qualified GSDM scope" \
+  --case-reference case-a --eligibility-reference reviewed-case-a
+```
+
+The default 12 h policy is omit. Explicit interpolate, extrapolate or provided
+requires `--twelve-hour-reference`; provided also requires
+`--twelve-hour-depth-mm`. The existing envelope engine enforces anchor and
+monotonic constraints. Its result is a provisional fit, never automatic adoption.
+
+`storm` takes an explicitly chosen gross depth and depth identity, not an
+automatically selected stage of the assessment. Select the method, season,
+area, duration, pattern ID and timestep. For GTSMR specify the zone and, for
+a nearest-area tie, the standard area. Historical and externally adjusted
+scenario depths are distinct receipts; no climate multiplier, ARF or losses
+are applied by this command.
+
+```sh
+pmp-toolkit storm --config project.json --method gsdm --season annual \
+  --area-km2 10 --duration-s 3600 --timestep-s 300 --gross-depth-mm 100 \
+  --pattern-id reviewed-pattern --depth-kind historical \
+  --depth-reference selected-depth --eligibility-reference reviewed-case
+```
+
+The output retains the exact temporal resource reference, selected pattern,
+interval edges, depths, explicit depth and eligibility references, and review
+status. It does not represent scientific qualification or model-specific export.
+
 ## Exit codes
 
 Successful commands emit JSON to stdout (help/version retain their existing format).
@@ -132,6 +173,6 @@ compatibility and scientific admission requirements.
 ## Remaining WP14 scope
 
 Formal applicable-case assessment using qualified zone rules, mixed-case selection,
-12-hour envelope, storm output, and scenario/report/export integration remain pending.
+scenario factor calculation, reporting and model-specific export integration remain pending.
 Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

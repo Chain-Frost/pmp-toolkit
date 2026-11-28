@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import cast
 
 from pmp_toolkit.core.codec import request_from_json, request_to_json
-from pmp_toolkit.core.models import AssessmentRequest, CalculationStatus, PackReference
+from pmp_toolkit.core.models import AssessmentRequest, CalculationStatus, Method, PackReference, SeasonKind
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
@@ -26,7 +26,17 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
-from pmp_toolkit.workflow import CandidateOptions, CandidateRun, FactorRoute, calculate_candidate
+from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    CandidateRun,
+    DepthKind,
+    FactorRoute,
+    StormRequest,
+    calculate_candidate,
+    fit_candidate_envelope,
+    generate_storm,
+)
 
 _MAX_INPUT = 4 * 1024**2
 
@@ -102,6 +112,23 @@ class _Arguments(Namespace):
     area_evidence: str
     zone: str | None
     factor_policy: str
+    gsdm_request: Path | None
+    no_gsdm_reason: str | None
+    case_reference: str
+    eligibility_reference: str
+    twelve_hour_policy: str
+    twelve_hour_reference: str | None
+    twelve_hour_depth_mm: float | None
+    method: str
+    season: str
+    area_km2: float
+    duration_s: int
+    timestep_s: int
+    gross_depth_mm: float
+    pattern_id: str
+    depth_kind: str
+    depth_reference: str
+    standard_area_km2: float | None
 
 
 def _selection_options(parser: ArgumentParser, *, reading: bool = True) -> None:
@@ -229,16 +256,16 @@ def _inspect(args: _Arguments) -> None:
     )
 
 
-def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
+def _open_registries(args: _Arguments, requested: tuple[PackReference, ...] = ()) -> RegistrySet:
     root, indices = _selection(args)
-    configured = () if request.packs else tuple(_pack_reference(index) for index in indices)
-    registries = RegistrySet.open_selected(
-        root,
-        indices,
-        requested=request.packs,
-        configured=configured,
-        allow_synthetic=args.allow_synthetic,
+    configured = () if requested else tuple(_pack_reference(index) for index in indices)
+    return RegistrySet.open_selected(
+        root, indices, requested=requested, configured=configured, allow_synthetic=args.allow_synthetic
     )
+
+
+def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
+    registries = _open_registries(args, request.packs)
     return calculate_candidate(
         request,
         registries,
@@ -297,6 +324,57 @@ def _batch(args: _Arguments) -> int:
     return 8 if failures else 0
 
 
+def _envelope(args: _Arguments) -> None:
+    long_path = args.request.expanduser().absolute()
+    request = _read_request(long_path)
+    registries = _open_registries(args, request.packs)
+    route = FactorRoute(args.route)
+    long = calculate_candidate(
+        request, registries, CandidateOptions(route, args.area_evidence, args.zone), base=long_path.parent
+    )
+    short = None
+    if args.gsdm_request is not None:
+        path = args.gsdm_request.expanduser().absolute()
+        short = calculate_candidate(
+            _read_request(path),
+            registries,
+            CandidateOptions(route, args.area_evidence, factor_policy=FactorPolicy(args.factor_policy)),
+            base=path.parent,
+        )
+    elif args.factor_policy != FactorPolicy.FULL_PRECISION.value:
+        raise ValueError("GSDM factor policy requires GSDM anchors")
+    fitted = fit_candidate_envelope(
+        long,
+        short,
+        case_reference=args.case_reference,
+        eligibility_reference=args.eligibility_reference,
+        no_gsdm_reason=args.no_gsdm_reason,
+        twelve_hour_policy=TwelveHourPolicy(args.twelve_hour_policy),
+        twelve_hour_reference=args.twelve_hour_reference,
+        twelve_hour_depth_mm=args.twelve_hour_depth_mm,
+    )
+    _print_json({"kind": "duration_envelope_candidate", "schema_version": 1, "run": _json_record(asdict(fitted))})
+
+
+def _storm(args: _Arguments) -> None:
+    request = StormRequest(
+        Method(args.method),
+        SeasonKind(args.season),
+        args.area_km2,
+        args.duration_s,
+        args.timestep_s,
+        args.gross_depth_mm,
+        args.pattern_id,
+        DepthKind(args.depth_kind),
+        args.depth_reference,
+        args.eligibility_reference,
+        args.zone,
+        args.standard_area_km2,
+    )
+    run = generate_storm(request, _open_registries(args))
+    _print_json({"kind": "gross_rainfall_candidate", "schema_version": 1, "run": _json_record(asdict(run))})
+
+
 def _candidate_options(parser: ArgumentParser) -> None:
     _selection_options(parser)
     parser.add_argument("--route", choices=[route.value for route in FactorRoute], required=True)
@@ -336,6 +414,35 @@ def _parser() -> ArgumentParser:
     batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
     batch.add_argument("request", type=Path)
     _candidate_options(batch)
+    envelope = commands.add_parser("envelope", help="fit a provisional duration envelope from explicit requests")
+    envelope.add_argument("request", type=Path, help="GTSMR preliminary request")
+    _candidate_options(envelope)
+    short = envelope.add_mutually_exclusive_group(required=True)
+    short.add_argument("--gsdm-request", type=Path, help="matching GSDM preliminary request")
+    short.add_argument("--no-gsdm-reason", help="explicit reason for omitting GSDM anchors")
+    envelope.add_argument("--case-reference", required=True)
+    envelope.add_argument("--eligibility-reference", required=True)
+    envelope.add_argument(
+        "--twelve-hour-policy",
+        choices=[policy.value for policy in TwelveHourPolicy],
+        default=TwelveHourPolicy.OMIT.value,
+    )
+    envelope.add_argument("--twelve-hour-reference")
+    envelope.add_argument("--twelve-hour-depth-mm", type=float)
+    storm = commands.add_parser("storm", help="distribute an explicitly selected gross depth using an installed pattern")
+    _selection_options(storm)
+    storm.add_argument("--method", choices=[Method.GSDM.value, Method.GTSMR.value], required=True)
+    storm.add_argument("--zone", help="explicit GTSMR zone")
+    storm.add_argument("--season", choices=["annual", "summer", "winter"], required=True)
+    storm.add_argument("--area-km2", type=float, required=True)
+    storm.add_argument("--duration-s", type=int, required=True)
+    storm.add_argument("--timestep-s", type=int, required=True)
+    storm.add_argument("--gross-depth-mm", type=float, required=True)
+    storm.add_argument("--pattern-id", required=True)
+    storm.add_argument("--standard-area-km2", type=float)
+    storm.add_argument("--depth-kind", choices=[kind.value for kind in DepthKind], required=True)
+    storm.add_argument("--depth-reference", required=True)
+    storm.add_argument("--eligibility-reference", required=True)
     return parser
 
 
@@ -372,6 +479,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _calculate(args)
         elif args.command == "batch":
             return _batch(args)
+        elif args.command == "envelope":
+            _envelope(args)
+        elif args.command == "storm":
+            _storm(args)
         else:
             parser.print_help()
     except (ValueError, OSError, RecursionError) as error:

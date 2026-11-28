@@ -24,7 +24,7 @@ from pmp_toolkit.data.contract import TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
-from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm
+from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm, stage_temporal
 
 
 @pytest.fixture
@@ -120,3 +120,51 @@ def test_batch_isolation(
     assert third["candidate"]["depths"] == []
     assert main(["batch", str(batch), *args]) == 8
     assert json.loads(capsys.readouterr().out) == output
+
+
+def test_storm_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    staged = tmp_path / "staged"
+    stage_temporal(staged, "0.1.0-synthetic.2")
+    index, archive = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, archive, root)
+    args = [
+        "storm",
+        "--data-root",
+        str(root),
+        "--index",
+        str(index),
+        trusted.sha256,
+        "--allow-synthetic",
+        "--method",
+        "gsdm",
+        "--season",
+        "annual",
+        "--area-km2",
+        "10",
+        "--duration-s",
+        "1200",
+        "--timestep-s",
+        "300",
+        "--gross-depth-mm",
+        "100",
+        "--pattern-id",
+        "fixture",
+        "--eligibility-reference",
+        "invented",
+        "--depth-reference",
+        "historical worksheet",
+    ]
+    assert main([*args, "--depth-kind", "historical"]) == 0
+    historical = json.loads(capsys.readouterr().out)
+    assert historical["kind"] == "gross_rainfall_candidate"
+    assert [row["depth_mm"] for row in historical["run"]["series"]["intervals"]] == [25, 0, 50, 25]
+    assert historical["run"]["series"]["selection"]["resource"]["resource_id"] == "gsdm.temporal"
+    assert historical["run"]["request"]["depth_kind"] == "historical"
+    assert main([*args, "--depth-kind", "scenario"]) == 0
+    scenario = json.loads(capsys.readouterr().out)
+    assert scenario["run"]["request"]["depth_kind"] == "scenario"
+    assert scenario["run"]["series"] == historical["run"]["series"]
+    assert main([*args, "--depth-kind", "scenario", "--pattern-id", "missing"]) == 2
+    assert json.loads(capsys.readouterr().err)["status"] == "invalid_input"

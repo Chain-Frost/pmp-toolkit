@@ -14,6 +14,10 @@ PACKAGE_FILES = {
     "__init__.py",
     "cli.py",
     "py.typed",
+    "methods/__init__.py",
+    "methods/gsdm/__init__.py",
+    "methods/gsdm/dda.py",
+    "methods/gsdm/engine.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -90,6 +94,8 @@ def main() -> None:
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
                 "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
+                "from pmp_toolkit.methods.gsdm.engine import Elevation; "
+                "assert Elevation.from_mean(1500, 'synthetic').raw_factor == 1; "
                 "print(installed_version)",
             ],
             cwd=workdir,

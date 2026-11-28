@@ -83,7 +83,11 @@ No resampling or point fallback. Preserve every native mean record
 and resource identity), table reference, EPW season/divisor, DAF/TAF,
 source bracket and policy locator. No arbitrary factor default.
 
-EPW > 0, DAF in (0,1], TAF in [1,2] (guidebook glossary and HRS8).
+EPW > 0; MAF in [0.4,1.1], DAF in [0.7,1], TAF in [1,2] as
+printed on Worksheet 2 (Figures 5.3 and 5.8; see also HRS8 and guidebook
+glossary). The engine conservatively refuses values beyond these worksheet
+ranges, with no clipping or tolerance-based adjustment; out-of-range source
+values require review.
 Preliminary unrounded depth = raw × (EPW/divisor) × DAF × TAF.
 No intermediate rounding; nearest 10 mm on the adjusted binary64 value,
 with exact halfway ties upward as an explicit implementation decision
@@ -107,7 +111,12 @@ assessment/report; no new common-schema version is introduced here.
   tables, polygon CRS and native grid means; retain published-precision
   differences and reconcile corrected B winter moisture using the May
   2004 erratum incorporated in September 2005. Compare preliminary
-  columns, not the separate final enveloped depths. Final depth/12-hour
+  columns, not the separate final enveloped depths. Note the residual
+  inconsistency in §5.2(v) of the September 2005 reprint: its prose says
+  46.38 mm winter EPW, whereas the formula, corrected worksheet and BoM
+  erratum use 45.79 mm. Use the erratum and worksheet, not the obsolete
+  prose; do not substitute the published rounded MAF for computed precision.
+  Final depth/12-hour
   validation belongs to the envelope work. Confirm rounding ties,
   interpolation and source-domain edges. Do not tune to published values.
 - #3: separate authorised local use and public redistribution admission.

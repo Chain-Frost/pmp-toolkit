@@ -241,8 +241,10 @@ class CatchmentFactors:
             SeasonKind.WINTER,
         ):
             raise ValueError("EPW must identify the annual or winter grid")
-        if _positive(self.daf, "DAF") > 1:
-            raise ValueError("DAF must be in (0, 1]")
+        if not 0.4 <= self.maf <= 1.1:
+            raise ValueError("MAF outside the guidebook worksheet range [0.4, 1.1]")
+        if not 0.7 <= _positive(self.daf, "DAF") <= 1:
+            raise ValueError("DAF outside the guidebook worksheet range [0.7, 1]")
         if not 1 <= _positive(self.taf, "TAF") <= 2:
             raise ValueError("TAF must be in [1, 2]")
         for evidence in (self.epw_evidence, self.daf_evidence, self.taf_evidence):

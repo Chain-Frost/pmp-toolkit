@@ -113,7 +113,18 @@ def test_missing_samples_and_increase() -> None:
 
 @pytest.mark.parametrize(
     "epw,daf,taf",
-    [(0, 1, 1), (nan, 1, 1), (True, 1, 1), (60, 0, 1), (60, 1.01, 1), (60, 1, 0.99), (60, 1, 2.01)],
+    [
+        (0, 1, 1),
+        (nan, 1, 1),
+        (True, 1, 1),
+        (47.99, 1, 1),
+        (132.01, 1, 1),
+        (60, 0, 1),
+        (60, 0.69, 1),
+        (60, 1.01, 1),
+        (60, 1, 0.99),
+        (60, 1, 2.01),
+    ],
 )
 def test_invalid_factors(epw: float, daf: float, taf: float) -> None:
     with pytest.raises(ValueError):
@@ -123,6 +134,11 @@ def test_invalid_factors(epw: float, daf: float, taf: float) -> None:
 @pytest.mark.parametrize("depth,expected", [(0, 0), (4.99, 0), (5, 10), (14.99, 10), (15, 20), (25, 30)])
 def test_rounding(depth: float, expected: float) -> None:
     assert round_preliminary(depth) == expected
+
+
+def test_worksheet_factor_limits() -> None:
+    assert replace(factors(), epw_mm=48, daf=0.7, taf=1).maf == 0.4
+    assert replace(factors(), epw_mm=132, daf=1, taf=2).maf == 1.1
 
 
 def test_decode_and_invalid_payloads() -> None:

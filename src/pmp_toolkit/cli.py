@@ -429,7 +429,7 @@ def _parser() -> ArgumentParser:
     )
     envelope.add_argument("--twelve-hour-reference")
     envelope.add_argument("--twelve-hour-depth-mm", type=float)
-    storm = commands.add_parser("storm", help="distribute an explicitly selected gross depth using an installed pattern")
+    storm = commands.add_parser("storm", help="distribute selected gross depth using a pinned pattern")
     _selection_options(storm)
     storm.add_argument("--method", choices=[Method.GSDM.value, Method.GTSMR.value], required=True)
     storm.add_argument("--zone", help="explicit GTSMR zone")

@@ -463,9 +463,7 @@ def generate_storm(request: StormRequest, registries: RegistrySet) -> StormRun:
     else:
         raise ValueError("No temporal workflow for this method")
     resource_id = next(
-        identifier
-        for identifier, case in temporal.RESOURCE_IDS.items()
-        if case == (request.method, request.zone)
+        identifier for identifier, case in temporal.RESOURCE_IDS.items() if case == (request.method, request.zone)
     )
     selection = temporal.load_pattern(
         registries.resolve(resource_id),

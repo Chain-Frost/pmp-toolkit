@@ -3,7 +3,9 @@
 # Rasterio lacks complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import json
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -12,6 +14,8 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
+from pmp_toolkit.cli import main
+from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
     AssessmentRequest,
     CalculationStatus,
@@ -42,7 +46,8 @@ from pmp_toolkit.methods.gtsmr import (
     resource_id,
     standard_durations,
 )
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
+from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate, fit_candidate_envelope
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
@@ -301,3 +306,108 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
     assert mean is not None
     assert mean.centre_count == 4 and mean.mean == 60
     assert result.gsdm[0].raw_maf == 60 / 104.5
+
+
+def test_candidate_envelope_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path / "installed"
+    tropical_index, tropical = install_fixture(tmp_path / "long", root, profile="gtsmr")
+    short_work = tmp_path / "short"
+    short_work.mkdir()
+    stage_synthetic_gsdm(short_work / "staged", "0.1.0-synthetic.1")
+    index, archive = make_pack(short_work / "staged", short_work)
+    short_index = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(short_index, archive, root)
+    short = Registry(root, short_index, allow_synthetic=True)
+    registries = RegistrySet((tropical, short))
+    long_request = AssessmentRequest(
+        ManualCatchment(1),
+        methods=(Method.GTSMR,),
+        seasons=(Season(SeasonKind.ANNUAL),),
+        durations_s=(86400, 129600),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, value, unit, "invented"), "invented")
+            for name, value, unit in (
+                ("epw_mm", 60, "mm"),
+                ("daf", 0.8, "dimensionless"),
+                ("taf", 1.25, "dimensionless"),
+            )
+        ),
+    )
+    short_request = AssessmentRequest(
+        long_request.catchment,
+        methods=(Method.GSDM,),
+        seasons=long_request.seasons,
+        durations_s=(3600,),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, value, unit, "invented"), "invented")
+            for name, value, unit in (
+                ("maximum_duration_s", 3600, "s"),
+                ("eaf", 1, "dimensionless"),
+                ("maf", 1, "dimensionless"),
+            )
+        ),
+    )
+    long_run = calculate_candidate(
+        long_request, registries, CandidateOptions(FactorRoute.MANUAL, "invented", "coastal")
+    )
+    short_run = calculate_candidate(short_request, registries, CandidateOptions(FactorRoute.MANUAL, "invented"))
+    fitted = fit_candidate_envelope(
+        long_run,
+        short_run,
+        case_reference="invented",
+        eligibility_reference="invented",
+        twelve_hour_policy=TwelveHourPolicy.PROVIDED,
+        twelve_hour_reference="invented",
+        twelve_hour_depth_mm=240,
+    )
+    assert [depth.candidate_mm for depth in fitted.envelope.depths] == [240, 240, 240, 240]
+    assert all(depth.adopted_mm is None for depth in fitted.envelope.depths)
+    with pytest.raises(ValueError, match="same catchment"):
+        fit_candidate_envelope(
+            long_run,
+            replace(short_run, catchment=replace(short_run.catchment, area_km2=2)),
+            case_reference="invented",
+            eligibility_reference="invented",
+        )
+    with pytest.raises(ValueError, match="absent GSDM"):
+        fit_candidate_envelope(long_run, None, case_reference="invented", eligibility_reference="invented")
+    long_path = tmp_path / "long.json"
+    short_path = tmp_path / "short.json"
+    long_path.write_text(request_to_json(long_request), encoding="utf-8")
+    short_path.write_text(request_to_json(short_request), encoding="utf-8")
+    args = [
+        "envelope",
+        str(long_path),
+        "--gsdm-request",
+        str(short_path),
+        "--data-root",
+        str(root),
+        "--index",
+        str(tropical_index.path),
+        tropical_index.sha256,
+        "--index",
+        str(short_index.path),
+        short_index.sha256,
+        "--allow-synthetic",
+        "--route",
+        "manual",
+        "--zone",
+        "coastal",
+        "--area-evidence",
+        "invented",
+        "--case-reference",
+        "invented",
+        "--eligibility-reference",
+        "invented",
+        "--twelve-hour-policy",
+        "provided",
+        "--twelve-hour-reference",
+        "invented",
+        "--twelve-hour-depth-mm",
+        "240",
+    ]
+    assert main(args) == 0
+    first = capsys.readouterr().out
+    assert json.loads(first)["run"]["envelope"]["rounded_candidate_mm"] == [240, 240, 240, 240]
+    assert main(args) == 0
+    assert capsys.readouterr().out == first

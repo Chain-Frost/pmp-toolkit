@@ -109,7 +109,7 @@ def gsdm_payload() -> dict[str, object]:
     """Invented affine log-area series, with two deliberately unavailable edges."""
     curves: list[dict[str, object]] = []
     for minutes in (15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360):
-        for terrain in (("combined",) if minutes <= 60 else ("smooth", "rough")):
+        for terrain in ("combined",) if minutes <= 60 else ("smooth", "rough"):
             base = minutes * (6 if terrain == "rough" else 4)
             samples: list[dict[str, object]] = [
                 {"log10_area_km2": axis, "depth_mm": base * (1 - axis / 6)} for axis in (0, 1, 2.9, 3)

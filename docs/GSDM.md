@@ -65,7 +65,11 @@ catchment. The GIS integration will bind resolved geometry and area identity.
 ```python
 from pmp_toolkit.core.models import RawDepth
 from pmp_toolkit.methods.gsdm.engine import (
-    Elevation, GsdmInput, Moisture, TerrainFractions, calculate_manual,
+    Elevation,
+    GsdmInput,
+    Moisture,
+    TerrainFractions,
+    calculate_manual,
 )
 
 # Invented numbers for arithmetic only
@@ -80,7 +84,8 @@ inputs = GsdmInput(
     moisture=Moisture(0.6, "invented test"),
 )
 candidate = calculate_manual(
-    inputs, (RawDepth("smooth", 100), RawDepth("rough", 200)),
+    inputs,
+    (RawDepth("smooth", 100), RawDepth("rough", 200)),
     evidence="invented component readings",
 )
 assert candidate.depth.adopted_mm is None

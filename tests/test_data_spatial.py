@@ -153,6 +153,7 @@ def test_prepared_geopackage(tmp_path: Path) -> None:
     with pytest.raises(PackError, match="not present"):
         read_vector(registry, DATASET, "synthetic.vector-v1", fields=("missing",))
 
+
 def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
     registry = spatial_registry(tmp_path, annual_epw=True)
     polygon = "POLYGON ((140 -30,142 -30,142 -32,140 -32,140 -30))"

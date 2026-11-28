@@ -90,7 +90,10 @@ def native_point_mean(
         with rasterio.open(path, "r") as dataset:
             if dataset.driver != "GTiff" or dataset.count != 1 or dataset.crs is None:
                 raise PackError("Expected a single-band georeferenced GeoTIFF")
-            if dataset.crs != CRS.from_user_input(crs) or dataset.crs != CRS.from_user_input(item["crs"]):
+            native_crs = item.get("crs")
+            if native_crs is None or dataset.crs != CRS.from_user_input(crs):
+                raise PackError("Geometry, manifest and raster CRS must agree")
+            if dataset.crs != CRS.from_user_input(native_crs):
                 raise PackError("Geometry, manifest and raster CRS must agree")
             transform = dataset.transform
             if transform.b != 0 or transform.d != 0 or transform.a <= 0 or transform.e >= 0:
@@ -136,7 +139,10 @@ def native_point_mean(
                         invalid += int(np.count_nonzero(~finite))
                         yield from (float(value) for value in selected[finite])
 
-            total = fsum(selected_values())
+            try:
+                total = fsum(selected_values())
+            except OverflowError as exc:
+                raise PackError("Native raster sum exceeds finite floating-point range") from exc
             if count == 0:
                 raise RasterCoverageError("No native grid centres enclosed by catchment")
             if nodata or invalid:
@@ -165,6 +171,6 @@ def native_point_mean(
                 raster_shape=(dataset.height, dataset.width),
                 affine=tuple(float(value) for value in tuple(transform)[:6]),
                 dtype=str(dtype),
-                nodata=dataset.nodata,
+                nodata=None if dataset.nodata is None else float(dataset.nodata),
                 mask_flags=tuple(flag.name for flag in dataset.mask_flag_enums[0]),
             )

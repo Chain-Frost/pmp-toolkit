@@ -35,8 +35,9 @@ class Registry:
 
     def __init__(self, root: Path, trusted_index: TrustedIndex, *, allow_synthetic: bool = False) -> None:
         root = root.absolute()
-        self._trusted = trusted_index
-        _, self._index = trusted_index.read()
+        self._root = root
+        self._trusted = TrustedIndex(trusted_index.path.absolute(), trusted_index.sha256)
+        _, self._index = self._trusted.read()
         require_regular(root, directory=True)
         parent = root / self._index["pack_version"]
         require_regular(parent, directory=True)
@@ -53,7 +54,13 @@ class Registry:
     def trusted_index_sha256(self) -> str:
         return self._trusted.sha256
 
+    @property
+    def distribution(self) -> str:
+        return self._manifest["distribution"]
+
     def verify(self) -> None:
+        require_regular(self._root, directory=True)
+        require_regular(self._directory.parent, directory=True)
         verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
 
     def resource_ids(self) -> tuple[str, ...]:
@@ -120,11 +127,11 @@ class Registry:
             if item["id"] == resource_id:
                 if item["format"] != format_name or item["schema"] != schema:
                     raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
-                verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+                self.verify()
                 try:
                     yield self._directory / item["path"], deepcopy(item)
                 finally:
-                    verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+                    self.verify()
                 return
         raise MissingResource(f"Missing resource: {resource_id}")
 

@@ -39,9 +39,7 @@ def _check_zip_size(stream: BinaryIO, size: int) -> int:
     if size < eocd.size:
         raise PackError("Truncated ZIP")
     stream.seek(size - eocd.size)
-    signature, disk, start_disk, on_disk, count, table_bytes, offset, comment_bytes = eocd.unpack(
-        stream.read(eocd.size)
-    )
+    signature, disk, start_disk, on_disk, count, table_bytes, offset, comment_bytes = eocd.unpack(stream.read(eocd.size))
     if (
         signature != b"PK\x05\x06"
         or disk

@@ -12,6 +12,7 @@ import shapely
 from pyogrio.raw import write
 from rasterio.features import geometry_mask
 from rasterio.transform import from_origin
+from shapely.geometry import mapping
 
 from pmp_toolkit.data.contract import PackError, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
@@ -91,7 +92,7 @@ def test_native_exact_centres_and_independent_mask(tmp_path: Path) -> None:
     polygon = "POLYGON ((140 -30,142 -30,142 -32,140 -32,140 -30))"
     result = grid_mean(registry, polygon)
     mask = geometry_mask(
-        [shapely.geometry.mapping(shapely.from_wkt(polygon))],
+        [mapping(shapely.from_wkt(polygon))],
         out_shape=(4, 4),
         transform=from_origin(140, -30, 1, 1),
         invert=True,

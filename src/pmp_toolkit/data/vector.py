@@ -51,17 +51,18 @@ def read_vector(
         raise PackError("Requested vector fields must be unique")
     with registry.spatial_resource(resource_id, schema, "gpkg") as (path, item), catch_warnings():
         simplefilter("error")
-        layer = item["layer"]
+        layer = item.get("layer")
+        native_crs = item.get("crs")
+        if layer is None or native_crs is None:
+            raise PackError("GeoPackage manifest must declare layer and CRS")
         info = pyogrio.read_info(path, layer=layer)
         if info["driver"] != "GPKG" or not info["crs"]:
             raise PackError("Expected a georeferenced GeoPackage layer")
-        if CRS.from_user_input(info["crs"]) != CRS.from_user_input(item["crs"]):
+        if CRS.from_user_input(info["crs"]) != CRS.from_user_input(native_crs):
             raise PackError("GeoPackage CRS does not agree with manifest")
         if not set(fields) <= set(info["fields"]):
             raise PackError("Requested field is not present in the GeoPackage layer")
-        meta, fids, geometries, columns = read(
-            path, layer=layer, columns=list(fields), force_2d=False, return_fids=True
-        )
+        meta, fids, geometries, columns = read(path, layer=layer, columns=list(fields), force_2d=False, return_fids=True)
         if fids is None or geometries is None or not len(fids) or len(fids) != len(geometries):
             raise PackError("Prepared vector layer contains no complete features")
         returned = tuple(str(field) for field in meta["fields"])

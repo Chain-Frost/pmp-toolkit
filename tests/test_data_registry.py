@@ -122,9 +122,7 @@ def test_selection(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
         RegistrySet.open_selected(root, trusted, requested=(first.pack, first.pack))
     with pytest.raises(MissingResource, match="exact"):
         RegistrySet.open_selected(root, trusted, requested=(PackReference("9.0.0", "core", "0" * 64),))
-    selected = RegistrySet.open_selected(
-        root, trusted, configured=(first.pack, second.pack), allow_synthetic=True
-    )
+    selected = RegistrySet.open_selected(root, trusted, configured=(first.pack, second.pack), allow_synthetic=True)
     assert selected.packs == (first.pack, second.pack)
     with pytest.raises(AmbiguousResource, match="explicit profile"):
         selected.resolve(DATASET)

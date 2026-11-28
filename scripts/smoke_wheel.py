@@ -10,14 +10,37 @@ import venv
 from pathlib import Path
 from zipfile import ZipFile
 
-PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed", "core/__init__.py", "core/models.py", "core/codec.py"}
+PACKAGE_FILES = {
+    "__init__.py",
+    "cli.py",
+    "py.typed",
+    "core/__init__.py",
+    "core/models.py",
+    "core/codec.py",
+    "gis/__init__.py",
+    "gis/catchments.py",
+    "gis/vector.py",
+    "gis/batch.py",
+    "gis/applicability.py",
+    "data/__init__.py",
+    "data/contract.py",
+    "data/installer.py",
+    "data/registry.py",
+    "data/config.py",
+    "data/vector.py",
+    "data/raster.py",
+    "data/schemas/index-v1.json",
+    "data/schemas/manifest-v1.json",
+}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path, help="directory with one wheel and one source distribution")
+    parser.add_argument("--wheelhouse", type=Path, required=True, help="offline runtime dependency wheels")
     args = parser.parse_args()
     dist: Path = args.dist
+    wheelhouse: Path = args.wheelhouse.resolve()
     (wheel,) = dist.resolve().glob("*.whl")
     (sdist,) = dist.resolve().glob("*.tar.gz")
 
@@ -47,7 +70,7 @@ def main() -> None:
         python = scripts / ("python.exe" if os.name == "nt" else "python")
         cli = scripts / ("pmp-toolkit.exe" if os.name == "nt" else "pmp-toolkit")
         subprocess.run(
-            [python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", wheel],
+            [python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--find-links", wheelhouse, wheel],
             cwd=workdir,
             check=True,
         )
@@ -68,11 +91,20 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
+                "from pmp_toolkit.data.contract import SCHEMAS, read_json; "
+                "from pmp_toolkit.data.registry import RegistrySet; "
+                "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
+                "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
                 "print(installed_version)",
             ],
             cwd=workdir,
             text=True,
         ).strip()
+        subprocess.run(
+            [python, "-I", Path(__file__).with_name("synthetic_pack.py").resolve()],
+            cwd=workdir,
+            check=True,
+        )
         env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
         version_output = subprocess.check_output([cli, "--version"], cwd=workdir, env=env, text=True).strip()
         help_output = subprocess.check_output([cli, "--help"], cwd=workdir, env=env, text=True)

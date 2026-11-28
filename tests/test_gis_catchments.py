@@ -11,8 +11,7 @@ import numpy as np
 import pytest
 import shapely
 from pyogrio.raw import write
-from pyproj import Geod, Transformer
-from pyproj.transformer import AreaOfInterest
+from pyproj import CRS, Geod, Transformer
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
@@ -48,19 +47,19 @@ def test_equal_area_hole_multipart_and_digest() -> None:
 
 def test_geographic_area_against_independent_geodesic_boundary() -> None:
     polygon = box(145.0, -38.0, 145.02, -37.98)
-    result = resolve_geometry(polygon, "EPSG:4326")
+    result = resolve_geometry(polygon, "EPSG:7844")
     # Independent geodesic area on densely sampled straight longitude/latitude edges.
     dense = shapely.segmentize(polygon, 0.0001)
     reference, _ = Geod(ellps="GRS80").geometry_area_perimeter(dense)
     assert result.area_km2 == pytest.approx(abs(reference) / 1_000_000, rel=2e-6)
-    from_wkt = resolve_catchment(GeometryCatchment(polygon.wkt, "EPSG:4326"))
+    from_wkt = resolve_catchment(GeometryCatchment(polygon.wkt, "EPSG:7844"))
     assert result.geometry_sha256 == from_wkt.geometry_sha256
 
 
 def test_crs_axis_and_units() -> None:
-    x, y = Transformer.from_crs(4326, 28355, always_xy=True).transform(145, -38)
+    x, y = Transformer.from_crs(4283, 28355, always_xy=True).transform(145, -38)
     result = resolve_point_area(PointAreaCatchment(x, y, "EPSG:28355", 10))
-    reference = resolve_point_area(PointAreaCatchment(145, -38, "EPSG:4326", 10))
+    reference = resolve_point_area(PointAreaCatchment(145, -38, "EPSG:4283", 10))
     assert result.sample_point is not None
     assert reference.sample_point is not None
     # Datum-transform accuracy is not asserted below the metre scale.
@@ -79,7 +78,7 @@ def test_crs_axis_and_units() -> None:
 )
 def test_invalid_geometry_rejected(wkt: str) -> None:
     with pytest.raises(ValueError):
-        resolve_catchment(GeometryCatchment(wkt, "EPSG:4326"))
+        resolve_catchment(GeometryCatchment(wkt, "EPSG:7844"))
 
 
 @pytest.mark.parametrize("crs", ["EPSG:4978", "EPSG:4979", "EPSG:5703"])
@@ -91,11 +90,11 @@ def test_unsupported_crs_rejected(crs: str) -> None:
 @pytest.mark.parametrize("x,y", [(-38, 145), (505, -38), (0, 0)])
 def test_bad_coordinate_domain(x: float, y: float) -> None:
     with pytest.raises(ValueError):
-        resolve_point_area(PointAreaCatchment(x, y, "EPSG:4326", 1))
+        resolve_point_area(PointAreaCatchment(x, y, "EPSG:7844", 1))
 
 
 def test_point_and_manual_not_polygon() -> None:
-    point = resolve_point_area(PointAreaCatchment(145, -38, "EPSG:4326", 0))
+    point = resolve_point_area(PointAreaCatchment(145, -38, "EPSG:7844", 0))
     assert point.screening and point.geometry is None and point.sample_point is not None
     assert point.area_km2 == 0
     manual = resolve_catchment(ManualCatchment(10), manual_evidence_id="declared")
@@ -107,8 +106,8 @@ def test_point_and_manual_not_polygon() -> None:
 @pytest.mark.parametrize(
     "point_input",
     [
-        PointAreaCatchment(145, -38, "EPSG:4326", 100, footprint=Footprint.CIRCLE),
-        PointAreaCatchment(145, -38, "EPSG:4326", 100, footprint=Footprint.ELLIPSE, aspect_ratio=4, orientation_deg=30),
+        PointAreaCatchment(145, -38, "EPSG:7844", 100, footprint=Footprint.CIRCLE),
+        PointAreaCatchment(145, -38, "EPSG:7844", 100, footprint=Footprint.ELLIPSE, aspect_ratio=4, orientation_deg=30),
     ],
     ids=["circle", "ellipse"],
 )
@@ -196,14 +195,14 @@ def test_vector_duplicate_ids(tmp_path: Path) -> None:
 
 
 def test_point_batch() -> None:
-    rows = ["id,x,y,crs,area_km2", "A,145,-38,EPSG:4326,10", "B,144,-37,EPSG:4326,0"]
+    rows = ["id,x,y,crs,area_km2", "A,145,-38,EPSG:7844,10", "B,144,-37,EPSG:7844,0"]
     batch = read_point_batch(rows)
     assert tuple(identifier for identifier, _ in batch) == ("A", "B")
     assert resolve_point_area(batch[0][1]).screening
     with pytest.raises(ValueError, match="duplicate"):
         read_point_batch([*rows, rows[1]])
     with pytest.raises(ValueError, match="invalid screening input"):
-        read_point_batch([rows[0], "C,145,-38,EPSG:4326,nan"])
+        read_point_batch([rows[0], "C,145,-38,EPSG:7844,nan"])
 
 
 def test_mixed_catchment_batch() -> None:
@@ -212,9 +211,9 @@ def test_mixed_catchment_batch() -> None:
     writer.writerow(["id", "kind", "path", "id_field", "feature_ids", "wkt", "crs", "x", "y", "area_km2"])
     writer.writerow(["a", "vector", "catch.gpkg", "cid", '["A","B"]', "", "", "", "", ""])
     writer.writerow(
-        ["b", "geometry", "", "", "", "POLYGON ((145 -38,145.01 -38,145.01 -37.99,145 -38))", "EPSG:4326", "", "", ""]
+        ["b", "geometry", "", "", "", "POLYGON ((145 -38,145.01 -38,145.01 -37.99,145 -38))", "EPSG:7844", "", "", ""]
     )
-    writer.writerow(["c", "point_area", "", "", "", "", "EPSG:4326", "145", "-38", "10"])
+    writer.writerow(["c", "point_area", "", "", "", "", "EPSG:7844", "145", "-38", "10"])
     writer.writerow(["d", "manual", "", "", "", "", "", "", "", "1"])
     stream.seek(0)
     result = read_catchment_batch(stream)
@@ -234,12 +233,11 @@ def test_thin_polygon_area() -> None:
     assert resolve_geometry(strip, AREA_CRS).area_km2 == pytest.approx(0.00002, rel=1e-7)
 
 
-@pytest.mark.parametrize("crs", ["EPSG:4283", "EPSG:4202", "EPSG:7844", "EPSG:4326", "EPSG:28355", "EPSG:7855"])
-def test_small_footprint_contains_resolved_sample_across_datums(crs: str) -> None:
-    x, y = (145.0, -38.0)
-    if crs in ("EPSG:28355", "EPSG:7855"):
-        x, y = Transformer.from_crs(4326, crs, always_xy=True, allow_ballpark=False).transform(x, y, errcheck=True)
-    request = PointAreaCatchment(x, y, crs, 0.000001, footprint=Footprint.CIRCLE)
+@pytest.mark.parametrize("crs", [4283, 7844, 28355, 7855, 3577, 9473])
+def test_small_footprint_contains_resolved_sample_across_datums(crs: int) -> None:
+    source = CRS.from_epsg(crs)
+    x, y = Transformer.from_crs(7844, source, always_xy=True, allow_ballpark=False).transform(145, -38, errcheck=True)
+    request = PointAreaCatchment(x, y, f"EPSG:{crs}", 0.000001, footprint=Footprint.CIRCLE)
     result = resolve_point_area(request)
     assert result.geometry is not None
     assert result.sample_point is not None
@@ -247,41 +245,23 @@ def test_small_footprint_contains_resolved_sample_across_datums(crs: str) -> Non
     assert result.footprint_area_km2 == pytest.approx(request.area_km2, rel=1e-5)
 
 
-@pytest.mark.parametrize("source_crs", [4202, 20250])
-def test_agd66_outside_act_uses_regionally_valid_route(source_crs: int) -> None:
-    lon, lat = 115.86, -31.95
-    to_gda94 = Transformer.from_crs(
-        4202,
-        4283,
-        always_xy=True,
-        allow_ballpark=False,
-        area_of_interest=AreaOfInterest(lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01),
-    )
-    to_albers = Transformer.from_crs(4283, 9473, always_xy=True, allow_ballpark=False)
-    expected = to_albers.transform(*to_gda94.transform(lon, lat, errcheck=True), errcheck=True)
-    x, y = Transformer.from_crs(4202, source_crs, always_xy=True).transform(lon, lat, errcheck=True)
-    resolved = resolve_point_area(PointAreaCatchment(x, y, f"EPSG:{source_crs}", 1e-6, footprint=Footprint.CIRCLE))
-    assert resolved.sample_point is not None
-    assert (resolved.sample_point.x, resolved.sample_point.y) == pytest.approx(expected, abs=1e-6, rel=0)
-    assert resolved.geometry is not None
-    assert resolved.geometry.covers(resolved.sample_point)
+@pytest.mark.parametrize("crs", ["EPSG:4202", "EPSG:4203", "EPSG:20250", "EPSG:4269"])
+def test_unsupported_input_datum_rejected_without_conversion(crs: str) -> None:
+    with pytest.raises(ValueError, match="unsupported input datum"):
+        resolve_point_area(PointAreaCatchment(145, -38, crs, 1))
+    with pytest.raises(ValueError, match="unsupported input datum"):
+        resolve_geometry(box(145, -38, 145.01, -37.99), crs)
 
 
-def test_agd66_polygon_applies_one_operation_across_the_extent() -> None:
-    polygon = box(142.0, -39.201, 142.015, -39.199)  # Spans the southern edge of a regional operation.
-    to_gda94 = Transformer.from_crs(4202, 4283, always_xy=True, allow_ballpark=False)
-    boundary_y = polygon.bounds[1]
-    # Choose the available operation at the southwest vertex. A nationwide
-    # operation must cover both sides of the regional bound in this fixture.
-    to_gda94.transform(142.0, boundary_y, errcheck=True)
-    operation = to_gda94.get_last_used_operation()
-    assert operation.area_of_use is not None and operation.area_of_use.north >= polygon.bounds[3]
-    x, y = shapely.get_coordinates(shapely.segmentize(polygon, 0.01)).T
-    gda94 = operation.transform(x, y, errcheck=True)
-    expected = Transformer.from_crs(4283, 9473, always_xy=True).transform(*gda94, errcheck=True)
-    resolved = resolve_geometry(polygon, "EPSG:4202")
-    assert resolved.geometry is not None
-    np.testing.assert_allclose(shapely.get_coordinates(resolved.geometry), np.column_stack(expected), rtol=0, atol=1e-6)
+@pytest.mark.parametrize("epsg", [4283, 7844, 28355, 7855, 3577, 9473])
+def test_supported_crs_wkt_not_dependent_on_epsg_string(epsg: int) -> None:
+    source = CRS.from_epsg(epsg)
+    x, y = Transformer.from_crs(7844, source, always_xy=True, allow_ballpark=False).transform(145, -38, errcheck=True)
+    explicit = resolve_point_area(PointAreaCatchment(x, y, f"EPSG:{epsg}", 1))
+    wkt = resolve_point_area(PointAreaCatchment(x, y, source.to_wkt(), 1))
+    assert explicit.sample_point is not None
+    assert wkt.sample_point is not None
+    assert explicit.sample_point.distance(wkt.sample_point) < 1e-6
 
 
 def test_shapefile_sidecar_identity_tracks_encoding_snapshot(tmp_path: Path) -> None:

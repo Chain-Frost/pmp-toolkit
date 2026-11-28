@@ -18,17 +18,22 @@ review before acceptance.
 from pmp_toolkit.core.models import GeometryCatchment, PointAreaCatchment
 from pmp_toolkit.gis.catchments import resolve_catchment
 
-screening = resolve_catchment(PointAreaCatchment(145, -38, "EPSG:4326", 10))
+screening = resolve_catchment(PointAreaCatchment(145, -38, "EPSG:7844", 10))
 assert screening.screening and screening.geometry is None
 
-polygon = resolve_catchment(GeometryCatchment("POLYGON ((145 -38, 145.01 -38, 145.01 -37.99, 145 -38))", "EPSG:4326"))
+polygon = resolve_catchment(GeometryCatchment("POLYGON ((145 -38, 145.01 -38, 145.01 -37.99, 145 -38))", "EPSG:7844"))
 assert polygon.area_km2 > 0
 ```
 
 - `resolve_geometry` also accepts a Shapely polygon/multipolygon and explicit
   CRS. Reject empty, nonpolygonal, invalid topology, nonfinite coordinates,
-  Z/M geometry, unknown or unsupported CRS. Never repair/dissolve unspecified
-  features or silently reassign CRS. The working domain is the EPSG:9473
+  Z/M geometry, unknown or unsupported CRS. GDA94 and GDA2020 are the
+  engineering input datums (including geographic, MGA, Australian Albers and
+  other valid projections on those datums). WGS84 remains accepted for
+  interchange, including standard GeoJSON. Validate the underlying geodetic
+  CRS through PyProj rather than maintaining a list of projection EPSG codes.
+  Other datums, including AGD66 and AGD84, are outside scope and rejected.
+  Never repair/dissolve unspecified features or silently reassign CRS. The working domain is the EPSG:9473
   Australian geographic bounding rectangle; this is not a PMP method domain.
 - `resolve_catchment(VectorCatchment(...))` accepts trusted, stable local
   GeoPackage, Shapefile and GeoJSON. Multiple layers require an explicit
@@ -69,10 +74,13 @@ a provisional source-edge approximation, not a universal accuracy guarantee;
 independently bound convergence, datum transformations and operation/grid
 availability before engineering release. The 2-million-coordinate limit avoids
 unbounded segmentization. Support real holes and multipolygon components.
-AGD66 inputs first transform to GDA94 using a PROJ operation whose published
-extent covers all input coordinates. This avoids applying the ACT-only direct
-AGD66 to GDA2020 operation elsewhere. Available grids and source extent can
-change the selected operation.
+All coordinate and datum transformations are delegated to PyProj/PROJ
+using a single generic transformation path with GIS x/y order, ballpark
+operations disabled and errors propagated. There are no custom datum routes,
+regional operation selectors or grid-interpolation implementations in Toolkit.
+Available grids and source extent can still change the library-selected
+operation. GDA94/GDA2020 are the acceptance scope; WGS84 interchange is
+retained for standard GeoJSON, not as a surveyed datum realisation.
 
 Point/area retains declared area and representative role. A point estimate
 may have zero area. Explicit circle/ellipse uses a local GDA2020 ellipsoidal
@@ -152,6 +160,20 @@ contract. Independently qualify real zone boundaries and source coverage;
 test native centre inclusion and fractional-cell aggregation in the relevant
 raster work package (do not infer these from polygon intersection). No
 scientific or distribution readiness is claimed by this initial interface.
+
+### Scope clarification (2026-11-28)
+
+The owner confirmed that GDA94 and GDA2020 are the required engineering
+datums and that CRS conversions are a library responsibility. The previous
+AGD66 compatibility work is superseded and its custom transformation route
+has been removed. The historical acceptance receipts below are retained
+for traceability, not as active AGD66 support or an acceptance gate. Retain
+the applicable geometry, area, GDA94/GDA2020, footprint, identity and
+applicability evidence. Do not repeat legacy-datum or manual PROJ grid
+interpolation investigations. Run the ordinary hosted regression suite;
+the prior Windows receipt applies to its recorded head, not automatically
+to later code changes. Source-specific scientific boundary and resource
+qualification remain separate.
 
 ### Independent acceptance probes (2026-11-28)
 

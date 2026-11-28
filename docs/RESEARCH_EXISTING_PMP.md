@@ -373,3 +373,60 @@ No commercial licence, trial or installed macro is needed for these proposals. P
 - #20: preserve the source-linked candidate and all residuals; independently recreate/retain the local-only packet and compare to the future real engine; treat the 45-minute disagreement as unresolved display/rounding issue. Run authorised local source checks only. #17 owns implementing worksheet-style reporting, not this documentation PR.
 - No purchase of proprietary products, contacting vendor for executable access, duplicated implementation, source publication, merging or release. No claim of a measured raster-method difference yet.
 
+
+## 11. Climate-adjusted PMP: ARR v4.2 scientific direction (28 November 2026)
+
+**Decision recommendation for #15:** promote an optional, independently verified ARR v4.2 rainfall-depth adjustment within the existing work package. No new climate model or climate raster is needed for this prescribed scenario calculation. Retain the unmodified BoM historical PMP and separate adjusted scenarios. This desk review is not implementation, dataset admission or scientific acceptance.
+
+### 11.1 Primary guidance and evidence hierarchy
+
+- [ARR Book 1, v4.2, Chapter 6 (August 2024 update)](https://www.arr-software.org/pdfs/ARR_190514_Book1_V4.2.pdf): §6.4.1, Eq. (1.6.1), pp. 165–166, Tables 1.6.1 and 1.6.2; §6.7, Table 1.6.5, pp. 173–174. Explicitly applies the rainfall scaling to historical PMP through the same duration-dependent framework as design IFD rainfall. Checked actual rendered table pages. ARR publication notice: © Commonwealth of Australia (Geoscience Australia) 2019, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), except marked exclusions; attribution and third-party rights apply. The tables below are a numerical restatement/derived calculation, not a new BoM dataset or licence grant. #3 must still review prepared-resource admission and specific exclusions.
+- [ARR climate-change FAQ, August 2024, pp. 3–4](https://arr.ga.gov.au/contact-us/Climate-Change-Considerations-FAQs.pdf): specifically discusses PMP baseline. Historical PMP storm database and guidance baseline are sufficiently similar for practical application; where evidence supports a more representative baseline use it instead.
+- [DCCEEW climate change and flood risk, updated 15 April 2026](https://www.dcceew.gov.au/climate-change/policy/climate-science/climate-change-flood-risk): still directs detailed assessments to ARR v4.2. Its 2026 ready reckoners are screening tools, not replacement PMP methods.
+- [Wasko et al. (2024), HESS 28, 1251–1285](https://doi.org/10.5194/hess-28-1251-2024): review underlying ARR, multiple evidence lines; subdaily PMP scaling is less directly evidenced than daily extremes. Do not present rate estimates as physical limits or local calibration.
+- [Visser et al. (2022), WRR, e2022WR032247](https://doi.org/10.1029/2022WR032247): moisture-based hybrid PMP research; ACCESS-CM2 projections show national average increases by 2100 of approximately 13% (SSP1-2.6) and 33% (SSP5-8.5), with spatial variation. These are study-specific, not universal design multipliers. Alternative moisture-maximisation route is a separate future research feature, not stacked with ARR uplift.
+- [Jakob et al., BoM HRS12, March 2009](https://www.bom.gov.au/water/designRainfalls/document/HRS12.pdf): executive summary and §1 consider moisture, storm efficiency and changes to DDA and storm types. The historical study explicitly did not revise PMP estimates or prescribe a climate adjustment. Retain as scientific background, not as a substitute for 2024 guidance.
+
+### 11.2 Scenario calculation
+
+For historical gross areal PMP depth P at event duration d, calculate P_future = P × (1 + alpha(d)/100)^delta_T (ARR Eq. 1.6.1). Delta_T is global land/ocean mean warming relative to the represented historical rainfall baseline, not Australian local temperature, the change in dewpoint, or the absolute pre-industrial warming level.
+
+| Duration (h) | Lower rate (%/°C) | Central rate (%/°C) | Upper rate (%/°C) |
+|---:|---:|---:|---:|
+| ≤1 | 7 | 15 | 28 |
+| 1.5 | 6.1 | 13.7 | 25.6 |
+| 2 | 5.5 | 12.8 | 24 |
+| 3 | 4.7 | 11.8 | 22 |
+| 4.5 | 4 | 10.8 | 20.3 |
+| 6 | 3.6 | 10.2 | 19.2 |
+| 9 | 3.1 | 9.5 | 17.8 |
+| 12 | 2.7 | 9 | 16.9 |
+| 18 | 2.3 | 8.4 | 15.7 |
+| ≥24 | 2 | 8 | 15 |
+
+Source: ARR v4.2 Tables 1.6.1 and 1.6.5, © Commonwealth of Australia (Geoscience Australia) 2019, CC BY 4.0 except marked exclusions. Lower/upper are assessed approximately 66% likely-rate ranges, not absolute bounds; temperature uncertainty is a separate dimension. Do not imply that multiplying extremes of both ranges yields a statistical confidence interval. Intermediate durations in Table 1.6.5 already reflect a pragmatic nonlinear interpolation. For unlisted durations (notably GSDM 2.5 h), independently verify an authoritative interpolation convention or document and qualify a specific approximation with endpoint/continuity/sensitivity tests; do not claim an inferred curve fit is an official formula.
+
+Use 1961–1990 as the documented reference scenario baseline for historical BoM PMP where no better evidence is available, consistent with the FAQ; do not infer baseline from manual publication date. Require source/baseline metadata and explicit scenario selection. Table 1.6.2 provides central temperature changes and 90% temperature ranges by SSP and horizon; pin the table edition and check current projections when qualifying. A warming level referenced to 1850–1900 is not directly interchangeable: ARR v4.2 uses an approximate 0.3°C historical baseline offset (Example 1b). If baseline is already present-day or adjusted, calculate only incremental warming relative to that baseline; no double uplift.
+
+Illustrative independently calculated central depth increases using the ARR v4.2 rates (not new observations or predictions):
+
+| Global warming relative to baseline (°C) | ≤1 h | 3 h | 6 h | 12 h | ≥24 h |
+|---:|---:|---:|---:|---:|---:|
+| 1.2 | 18.26% | 14.32% | 12.36% | 10.89% | 9.68% |
+| 1.7 | 26.82% | 20.88% | 17.95% | 15.78% | 13.98% |
+| 2.4 | 39.85% | 30.70% | 26.25% | 22.98% | 20.29% |
+| 3.3 | 58.60% | 44.50% | 37.78% | 32.89% | 28.91% |
+| 4.1 | 77.36% | 57.98% | 48.92% | 42.38% | 37.10% |
+
+Table 1.6.2 examples: SSP2-4.5 2041–2060 is 1.7°C and 2081–2100 is 2.4°C; SSP5-8.5 2081–2100 is 4.1°C relative to 1961–1990. These are illustrative scenarios, not a default required design life or mandated emissions pathway. Dam owner, regulator and risk tolerance govern scenario selection.
+
+### 11.3 Implementation and verification boundaries (#4/#11/#12/#13/#14/#15/#17/#18/#20)
+
+- Preserve separately historical raw/preliminary/rounded/adopted depths, adjustment input depth stage, scenario identity and full-precision adjusted values. For a calculated assessment prefer applying uplift to the selected unrounded historical engineering depth (or explicitly adopted depth if the user selects it), then any documented final display/adoption rounding. Do not round intermediate steps. Do not claim an ARR rounding requirement where none is specified.
+- Apply one factor to each storm's gross catchment depth at its full event duration; scale its existing spatial depths and temporal increments consistently. Do not apply separate short-duration rates to each individual time bin in a long-duration storm. Preserve time/geometry, normalized pattern fractions, and area-integrated depth/volume. No additional ARF or automatic change of storm footprint. ARR §6.4.3 provides no sufficient basis for changing spatial patterns/ARFs.
+- ARR §6.4.2 describes optional temporal front-loading sensitivity: cumulative half-volume time may shift earlier, with duration-dependent rates up to 2.5%/°C for ≤6 h, 1%/°C for intermediate durations through 24 h, and negligible shift assumed for longer storms; this is not an established PMP temporal-pattern transformation. Leave historical shape unchanged in core uplift mode; independently qualify optional sensitivity separately before implementation. Do not infer a unique time-warp algorithm or silently alter BoM patterns. Hydrological loss changes are separate downstream model responsibility, not PMP gross rainfall.
+- Because short durations receive larger factors, check monotone depth-duration envelopes after uplift, preserve pre-reconciliation scenario values and report conflicts explicitly. ARR §6.4.1 advocates minimal corrections of crossing IFD curves; for PMP require separately qualified #11 constraint/adoption rules rather than applying an undocumented blanket adjustment. If rare-IFD/PMP interpolation is later implemented, use a common climate scenario/baseline at both ends.
+- Tests: zero warming identity, known standard-duration rates and bounds, scenario monotonicity for positive warming, temperature reference conversion, single-application guard, invalid/unsupported duration and nonfinite inputs, gross spatial/temporal mass closure, reproducibility and scenario identity, visible envelope crossings. A caller supplying custom rate or warming value must identify source and review status. Use published examples 1a–1c as independent equation/baseline anchors: 300 mm × 1.08^2.4 = 360.8596037408464 mm (printed 361); 300 × 1.08^2.7 = 369.28816924493634 (369); 300 × 1.08^2.2 = 355.3477065368468 (355). For synthetic 380 mm 3-h depth at 2.4°C: 496.642550016849 mm central, 424.2830016284062 lower-rate, 612.4169330483509 upper-rate. Values computed independently in this review; no Toolkit tests executed.
+- Worksheet (#17): display historical depth, duration-specific rate, rate selection, SSP/horizon or explicit warming input, historical and temperature reference periods, baseline adjustment, uplift multiplier, scenario raw/adopted depth and volume, warnings and source/edition. No implicit PMF or AEP adjustment. Keep historical and scenario exports independently identifiable.
+
+**Scope:** evidence supports the ARR depth adjustment method for development, subject to #3/#20 source/verification review; no need for proprietary software or new EPW grid to implement it. Optional future moisture-field updates require their own reproducible scientific method and must not be combined blindly with ARR. No climate code, official prepared dataset, or release changed by this review.

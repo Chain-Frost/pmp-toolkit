@@ -211,6 +211,15 @@ def test_implicit_resolution_rejects_conflicting_packs_across_cases() -> None:
         replace(valid, cases=(first, replace(second, resources=(different_file,))))
     with pytest.raises(ValueError, match="same manifest resource"):
         replace(valid, cases=(replace(first, resources=(RESOURCE, different_file)),))
+    notices = ("notices/source-b.md", "notices/source-a.md")
+    two_sources = replace(RESOURCE, source_ids=("source.1", "source.2"), notice_paths=notices)
+    reordered = replace(two_sources, notice_paths=tuple(reversed(notices)))
+    result = replace(valid, cases=(replace(first, resources=(two_sources,)), replace(second, resources=(reordered,))))
+    assert result_from_json(result_to_json(result)) == result
+    assert two_sources.notice_paths == tuple(sorted(notices))
+    different_notice = replace(two_sources, notice_paths=("notices/source-c.md",))
+    with pytest.raises(ValueError, match="same manifest resource"):
+        replace(result, cases=(result.cases[0], replace(second, resources=(different_notice,))))
 
 
 def test_v1_rejects_extended_models() -> None:

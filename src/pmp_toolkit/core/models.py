@@ -250,6 +250,7 @@ class ResourceReference:
         _unique_texts(self.notice_paths, "notice_paths")
         if not self.source_ids or not self.notice_paths:
             raise ValueError("resources require source and notice references")
+        object.__setattr__(self, "notice_paths", tuple(sorted(self.notice_paths)))
 
 
 @dataclass(frozen=True, slots=True)

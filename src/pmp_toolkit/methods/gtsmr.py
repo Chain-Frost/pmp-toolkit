@@ -261,7 +261,7 @@ class CatchmentFactors:
 
 def round_preliminary(depth_mm: float) -> float:
     """Nearest 10 mm; exact binary64 midpoint ties round upward (proposal)."""
-    if depth_mm == 0 and not isinstance(depth_mm, bool):
+    if isinstance(depth_mm, (int, float)) and not isinstance(depth_mm, bool) and depth_mm == 0:
         return 0.0
     depth = _positive(depth_mm, "adjusted depth")
     quotient, remainder = divmod(depth, 10.0)
@@ -296,10 +296,12 @@ def calculate_preliminary(
         raise ValueError("EPW season does not match the raw depth table")
     native = standard_durations(table.kind)
     requested = native if durations_s is None else durations_s
-    if not isinstance(requested, tuple) or not requested or len(set(requested)) != len(requested):
+    if not isinstance(requested, tuple) or not requested:
         raise ValueError("Expected nonempty unique duration tuple")
     if any(type(duration) is not int or duration not in native for duration in requested):
         raise ValueError("Unsupported GTSMR preliminary duration")
+    if len(set(requested)) != len(requested):
+        raise ValueError("Expected nonempty unique duration tuple")
     lookups = tuple(lookup_raw(table, area, duration) for duration in requested)
     depths: list[DepthEstimate] = []
     for lookup in lookups:
@@ -339,6 +341,8 @@ class RegistryCalculation:
 def load_table(registries: RegistrySet, kind: TableKind) -> tuple[DepthAreaTable, ResourceReference]:
     identifier = resource_id(kind)
     registry = registries.resolve(identifier)
+    if registry.metadata(identifier)["units"] != "mm":
+        raise ValueError(f"Unexpected units for {identifier}")
     table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
     if table.kind is not kind:
         raise ValueError("Resource payload table kind does not match the selected resource")

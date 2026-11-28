@@ -232,6 +232,7 @@ def test_thin_polygon_area() -> None:
     strip = box(X, Y, X + 2000, Y + 0.01)
     assert resolve_geometry(strip, AREA_CRS).area_km2 == pytest.approx(0.00002, rel=1e-7)
 
+
 @pytest.mark.parametrize("crs", ["EPSG:4283", "EPSG:4202", "EPSG:7844", "EPSG:4326", "EPSG:28355", "EPSG:7855"])
 def test_small_footprint_contains_resolved_sample_across_datums(crs: str) -> None:
     x, y = (145.0, -38.0)

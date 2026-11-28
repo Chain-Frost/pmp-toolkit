@@ -52,6 +52,11 @@ def _record(value: object, keys: str) -> dict[str, object]:
     return record
 
 
+def _check_tuple(value: object) -> None:
+    if not isinstance(value, tuple):
+        raise ValueError("Pattern axes must be immutable tuples")
+
+
 def _array(value: object) -> list[object]:
     if not isinstance(value, list):
         raise ValueError("Expected a JSON array")
@@ -78,8 +83,8 @@ class TemporalPattern:
         if self.source_duration_seconds is not None:
             _seconds(self.source_duration_seconds)
         times, depths = self.time_fractions, self.cumulative_fractions
-        if not isinstance(times, tuple) or not isinstance(depths, tuple):
-            raise ValueError("Pattern axes must be immutable tuples")
+        _check_tuple(times)
+        _check_tuple(depths)
         if len(times) != len(depths) or len(times) < 2:
             raise ValueError("Pattern axes must have equal length and at least two nodes")
         if any(not 0 <= _number(v) <= 1 for v in (*times, *depths)):

@@ -91,7 +91,7 @@ def _positive_int(value: object, name: str) -> None:
 
 
 def _instance(value: object, expected: type[object], name: str) -> None:
-    if not isinstance(value, expected):
+    if type(value) is not expected:
         raise ValueError(f"{name} must be a {expected.__name__}")
 
 
@@ -212,7 +212,7 @@ CatchmentInput = VectorCatchment | GeometryCatchment | PointAreaCatchment | Manu
 
 
 def _validate_catchment(value: object) -> None:
-    if not isinstance(value, (VectorCatchment, GeometryCatchment, PointAreaCatchment, ManualCatchment)):
+    if type(value) not in (VectorCatchment, GeometryCatchment, PointAreaCatchment, ManualCatchment):
         raise ValueError("unsupported catchment input")
 
 
@@ -354,10 +354,10 @@ class DepthEstimate:
         names = [item.component for item in self.raw_depths]
         if len(set(names)) != len(names):
             raise ValueError("duplicate raw depth component")
-        stages = (self.adjusted_mm, self.preliminary_rounded_mm, self.candidate_mm, self.adopted_mm)
+        stages = (self.adjusted_mm, self.preliminary_rounded_mm, self.candidate_mm)
         if not self.raw_depths and all(value is None for value in stages):
-            raise ValueError("depth estimate must contain a value")
-        for value in stages:
+            raise ValueError("depth estimate must contain a calculation stage")
+        for value in (*stages, self.adopted_mm):
             if value is not None:
                 _number(value, "depth_mm", nonnegative=True)
 
@@ -439,6 +439,12 @@ class AssessmentResult:
             raise ValueError("conflicting manifest hashes for the same resolved pack version/profile")
         if self.request.packs and not resolved.issubset(self.request.packs):
             raise ValueError("case resource does not match requested packs")
+        resources: dict[tuple[PackReference, str], ResourceReference] = {}
+        for case in self.cases:
+            for resource in case.resources:
+                key = (resource.pack, resource.resource_id)
+                if resources.setdefault(key, resource) != resource:
+                    raise ValueError("conflicting references to the same manifest resource")
 
     def _validate_selections(self) -> None:
         methods = self.request.methods

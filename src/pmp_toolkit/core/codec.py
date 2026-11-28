@@ -274,6 +274,8 @@ def _payload(document: str, kind: str) -> object:
 
 def request_to_json(request: AssessmentRequest) -> str:
     """Return a versioned, deterministic JSON document."""
+    if type(request) is not AssessmentRequest:
+        raise ValueError("expected an AssessmentRequest without extensions")
     return json.dumps(
         {"schema_version": SCHEMA_VERSION, "kind": "assessment_request", "payload": asdict(request)},
         allow_nan=False,
@@ -288,6 +290,8 @@ def request_from_json(document: str) -> AssessmentRequest:
 
 def result_to_json(result: AssessmentResult) -> str:
     """Return a versioned, deterministic JSON document."""
+    if type(result) is not AssessmentResult:
+        raise ValueError("expected an AssessmentResult without extensions")
     return json.dumps(
         {"schema_version": SCHEMA_VERSION, "kind": "assessment_result", "payload": asdict(result)},
         allow_nan=False,

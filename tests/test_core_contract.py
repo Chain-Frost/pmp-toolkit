@@ -1,6 +1,6 @@
 """Synthetic contract tests; no admitted BoM resources or calculations."""
 
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, dataclass, replace
 from typing import cast
 
 import pytest
@@ -94,7 +94,9 @@ def test_result_round_trip_preserves_distinct_cases_and_stages() -> None:
     assert result_from_json(result_to_json(result)) == result
     assert result_to_json(result_from_json(result_to_json(result))) == result_to_json(result)
     with pytest.raises(ValueError, match="explicit adoption"):
-        replace(calculated, depths=(DepthEstimate(900, adopted_mm=12.0),))
+        replace(calculated, depths=(DepthEstimate(900, adjusted_mm=12.0, adopted_mm=12.0),))
+    with pytest.raises(ValueError, match="calculation stage"):
+        DepthEstimate(900, adopted_mm=12.0)
     adopted = replace(
         calculated,
         review=ReviewStatus.ADOPTED,
@@ -204,6 +206,27 @@ def test_implicit_resolution_rejects_conflicting_packs_across_cases() -> None:
         replace(valid, cases=(first, replace(second, resources=(replace(RESOURCE, pack=conflict),))))
     profile = replace(conflict, profile="spatial")
     assert replace(valid, cases=(first, replace(second, resources=(replace(RESOURCE, pack=profile),))))
+    different_file = replace(RESOURCE, sha256="d" * 64)
+    with pytest.raises(ValueError, match="same manifest resource"):
+        replace(valid, cases=(first, replace(second, resources=(different_file,))))
+    with pytest.raises(ValueError, match="same manifest resource"):
+        replace(valid, cases=(replace(first, resources=(RESOURCE, different_file)),))
+
+
+def test_v1_rejects_extended_models() -> None:
+    @dataclass(frozen=True, slots=True)
+    class LabelledCatchment(ManualCatchment):
+        label: str = "synthetic"
+
+    @dataclass(frozen=True, slots=True)
+    class LabelledResult(AssessmentResult):
+        label: str = "synthetic"
+
+    with pytest.raises(ValueError, match="unsupported catchment"):
+        AssessmentRequest(LabelledCatchment(10))
+    result = LabelledResult(AssessmentRequest(ManualCatchment(10)), (), TOOLKIT_VERSION)
+    with pytest.raises(ValueError, match="without extensions"):
+        result_to_json(result)
 
 
 def test_result_must_account_for_explicit_selections() -> None:

@@ -1,7 +1,7 @@
 """Invented analytical GSDM checks; no authoritative numeric curve copies."""
 
 from dataclasses import replace
-from math import sqrt
+from math import nextafter, sqrt
 from pathlib import Path
 from typing import cast
 
@@ -100,6 +100,8 @@ def test_missing_edge_and_duration_bracket(registry: Registry, duration_s: int) 
     assert len(result.depth.raw_depths) == 1
     assert result.depth.raw_depths[0].component == "smooth"
     assert dda.table.depth(9000, Terrain.ROUGH, 10**2.9) > 0
+    with pytest.raises(GsdmError, match="Unqualified DDA endpoint"):
+        dda.table.depth(9000, Terrain.ROUGH, nextafter(10**2.9, 1000))
 
 
 def test_manual_components_and_rounding() -> None:

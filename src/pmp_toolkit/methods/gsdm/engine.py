@@ -150,9 +150,7 @@ def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
     item = registry.metadata(ANNUAL_EPW_ID)
     if item["units"] != "mm" or item.get("crs") != "EPSG:4326":
         raise GsdmError("Annual EPW resource must declare mm and native EPSG:4326")
-    return Moisture.from_annual_mean(
-        native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs)
-    )
+    return Moisture.from_annual_mean(native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs))
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +175,8 @@ class GsdmInput:
             raise GsdmError("Requested duration exceeds the supplied applicability limit")
         if not isinstance(self.moisture, Moisture) or not isinstance(self.elevation, Elevation):
             raise GsdmError("Explicit moisture and elevation inputs are required")
+        if self.area_km2 == 0 and self.moisture.route is MoistureRoute.ANNUAL_NATIVE:
+            raise GsdmError("Zero-area point estimates cannot use polygon EPW averaging")
         if self.terrain is not None and not isinstance(self.terrain, TerrainFractions):
             raise GsdmError("Invalid terrain fractions")
         if self.duration_s > 3600 and self.terrain is None:
@@ -229,7 +229,10 @@ def _calculate(
     allowed = {Terrain.COMBINED.value} if inputs.duration_s <= 3600 else {Terrain.SMOOTH.value, Terrain.ROUGH.value}
     if not {terrain.value for terrain, _ in active} <= values.keys() or not values.keys() <= allowed:
         raise GsdmError("Missing or incompatible raw DDA components")
-    weighted = positive_number(fsum(values[terrain.value] * weight for terrain, weight in active), "weighted DDA")
+    try:
+        weighted = positive_number(fsum(values[terrain.value] * weight for terrain, weight in active), "weighted DDA")
+    except OverflowError as exc:
+        raise GsdmError("Weighted DDA exceeds finite range") from exc
     maf, eaf = inputs.moisture.raw_factor, inputs.elevation.raw_factor
     used_eaf = _round(eaf, "0.01") if inputs.factor_policy is FactorPolicy.WORKSHEET_EAF_2DP else eaf
     adjusted = positive_number(weighted * maf * used_eaf, "adjusted PMP")

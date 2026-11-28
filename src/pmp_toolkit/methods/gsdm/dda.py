@@ -95,20 +95,16 @@ class _Curve:
         if area_km2 < 1:
             return (1 - area_km2) * self.point_depth_mm + area_km2 * self.samples[0].require_depth()
 
-        axis = tuple(sample.log10_area_km2 for sample in self.samples)
-        coordinate = log10(area_km2)
-        index = bisect_left(axis, coordinate)
-        # An exact input area generated from a tabulated coordinate can round-trip
-        # through log10 with a one-ULP difference. Do not snap other nearby areas.
-        for candidate in (index - 1, index):
-            if 0 <= candidate < len(axis) and area_km2 == 10 ** axis[candidate]:
-                return self.samples[candidate].require_depth()
-        if index < len(axis) and axis[index] == coordinate:
+        # Locate brackets in ordinary area so log10 rounding cannot snap a
+        # value just beyond an available node away from a missing endpoint.
+        areas = tuple(10**sample.log10_area_km2 for sample in self.samples)
+        index = bisect_left(areas, area_km2)
+        if index < len(areas) and areas[index] == area_km2:
             return self.samples[index].require_depth()
-        if not 0 < index < len(axis):
+        if not 0 < index < len(areas):
             raise GsdmError("DDA area outside tabulated domain")
         left, right = self.samples[index - 1], self.samples[index]
-        fraction = (coordinate - left.log10_area_km2) / (right.log10_area_km2 - left.log10_area_km2)
+        fraction = (log10(area_km2) - left.log10_area_km2) / (right.log10_area_km2 - left.log10_area_km2)
         return (1 - fraction) * left.require_depth() + fraction * right.require_depth()
 
 
@@ -172,6 +168,9 @@ def _decode_curve(value: object) -> _Curve:
     axis = tuple(sample.log10_area_km2 for sample in samples)
     if axis[0] != 0 or axis[-1] != 3 or any(a >= b for a, b in zip(axis, axis[1:], strict=False)):
         raise GsdmError("DDA axis must strictly increase from 0 to 3")
+    areas = tuple(10**coordinate for coordinate in axis)
+    if any(a >= b for a, b in zip(areas, areas[1:], strict=False)):
+        raise GsdmError("DDA area nodes collapse in binary64")
     if any(sample.depth_mm is None for sample in samples[1:-1]):
         raise GsdmError("Unqualified interior DDA samples are unsupported")
     if sum(sample.depth_mm is not None for sample in samples) < 2:

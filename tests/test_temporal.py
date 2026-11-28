@@ -102,6 +102,24 @@ def test_standard_area_selection_and_refusal() -> None:
             select_pattern(
                 catalog, duration_seconds=86400, catchment_area_km2=area, pattern_id="p1", season=SeasonKind.ANNUAL
             )
+    tie = select_pattern(
+        catalog,
+        duration_seconds=86400,
+        catchment_area_km2=300,
+        pattern_id="p1",
+        season=SeasonKind.ANNUAL,
+        standard_area_km2=100,
+    )
+    assert tie.pattern.standard_area_km2 == 100
+    with pytest.raises(ValueError, match="nearest"):
+        select_pattern(
+            catalog,
+            duration_seconds=86400,
+            catchment_area_km2=950,
+            pattern_id="p1",
+            season=SeasonKind.ANNUAL,
+            standard_area_km2=100,
+        )
     for duration, season in [(43200, SeasonKind.ANNUAL), (86400, SeasonKind.WINTER)]:
         with pytest.raises(ValueError, match="Unsupported duration/season"):
             select_pattern(
@@ -111,6 +129,21 @@ def test_standard_area_selection_and_refusal() -> None:
         select_pattern(
             catalog, duration_seconds=86400, catchment_area_km2=100, pattern_id="missing", season=SeasonKind.ANNUAL
         )
+
+
+def test_avm_and_invalid_rainfall_inputs() -> None:
+    catalog = gtsmr()
+    group = catalog.groups[0]
+    catalog = replace(catalog, groups=(replace(group, patterns=(replace(group.patterns[0], kind="avm"),)),))
+    selected = select_pattern(
+        catalog, duration_seconds=86400, catchment_area_km2=100, pattern_id="p1", season=SeasonKind.ANNUAL
+    )
+    assert selected.pattern.kind == "avm"
+    for depth in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            rainfall_series(selected, depth, 3600)
+    with pytest.raises(ValueError):
+        rainfall_series(selected, 100, 0)
 
 
 def test_twelve_hour_and_winter() -> None:

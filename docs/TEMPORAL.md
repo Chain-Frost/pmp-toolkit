@@ -54,7 +54,8 @@ JSON example (invented only):
   mapping of summer-named files to annual use requires review.
 - Use the nearest ordinary-area standard area without area interpolation,
   as described in BoM HRS8 (2003), section 4.5, printed p.41.
-  An exact midpoint is refused until a tie policy is agreed. A missing pattern at
+  An exact midpoint requires an explicit choice of either nearest standard area
+  using the optional standard_area_km2 parameter. A missing pattern at
   that area is refused, not substituted at a different area.
 - 12-hour patterns are distinct, explicitly prepared alternatives: preserve
   source duration (null only for normalised sources), identity and exact

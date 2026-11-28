@@ -111,7 +111,10 @@ def stage_temporal(staged: Path, pack_version: str) -> None:
     resource = manifest["resources"][0]
     resource["id"] = "gsdm.temporal"
     resource["schema"] = "pmp.temporal-v1"
-    resource["locator"] = "Fictional cumulative time/rainfall fractions"
+    resource["locator"] = "CSV time and cumulative fraction columns"
+    resource["precision"] = "exact invented binary fractions"
+    resource["coverage"] = "one fictional duration-normalised temporal pattern"
+    resource["interpolation"] = "piecewise-linear cumulative fractions"
     payload = {
         "method": "gsdm",
         "zone": None,
@@ -138,12 +141,12 @@ def stage_temporal(staged: Path, pack_version: str) -> None:
     path.write_bytes(json_bytes(payload))
     manifest["files"][resource["path"]] = file_digest(path)
     source_path = staged.parent / "synthetic-source.csv"
-    source_path.write_text("time,fraction\\n0,0\\n0.25,0.25\\n0.5,0.25\\n0.75,0.75\\n1,1\\n", encoding="utf-8")
+    source_path.write_text("time,fraction\n0,0\n0.25,0.25\n0.5,0.25\n0.75,0.75\n1,1\n", encoding="utf-8")
     source = manifest["sources"]["synthetic.samples"]
     source["title"] = "Synthetic temporal pattern"
     source["sha256"] = file_digest(source_path)["sha256"]
     evidence = resource["verification"]["evidence"]
-    (staged / evidence).write_text("Fictional cumulative fractions for installed replay.\\n", encoding="utf-8")
+    (staged / evidence).write_text("Fictional cumulative fractions for installed replay.\n", encoding="utf-8")
     manifest["files"][evidence] = file_digest(staged / evidence)
     (staged / "manifest.json").write_bytes(json_bytes(manifest))
 

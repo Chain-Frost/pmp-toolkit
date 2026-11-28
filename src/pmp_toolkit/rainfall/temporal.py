@@ -119,7 +119,7 @@ class PatternCatalog:
     groups: tuple[PatternGroup, ...]
 
     def __post_init__(self) -> None:
-        if self.method not in (Method.GSDM, Method.GTSMR) or not self.groups:
+        if type(self.method) is not Method or self.method not in (Method.GSDM, Method.GTSMR) or not self.groups:
             raise ValueError("Unsupported or empty temporal catalogue")
         if self.method is Method.GSDM and self.zone is not None:
             raise ValueError("GSDM uses a normalised, zone-independent pattern")
@@ -259,6 +259,7 @@ def select_pattern(
     catchment_area_km2: float,
     pattern_id: str,
     season: SeasonKind | None = None,
+    standard_area_km2: float | None = None,
     resource: ResourceReference | None = None,
 ) -> SelectedPattern:
     """Select the nearest declared standard area, then an exact pattern identity.
@@ -269,7 +270,11 @@ def select_pattern(
     duration = _seconds(duration_seconds)
     area = _number(catchment_area_km2)
     _text(pattern_id)
+    if season is not None and type(season) is not SeasonKind:
+        raise ValueError("Season must be an explicit SeasonKind")
     if catalog.method is Method.GSDM:
+        if standard_area_km2 is not None:
+            raise ValueError("GSDM has no standard-area selection")
         if not 900 <= duration <= 21600 or not 0 <= area <= 1000:
             raise ValueError("Outside the GSDM outer area/duration domain")
         group = catalog.groups[0]
@@ -277,19 +282,21 @@ def select_pattern(
     else:
         if not 1 <= area <= 150000:
             raise ValueError("Outside the GTSMR area domain")
-        matches = tuple(
-            g for g in catalog.groups if g.duration_seconds == duration and g.season == season
-        )
+        matches = tuple(g for g in catalog.groups if g.duration_seconds == duration and g.season == season)
         if len(matches) != 1:
             raise ValueError("Unsupported duration/season group")
         group = matches[0]
-        nearest = sorted(group.standard_areas_km2, key=lambda a: abs(a - area))
-        if len(nearest) > 1 and abs(nearest[0] - area) == abs(nearest[1] - area):
+        distance = min(abs(a - area) for a in group.standard_areas_km2)
+        nearest = tuple(a for a in group.standard_areas_km2 if abs(a - area) == distance)
+        if standard_area_km2 is not None:
+            standard_area = _number(standard_area_km2)
+            if standard_area not in nearest:
+                raise ValueError("Explicit standard area must be a nearest area")
+        elif len(nearest) != 1:
             raise ValueError("Equidistant standard areas require explicit selection")
-        standard_area = nearest[0]
-    patterns = tuple(
-        p for p in group.patterns if p.pattern_id == pattern_id and p.standard_area_km2 == standard_area
-    )
+        else:
+            standard_area = nearest[0]
+    patterns = tuple(p for p in group.patterns if p.pattern_id == pattern_id and p.standard_area_km2 == standard_area)
     if len(patterns) != 1:
         raise ValueError("Pattern unavailable at selected standard area")
     return SelectedPattern(catalog.method, catalog.zone, season, duration, area, patterns[0], resource)
@@ -303,6 +310,7 @@ def load_pattern(
     catchment_area_km2: float,
     pattern_id: str,
     season: SeasonKind | None = None,
+    standard_area_km2: float | None = None,
 ) -> SelectedPattern:
     """Select a pattern from a verified installed profile, retaining its reference."""
     if resource_id not in RESOURCE_IDS:
@@ -316,6 +324,7 @@ def load_pattern(
         catchment_area_km2=catchment_area_km2,
         pattern_id=pattern_id,
         season=season,
+        standard_area_km2=standard_area_km2,
         resource=registry.reference(resource_id),
     )
 

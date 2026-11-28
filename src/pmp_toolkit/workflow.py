@@ -33,6 +33,11 @@ from pmp_toolkit.methods import gtsmr as tropical
 from pmp_toolkit.methods.gsdm import dda, engine
 
 
+def _nonblank(value: object, message: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(message)
+
+
 class FactorRoute(StrEnum):
     MANUAL = "manual"
     NATIVE = "native"
@@ -51,10 +56,9 @@ class CandidateOptions:
     def __post_init__(self) -> None:
         if type(self.route) is not FactorRoute or type(self.factor_policy) is not engine.FactorPolicy:
             raise ValueError("Unknown factor route or policy")
-        if not isinstance(self.area_evidence, str) or not self.area_evidence.strip():
-            raise ValueError("Area evidence is required")
-        if self.zone is not None and (not isinstance(self.zone, str) or not self.zone.strip()):
-            raise ValueError("Zone must be nonblank")
+        _nonblank(self.area_evidence, "Area evidence is required")
+        if self.zone is not None:
+            _nonblank(self.zone, "Zone must be nonblank")
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,16 +137,16 @@ def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) 
         raise ValueError("Point EPW requires a representative point-area input")
     # Import optional GIS only for spatial inputs. The existing resolver owns area and identity.
     try:
-        import pyproj
         import shapely
         from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
         from pyproj.exceptions import ProjError
+        from pyproj.network import is_network_enabled
         from shapely.errors import GEOSException
 
-        from pmp_toolkit.gis.catchments import AREA_CRS, resolve_catchment, validate_polygon
+        from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon, resolve_catchment
     except ImportError as error:
         raise IncompatibleResource("Install pmp-toolkit[gis] for spatial inputs") from error
-    if pyproj.network.is_network_enabled():
+    if is_network_enabled():
         raise ValueError("Disable PROJ network access for offline candidate replay")
     if isinstance(catchment, VectorCatchment):
         catchment = replace(catchment, path=str(base / Path(catchment.path).expanduser()))
@@ -165,10 +169,7 @@ def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) 
             return receipt, None
         if resolved.geometry is None or resolved.screening:
             raise ValueError("Native averaging requires a real resolved polygon")
-        transformer = pyproj.Transformer.from_crs(
-            AREA_CRS, engine.NATIVE_GRID_CRS, always_xy=True, allow_ballpark=False
-        )
-        native = validate_polygon(shapely.transform(resolved.geometry, transformer.transform, interleaved=False))
+        native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
     except (ProjError, GEOSException, DataLayerError, DataSourceError, FeatureError, GeometryError, Warning) as error:
         raise ValueError(f"Invalid spatial input or transformation: {error}") from error

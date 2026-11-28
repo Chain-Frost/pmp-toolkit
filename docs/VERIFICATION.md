@@ -1,0 +1,20 @@
+# Scientific and software verification
+
+No calculation is currently qualified. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
+
+| Capability | Reference/acceptance |
+|---|---|
+| GSDM depth | BoM 2003 Appendix 2, 110 km² worked example; manual factors, published curve readings and rounded depth checks; independently check digitisation/point and intermediate duration interpolation |
+| GSDM spatial | Appendix 2.2 annular area/volume example; synthetic intersections, orientation, empty bands, unrounded versus adopted depth |
+| GTSMR depth | 2005 guide §§5.1–5.2 worked examples; independently verified raw tables/factors, winter errata and source precision |
+| GTSMR spatial | §3 TAF ratios; synthetic nonuniform field, subarea partition, volume consistency and coverage |
+| Zones | Official zone definitions; boundary/transition/multipart, seasons, exact area and duration limits, point approximation |
+| GIS | Known geometry/CRS, grid centres and NoData, source versus derived raster agreement; DEM roughness algorithm independently qualified |
+| Envelope | Lower bounds, nondecreasing depths, GSDM anchors, 24 h priority, 12 h candidate, infeasibility and departures; explicit adoption |
+| Temporal | Source pattern, nonnegative increments, total depth and exact duration, explicit interval timing, supported area and season |
+| Model export | Independent format consumer or local native check when authorised; mass, units, first/last intervals, gross vs excess; no runoff/PMF qualification |
+| Reports | Deterministic replay, source hashes, raw/preliminary/adopted separation, visible limitations and blocked methods |
+| Software | pytest, Ruff, strict Pyright, build, distribution inspection and clean installed wheel; Windows/Linux 3.11 and 3.14 at integration/release |
+
+Use synthetic public fixtures; use restricted worked examples in authorised local verification only until rights approved. Report source precision and predeclare tolerances, do not tune tolerances retrospectively. Record known source inconsistencies, independent reference computations, exact commit, dependency versions and environment. Separate calculation status, engineering review and source admission. A partial supported matrix is acceptable; unsupported methods, unqualified data, invalid geometry and missing factors must be explicitly rejected or reported as unavailable. Publication requires owner approval.
+

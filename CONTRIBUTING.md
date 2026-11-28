@@ -1,0 +1,3 @@
+# Contributing
+
+See [governance](docs/GOVERNANCE.md), [source admission](docs/SOURCES.md), [roadmap](docs/ROADMAP.md) and [verification](docs/VERIFICATION.md). Use a scoped issue and focused branch; keep implementation and independent verification distinct. Use Python 3.11-compatible modern typing, Ruff, strict Pyright and pytest once foundation is implemented. State supported domains, source citations and precision, tests run and limitations. No restricted reference material, proprietary project data or credentials in public Git or CI. Do not publish or merge without the applicable checks and owner authorisation.

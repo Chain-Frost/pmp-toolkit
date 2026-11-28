@@ -1,0 +1,37 @@
+# Python/build
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.pyright/
+.coverage
+htmlcov/
+# User-held data and local research
+.local/
+.private/
+data/
+pmp-data/
+raw/
+processed/
+cache/
+outputs/
+references/
+*.7z
+*.zip
+*.asc
+*.gpkg
+*.tif
+*.tiff
+*.nc
+*.pdf
+*.xls
+*.xlsx
+.env
+.env.*
+# Review public synthetic fixtures separately; never force-add restricted material.
+

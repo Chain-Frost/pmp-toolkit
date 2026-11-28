@@ -1,0 +1,38 @@
+# Initial programme and release gates
+
+See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are planned scope, not claims of implemented or verified capability.
+
+| WP | Issue | Scope | Dependencies |
+|---|---|---|---|
+| 00 | #2 | Packaging, CI and governance | — |
+| 01 | #3 | Scientific and rights admission | — |
+| 02 | #4 | Common typed contracts | 00 |
+| 03 | #5 | GIS and input adapters | 02 |
+| 04 | #6 | External dataset manager and raster extraction | 01, 02 |
+| 05 | #7 | Applicability and zones | 01–04 |
+| 06 | #8 | GSDM depth engine | 01, 02 |
+| 07 | #9 | DEM terrain and elevation | 03, 04 |
+| 08 | #10 | GTSMR depth engine | 01, 02, 04 |
+| 09 | #11 | Candidate envelope and 12-hour estimates | 06, 08 |
+| 10 | #12 | Temporal patterns | 01, 02, 06, 08, 09 |
+| 11 | #13 | GSDM spatial distribution | 01, 03, 06 |
+| 12 | #14 | GTSMR spatial distribution | 03, 04, 08 |
+| 13 | #15 | Seasonal estimates and climate interface | 01, 06, 08, 09 |
+| 14 | #16 | API, CLI and batch | 02–12 as relevant |
+| 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods |
+| 16 | #18 | Rainfall model exports | 10–12, 14 |
+| 17 | #19 | GSAM qualification (extended coverage) | 01–05 |
+| 18 | #20 | Independent verification and release | Relevant admitted WPs |
+| Future | #21 | Deferred backlog | Explicit promotion |
+| Local | #22 | Settings and private source custody | Owner/local access |
+
+## Release boundaries
+- v0.1: manual factors and separately admitted GSDM/GTSMR depth engines; source-backed numerical inputs, basic CLI and reference checks.
+- v0.2: polygon and screening inputs, GIS factor extraction, method routing, reviewed duration envelopes and batch.
+- v0.3: admitted spatial and temporal patterns, seasonal cases, reports and gross rainfall export; climate scenario interface only until independently qualified.
+- v0.4: GSAM and transition-zone extension after source admission.
+- v1.0: independently qualified supported-calculation matrix, installation and model interoperability checks, owner release approval. Missing required data or methods must be visible, including transition-zone coverage gaps.
+
+## Execution
+Start WP00 and WP01 concurrently. Freeze common typed interfaces before parallel GIS and independent GSDM/GTSMR engines. Use separate branches, small PRs, one coordinator, independent reviewers and explicit dependency checks. Work on synthetic fixtures while real source rights are unresolved. Prefer hosted Python 3.11 PR checks, full 3.11/3.14 local and integration/release checks; expand matrix when dependency evidence requires. No release publication until approved. Each issue needs exact commit, tests, supported domain and outstanding limitations before closure.
+

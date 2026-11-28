@@ -211,19 +211,22 @@ class ManualCatchment:
 CatchmentInput = VectorCatchment | GeometryCatchment | PointAreaCatchment | ManualCatchment
 
 
+def _validate_catchment(value: object) -> None:
+    if not isinstance(value, (VectorCatchment, GeometryCatchment, PointAreaCatchment, ManualCatchment)):
+        raise ValueError("unsupported catchment input")
+
+
 @dataclass(frozen=True, slots=True)
 class PackReference:
     """Identity only: does not assert installation, rights or scientific admission."""
 
-    pack_id: str
-    version: str
-    profile_id: str
+    pack_version: str
+    profile: str
     manifest_sha256: str
 
     def __post_init__(self) -> None:
-        _text(self.pack_id, "pack_id")
-        _text(self.version, "version")
-        _text(self.profile_id, "profile_id")
+        _text(self.pack_version, "pack_version")
+        _text(self.profile, "profile")
         _hash(self.manifest_sha256, "manifest_sha256")
 
 
@@ -232,20 +235,20 @@ class ResourceReference:
     pack: PackReference
     resource_id: str
     resource_version: str
-    schema_version: int
+    resource_schema: str
     sha256: str
     source_ids: tuple[str, ...]
-    notice_ids: tuple[str, ...]
+    notice_paths: tuple[str, ...]
 
     def __post_init__(self) -> None:
         _instance(self.pack, PackReference, "pack")
         _text(self.resource_id, "resource_id")
         _text(self.resource_version, "resource_version")
-        _positive_int(self.schema_version, "schema_version")
+        _text(self.resource_schema, "resource_schema")
         _hash(self.sha256, "resource sha256")
         _unique_texts(self.source_ids, "source_ids")
-        _unique_texts(self.notice_ids, "notice_ids")
-        if not self.source_ids or not self.notice_ids:
+        _unique_texts(self.notice_paths, "notice_paths")
+        if not self.source_ids or not self.notice_paths:
             raise ValueError("resources require source and notice references")
 
 
@@ -285,11 +288,10 @@ class AssessmentRequest:
     seasons: tuple[Season, ...] | None = None
     durations_s: tuple[int, ...] | None = None
     overrides: tuple[ManualOverride, ...] = ()
-    pack: PackReference | None = None
+    packs: tuple[PackReference, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.catchment, (VectorCatchment, GeometryCatchment, PointAreaCatchment, ManualCatchment)):
-            raise ValueError("unsupported catchment input")
+        _validate_catchment(self.catchment)
         if self.methods is not None:
             _items(self.methods, Method, "methods")
             if not self.methods or len(set(self.methods)) != len(self.methods):
@@ -308,8 +310,11 @@ class AssessmentRequest:
         keys = [(item.method, item.parameter.parameter_id) for item in self.overrides]
         if len(set(keys)) != len(keys):
             raise ValueError("duplicate manual override")
-        if self.pack is not None:
-            _instance(self.pack, PackReference, "pack")
+        _items(self.packs, PackReference, "packs")
+        if len(set(self.packs)) != len(self.packs):
+            raise ValueError("duplicate pack reference")
+        if len({(pack.pack_version, pack.profile) for pack in self.packs}) != len(self.packs):
+            raise ValueError("conflicting manifest hashes for the same pack version/profile")
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,15 +421,17 @@ class MethodCaseResult:
 class AssessmentResult:
     request: AssessmentRequest
     cases: tuple[MethodCaseResult, ...]
+    toolkit_version: str
     diagnostics: tuple[Diagnostic, ...] = ()
 
     def __post_init__(self) -> None:
         _instance(self.request, AssessmentRequest, "request")
         _items(self.cases, MethodCaseResult, "cases")
+        _text(self.toolkit_version, "toolkit_version")
         _items(self.diagnostics, Diagnostic, "diagnostics")
         if len({case.case_id for case in self.cases}) != len(self.cases):
             raise ValueError("duplicate case_id")
-        if self.request.pack is not None:
+        if self.request.packs:
             for case in self.cases:
-                if any(resource.pack != self.request.pack for resource in case.resources):
-                    raise ValueError("case resource does not match requested pack")
+                if any(resource.pack not in self.request.packs for resource in case.resources):
+                    raise ValueError("case resource does not match requested packs")

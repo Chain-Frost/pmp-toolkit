@@ -63,10 +63,8 @@ def _int(value: object) -> int:
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("expected a number")
-    try:
-        return float(value)
-    except OverflowError as exc:
-        raise ValueError("number outside supported range") from exc
+    # Preserve integer-valued JSON numbers exactly; domain checks belong to the model.
+    return value
 
 
 def _enum(value: object, kind: type[E]) -> E:
@@ -91,9 +89,10 @@ def _season(value: object) -> Season:
 def _catchment(value: object) -> CatchmentInput:
     if not isinstance(value, dict):
         raise ValueError("expected a catchment object")
-    kind = cast(dict[str, object], value).get("kind")
+    obj = cast(dict[str, object], value)
+    kind = obj.get("kind")
     if kind == "vector":
-        data = _record(value, "kind", "path", "layer", "id_field", "feature_ids")
+        data = _record(obj, "kind", "path", "layer", "id_field", "feature_ids")
         return VectorCatchment(
             _str(data["path"]),
             _optional(data["layer"], _str),
@@ -101,14 +100,14 @@ def _catchment(value: object) -> CatchmentInput:
             _tuple(data["feature_ids"], _str),
         )
     if kind == "geometry":
-        data = _record(value, "kind", "wkt", "crs")
+        data = _record(obj, "kind", "wkt", "crs")
         return GeometryCatchment(_str(data["wkt"]), _str(data["crs"]))
     if kind == "manual":
-        data = _record(value, "kind", "area_km2")
+        data = _record(obj, "kind", "area_km2")
         return ManualCatchment(_number(data["area_km2"]))
     if kind == "point_area":
         data = _record(
-            value, "kind", "x", "y", "crs", "area_km2", "role", "footprint", "aspect_ratio", "orientation_deg"
+            obj, "kind", "x", "y", "crs", "area_km2", "role", "footprint", "aspect_ratio", "orientation_deg"
         )
         return PointAreaCatchment(
             _number(data["x"]),
@@ -124,24 +123,22 @@ def _catchment(value: object) -> CatchmentInput:
 
 
 def _pack(value: object) -> PackReference:
-    data = _record(value, "pack_id", "version", "profile_id", "manifest_sha256")
-    return PackReference(
-        _str(data["pack_id"]), _str(data["version"]), _str(data["profile_id"]), _str(data["manifest_sha256"])
-    )
+    data = _record(value, "pack_version", "profile", "manifest_sha256")
+    return PackReference(_str(data["pack_version"]), _str(data["profile"]), _str(data["manifest_sha256"]))
 
 
 def _resource(value: object) -> ResourceReference:
     data = _record(
-        value, "pack", "resource_id", "resource_version", "schema_version", "sha256", "source_ids", "notice_ids"
+        value, "pack", "resource_id", "resource_version", "resource_schema", "sha256", "source_ids", "notice_paths"
     )
     return ResourceReference(
         _pack(data["pack"]),
         _str(data["resource_id"]),
         _str(data["resource_version"]),
-        _int(data["schema_version"]),
+        _str(data["resource_schema"]),
         _str(data["sha256"]),
         _tuple(data["source_ids"], _str),
-        _tuple(data["notice_ids"], _str),
+        _tuple(data["notice_paths"], _str),
     )
 
 
@@ -162,14 +159,14 @@ def _override(value: object) -> ManualOverride:
 
 
 def _request(value: object) -> AssessmentRequest:
-    data = _record(value, "catchment", "methods", "seasons", "durations_s", "overrides", "pack")
+    data = _record(value, "catchment", "methods", "seasons", "durations_s", "overrides", "packs")
     return AssessmentRequest(
         catchment=_catchment(data["catchment"]),
         methods=_optional(data["methods"], lambda item: _tuple(item, lambda method: _enum(method, Method))),
         seasons=_optional(data["seasons"], lambda item: _tuple(item, _season)),
         durations_s=_optional(data["durations_s"], lambda item: _tuple(item, _int)),
         overrides=_tuple(data["overrides"], _override),
-        pack=_optional(data["pack"], _pack),
+        packs=_tuple(data["packs"], _pack),
     )
 
 
@@ -232,9 +229,12 @@ def _case(value: object) -> MethodCaseResult:
 
 
 def _result(value: object) -> AssessmentResult:
-    data = _record(value, "request", "cases", "diagnostics")
+    data = _record(value, "request", "cases", "toolkit_version", "diagnostics")
     return AssessmentResult(
-        _request(data["request"]), _tuple(data["cases"], _case), _tuple(data["diagnostics"], _diagnostic)
+        _request(data["request"]),
+        _tuple(data["cases"], _case),
+        _str(data["toolkit_version"]),
+        _tuple(data["diagnostics"], _diagnostic),
     )
 
 

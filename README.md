@@ -19,7 +19,7 @@ The coordinate-plus-area route is a screening approximation, not a surveyed catc
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 
 ## Licence and reference data
-Original project software is provided under the [Sustainable Use License 1.0](LICENSE), a source-available licence, not an OSI-approved open-source licence. Third-party reference publications, data, tables, derived datasets and software retain their own applicable terms. Do not upload source archives or project-specific inputs to this public repository. Users will supply appropriately licensed data through an external local data directory. See the source admission policy before contributing.
+Original project software is provided under the [Sustainable Use License 1.0](LICENSE), a source-available licence, not an OSI-approved open-source licence. Third-party reference publications, data, tables, derived datasets and software retain their own applicable terms. PMP Toolkit will read original, unmodified BoM reference files. Intact copies may be kept separately in the public repository or a reference bundle only where verbatim redistribution is established; otherwise users supply authorised local copies. Large datasets remain external. Do not upload unapproved source archives or project-specific inputs. See the source admission policy before contributing.
 
 No PyPI release or engineering-qualified capability is claimed.
 

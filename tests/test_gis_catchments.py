@@ -3,6 +3,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 import csv
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 
@@ -230,3 +231,42 @@ def test_mixed_catchment_batch() -> None:
 def test_thin_polygon_area() -> None:
     strip = box(X, Y, X + 2000, Y + 0.01)
     assert resolve_geometry(strip, AREA_CRS).area_km2 == pytest.approx(0.00002, rel=1e-7)
+
+@pytest.mark.parametrize("crs", ["EPSG:4283", "EPSG:4202", "EPSG:7844", "EPSG:4326", "EPSG:28355", "EPSG:7855"])
+def test_small_footprint_contains_resolved_sample_across_datums(crs: str) -> None:
+    x, y = (145.0, -38.0)
+    if crs in ("EPSG:28355", "EPSG:7855"):
+        x, y = Transformer.from_crs(4326, crs, always_xy=True, allow_ballpark=False).transform(x, y, errcheck=True)
+    request = PointAreaCatchment(x, y, crs, 0.000001, footprint=Footprint.CIRCLE)
+    result = resolve_point_area(request)
+    assert result.geometry is not None
+    assert result.sample_point is not None
+    assert result.geometry.covers(result.sample_point)
+    assert result.footprint_area_km2 == pytest.approx(request.area_km2, rel=1e-5)
+
+
+def test_shapefile_sidecar_identity_tracks_encoding_snapshot(tmp_path: Path) -> None:
+    path = tmp_path / "catchments.shp"
+    _write_vector(path, "ESRI Shapefile", [box(X, Y, X + 1000, Y + 1000)], ["A"])
+    request = VectorCatchment(str(path), id_field="cid")
+    before = resolve_catchment(request)
+    expected = {member.name: sha256(member.read_bytes()).hexdigest() for member in tmp_path.iterdir()}
+    assert {item.name: item.sha256 for item in before.source_files} == expected
+    # Change an encoding sidecar without changing this ASCII feature ID or geometry.
+    path.with_suffix(".cpg").write_text("CP1252", encoding="ascii")
+    after = resolve_catchment(request)
+    assert after.source_files != before.source_files
+    assert after.geometry_sha256 == before.geometry_sha256
+    assert after.source_geometry_sha256 == before.source_geometry_sha256
+    assert after.feature_ids == before.feature_ids == ("A",)
+    changed = {item.name: item.sha256 for item in after.source_files}
+    assert {name for name in expected if expected[name] != changed[name]} == {"catchments.cpg"}
+
+
+def test_regional_geographic_segmentization_against_dense_geodesic_area() -> None:
+    polygon = box(116, -24, 120, -21)
+    dense = shapely.segmentize(polygon, 0.001)
+    reference, _ = Geod(ellps="GRS80").geometry_area_perimeter(dense)
+    resolved = resolve_geometry(polygon, "EPSG:7844")
+    # Regression bound for this synthetic geometry, not a general area guarantee.
+    assert resolved.area_km2 == pytest.approx(abs(reference) / 1_000_000, rel=5e-8)

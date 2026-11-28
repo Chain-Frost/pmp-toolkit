@@ -169,3 +169,78 @@ def test_integer_precision_and_multiple_profiles() -> None:
     assert request_to_json(request_from_json(document)) == document
     with pytest.raises(ValueError, match="conflicting manifest"):
         AssessmentRequest(ManualCatchment(10), packs=(PACK, replace(PACK, manifest_sha256="d" * 64)))
+
+
+@pytest.mark.parametrize("number", ["1e-400", "-1e-400", "1e400"])
+def test_unrepresentable_json_float_is_rejected(number: str) -> None:
+    document = request_to_json(AssessmentRequest(ManualCatchment(10.0)))
+    with pytest.raises(ValueError, match="JSON number"):
+        request_from_json(document.replace("10.0", number))
+
+
+def test_exact_zero_and_nonzero_subnormal_remain_distinct() -> None:
+    document = request_to_json(AssessmentRequest(ManualCatchment(10.0)))
+    assert request_from_json(document.replace("10.0", "0e-400")).catchment == ManualCatchment(0)
+    assert request_from_json(document.replace("10.0", "5e-324")).catchment == ManualCatchment(5e-324)
+
+
+def test_implicit_resolution_rejects_conflicting_packs_across_cases() -> None:
+    request = AssessmentRequest(ManualCatchment(10))
+    first = MethodCaseResult(
+        "first",
+        Method.GSDM,
+        ANNUAL,
+        Applicability.APPLICABLE,
+        Availability.MISSING,
+        CalculationStatus.BLOCKED,
+        zone_id="zone.1",
+        resources=(RESOURCE,),
+    )
+    second = replace(first, case_id="second", zone_id="zone.2")
+    valid = AssessmentResult(request, (first, second), TOOLKIT_VERSION)
+    assert result_from_json(result_to_json(valid)) == valid
+    conflict = replace(PACK, manifest_sha256="c" * 64)
+    with pytest.raises(ValueError, match="conflicting manifest"):
+        replace(valid, cases=(first, replace(second, resources=(replace(RESOURCE, pack=conflict),))))
+    profile = replace(conflict, profile="spatial")
+    assert replace(valid, cases=(first, replace(second, resources=(replace(RESOURCE, pack=profile),))))
+
+
+def test_result_must_account_for_explicit_selections() -> None:
+    winter = Season(SeasonKind.WINTER)
+    request = AssessmentRequest(
+        ManualCatchment(10), methods=(Method.GSDM, Method.GTSMR), seasons=(ANNUAL, winter), durations_s=(900, 3600)
+    )
+    first = MethodCaseResult(
+        "first",
+        Method.GSDM,
+        ANNUAL,
+        Applicability.APPLICABLE,
+        Availability.READY,
+        CalculationStatus.COMPUTED,
+        depths=(DepthEstimate(900, adjusted_mm=10), DepthEstimate(3600, adjusted_mm=20)),
+    )
+    blocked = replace(first, availability=Availability.MISSING, calculation=CalculationStatus.BLOCKED, depths=())
+    second = replace(blocked, case_id="second", season=winter)
+    third = replace(blocked, case_id="third", method=Method.GTSMR)
+    fourth = replace(third, case_id="fourth", season=winter)
+    result = AssessmentResult(request, (first, second, third, fourth), TOOLKIT_VERSION)
+    assert result_from_json(result_to_json(result)) == result
+    with pytest.raises(ValueError, match="requested methods"):
+        replace(result, cases=(first, second))
+    with pytest.raises(ValueError, match="method/season pair"):
+        replace(result, cases=(first, third))
+    with pytest.raises(ValueError, match="method/season pair"):
+        replace(result, cases=(first, second, fourth))
+    with pytest.raises(ValueError, match="duplicate method/zone/season"):
+        replace(result, cases=(*result.cases, replace(first, case_id="duplicate")))
+    with pytest.raises(ValueError, match="every requested duration"):
+        replace(result, cases=(replace(first, depths=first.depths[:1]), second, third, fourth))
+    with pytest.raises(ValueError, match="unrequested depth duration"):
+        replace(result, cases=(replace(first, depths=(DepthEstimate(7200, adjusted_mm=30),)), second, third, fourth))
+    partial = replace(first, calculation=CalculationStatus.PARTIAL, depths=first.depths[:1])
+    assert replace(result, cases=(partial, second, third, fourth)).cases[0] == partial
+    automatic = replace(request, methods=None, seasons=(winter,))
+    assert AssessmentResult(automatic, (), TOOLKIT_VERSION).cases == ()
+    with pytest.raises(ValueError, match="unrequested season"):
+        AssessmentResult(automatic, (first,), TOOLKIT_VERSION)

@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict
 from enum import StrEnum
+from math import isfinite
 from typing import TypeVar, cast
 
 from pmp_toolkit.core.models import (
@@ -249,8 +250,20 @@ def _reject_constant(value: str) -> object:
     raise ValueError(f"nonfinite JSON constant: {value}")
 
 
+def _checked_float(token: str) -> float:
+    value = float(token)
+    if not isfinite(value):
+        raise ValueError(f"JSON number outside the finite float range: {token}")
+    significand = token.lower().partition("e")[0]
+    if value == 0.0 and any(digit in "123456789" for digit in significand):
+        raise ValueError(f"JSON number underflows to zero: {token}")
+    return value
+
+
 def _payload(document: str, kind: str) -> object:
-    decoded: object = json.loads(document, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    decoded: object = json.loads(
+        document, object_pairs_hook=_unique_object, parse_constant=_reject_constant, parse_float=_checked_float
+    )
     data = _record(decoded, "schema_version", "kind", "payload")
     if _int(data["schema_version"]) != SCHEMA_VERSION:
         raise ValueError("unsupported assessment schema version")

@@ -47,7 +47,7 @@ def main() -> None:
         python = scripts / ("python.exe" if os.name == "nt" else "python")
         cli = scripts / ("pmp-toolkit.exe" if os.name == "nt" else "pmp-toolkit")
         subprocess.run(
-            [python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", wheel],
+            [python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", wheel],
             cwd=workdir,
             check=True,
         )
@@ -60,11 +60,15 @@ def main() -> None:
                 "from importlib.metadata import version; from pathlib import Path; "
                 "site_packages = Path(sysconfig.get_path('purelib')).resolve(); "
                 "assert Path(pmp_toolkit.__file__).resolve().is_relative_to(site_packages); "
-                "from pmp_toolkit.core.models import AssessmentRequest, ManualCatchment; "
-                "from pmp_toolkit.core.codec import request_from_json, request_to_json; "
+                "from pmp_toolkit.core.models import AssessmentRequest, AssessmentResult, ManualCatchment; "
+                "from pmp_toolkit.core.codec import request_from_json, request_to_json, "
+                "result_from_json, result_to_json; "
                 "request = AssessmentRequest(ManualCatchment(1.0)); "
                 "assert request_from_json(request_to_json(request)) == request; "
-                "print(version('pmp-toolkit'))",
+                "installed_version = version('pmp-toolkit'); "
+                "result = AssessmentResult(request, (), installed_version); "
+                "assert result_from_json(result_to_json(result)) == result; "
+                "print(installed_version)",
             ],
             cwd=workdir,
             text=True,

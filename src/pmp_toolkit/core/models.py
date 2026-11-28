@@ -431,7 +431,31 @@ class AssessmentResult:
         _items(self.diagnostics, Diagnostic, "diagnostics")
         if len({case.case_id for case in self.cases}) != len(self.cases):
             raise ValueError("duplicate case_id")
-        if self.request.packs:
+        if len({(case.method, case.zone_id, case.season) for case in self.cases}) != len(self.cases):
+            raise ValueError("duplicate method/zone/season case")
+        self._validate_selections()
+        resolved = {resource.pack for case in self.cases for resource in case.resources}
+        if len({(pack.pack_version, pack.profile) for pack in resolved}) != len(resolved):
+            raise ValueError("conflicting manifest hashes for the same resolved pack version/profile")
+        if self.request.packs and not resolved.issubset(self.request.packs):
+            raise ValueError("case resource does not match requested packs")
+
+    def _validate_selections(self) -> None:
+        methods = self.request.methods
+        seasons = self.request.seasons
+        if methods is not None and {case.method for case in self.cases} != set(methods):
+            raise ValueError("result cases must cover exactly the requested methods")
+        if seasons is not None and any(case.season not in seasons for case in self.cases):
+            raise ValueError("result contains an unrequested season")
+        if methods is not None and seasons is not None:
+            requested = {(method, season) for method in methods for season in seasons}
+            if {(case.method, case.season) for case in self.cases} != requested:
+                raise ValueError("result cases must cover every requested method/season pair")
+        if self.request.durations_s is not None:
+            requested_durations = set(self.request.durations_s)
             for case in self.cases:
-                if any(resource.pack not in self.request.packs for resource in case.resources):
-                    raise ValueError("case resource does not match requested packs")
+                durations = {depth.duration_s for depth in case.depths}
+                if not durations <= requested_durations:
+                    raise ValueError("result contains an unrequested depth duration")
+                if case.calculation is CalculationStatus.COMPUTED and durations != requested_durations:
+                    raise ValueError("computed cases must cover every requested duration")

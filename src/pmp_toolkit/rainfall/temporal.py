@@ -175,9 +175,7 @@ class PatternCatalog:
             raise ValueError("Inland winter is unsupported")
         if group.duration_seconds not in _STANDARD_DURATIONS:
             raise ValueError("Unsupported GTSMR duration")
-        if group.duration_seconds == 432000 and (
-            self.zone != "coastal" or group.season is SeasonKind.WINTER
-        ):
+        if group.duration_seconds == 432000 and (self.zone != "coastal" or group.season is SeasonKind.WINTER):
             raise ValueError("120 hours is restricted to the coastal annual/summer group")
         areas = group.standard_areas_km2
         if not areas or any(not 0 < _number(a) <= 150000 for a in areas):

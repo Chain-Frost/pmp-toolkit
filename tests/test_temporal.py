@@ -122,9 +122,7 @@ def test_standard_area_selection_and_refusal() -> None:
         )
     for duration, season in [(43200, SeasonKind.ANNUAL), (86400, SeasonKind.WINTER)]:
         with pytest.raises(ValueError, match="Unsupported duration/season"):
-            select_pattern(
-                catalog, duration_seconds=duration, catchment_area_km2=100, pattern_id="p1", season=season
-            )
+            select_pattern(catalog, duration_seconds=duration, catchment_area_km2=100, pattern_id="p1", season=season)
     with pytest.raises(ValueError, match="unavailable"):
         select_pattern(
             catalog, duration_seconds=86400, catchment_area_km2=100, pattern_id="missing", season=SeasonKind.ANNUAL

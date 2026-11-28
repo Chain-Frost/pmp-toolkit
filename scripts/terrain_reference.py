@@ -41,11 +41,10 @@ class MetricGrid:
 
     def window(self, i: int, j: int, radius_m: float) -> tuple[list[Index], bool]:
         """Explicit centre-to-centre search and exterior-lattice coverage test."""
-        points = [
-            (k, l)
-            for k, l in self.indices()
-            if hypot((k - i) * self.dy_m, (l - j) * self.dx_m) <= radius_m
-        ]
+        points: list[Index] = []
+        for row, col in self.indices():
+            if hypot((row - i) * self.dy_m, (col - j) * self.dx_m) <= radius_m:
+                points.append((row, col))
         outside = min(
             (i + 1) * self.dy_m,
             (self.rows - i) * self.dy_m,
@@ -85,10 +84,10 @@ def relief_reference(
             return Relief(None, False, None)
         points, complete = grid.window(i, j, distance_m)
         differences: list[float] = []
-        for k, l in points:
-            if (k, l) == (i, j):
+        for row, col in points:
+            if (row, col) == (i, j):
                 continue
-            value = elevations[k][l]
+            value = elevations[row][col]
             if value is None:
                 complete = False
             else:
@@ -125,7 +124,7 @@ def prevalence_candidate(
         points, complete = grid.window(i, j, radius_m)
         if not complete or occurrences[i][j] is None:
             return None
-        values = [occurrences[k][l] for k, l in points]
+        values = [occurrences[row][col] for row, col in points]
         positive = sum(value is True for value in values)
         unknown = sum(value is None for value in values)
         if positive / len(values) >= minimum_fraction:
@@ -154,7 +153,7 @@ def influence_reference(
 
     def at(i: int, j: int) -> bool | None:
         points, complete = grid.window(i, j, distance_m)
-        values = [core[k][l] for k, l in points]
+        values = [core[row][col] for row, col in points]
         if any(value is True for value in values):
             return True
         if complete and all(value is False for value in values):

@@ -108,6 +108,9 @@ def test_review_and_explicit_adoption() -> None:
     assert adopted.depths[-1].candidate_mm == 320
     assert adopted.depths[-1].adopted_mm == 330
     assert not adopted.diagnostics  # 10 mm exactly is not >10 mm.
+    scenario = check_scenario_envelope(adopted, selected, scenario_reference="historical control")
+    assert scenario.historical is adopted
+    assert not scenario.diagnostics
 
 
 def test_scenario_crossing_retained_without_correction() -> None:

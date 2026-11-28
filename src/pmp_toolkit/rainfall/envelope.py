@@ -1,5 +1,6 @@
 """Provisional duration-envelope candidates; no implicit engineering adoption."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from fractions import Fraction
@@ -237,7 +238,9 @@ def fit_duration_envelope(
     )
 
 
-def _values(candidate: EnvelopeResult | AdoptedEnvelope, depths_mm: dict[int, float]) -> tuple[tuple[int, float], ...]:
+def _values(
+    candidate: EnvelopeResult | AdoptedEnvelope, depths_mm: Mapping[int, float]
+) -> tuple[tuple[int, float], ...]:
     if any(type(duration) is not int for duration in depths_mm):
         raise ValueError("durations must be integer seconds")
     if set(depths_mm) != {row.duration_s for row in candidate.depths}:
@@ -256,7 +259,7 @@ def _crossings(values: tuple[tuple[int, float], ...]) -> tuple[Diagnostic, ...]:
     )
 
 
-def review_envelope(candidate: EnvelopeResult, depths_mm: dict[int, float]) -> tuple[Diagnostic, ...]:
+def review_envelope(candidate: EnvelopeResult, depths_mm: Mapping[int, float]) -> tuple[Diagnostic, ...]:
     """Compare a published or proposed final envelope without adopting it."""
     values = _values(candidate, depths_mm)
     diagnostics = list(_crossings(values))
@@ -284,19 +287,20 @@ def review_envelope(candidate: EnvelopeResult, depths_mm: dict[int, float]) -> t
 
 
 def adopt_envelope(
-    candidate: EnvelopeResult, depths_mm: dict[int, float], *, adoption_reference: str
+    candidate: EnvelopeResult, depths_mm: Mapping[int, float], *, adoption_reference: str
 ) -> AdoptedEnvelope:
     """Record explicit engineer-selected values only after hard constraints pass."""
     _reference(adoption_reference, "adoption_reference")
-    diagnostics = review_envelope(candidate, depths_mm)
+    selected = dict(_values(candidate, depths_mm))
+    diagnostics = review_envelope(candidate, selected)
     if any(item.severity is Severity.ERROR for item in diagnostics):
         raise EnvelopeInfeasible("adopted envelope violates hard constraints")
-    depths = tuple(replace(row, adopted_mm=depths_mm[row.duration_s]) for row in candidate.depths)
+    depths = tuple(replace(row, adopted_mm=selected[row.duration_s]) for row in candidate.depths)
     return AdoptedEnvelope(candidate, adoption_reference, depths, diagnostics)
 
 
 def check_scenario_envelope(
-    historical: EnvelopeResult | AdoptedEnvelope, depths_mm: dict[int, float], *, scenario_reference: str
+    historical: EnvelopeResult | AdoptedEnvelope, depths_mm: Mapping[int, float], *, scenario_reference: str
 ) -> ScenarioEnvelope:
     """Retain external climate-scenario depths unchanged and flag duration crossings.
 

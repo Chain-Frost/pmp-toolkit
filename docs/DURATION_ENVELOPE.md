@@ -79,8 +79,16 @@ the sole mismatch is the winter 36 h source inconsistency. The provisional
 rounded 12 h candidate differs from the printed final by +230 mm (A), -10 mm
 (B annual) and +40 mm (B winter). These differences show why linear 12 h
 estimation, particularly extrapolation, is not an accepted replacement for
-an engineering curve. This was an independent objective/worksheet desk check,
-not a replay of the Python implementation or admission of the source data.
+an engineering curve. The exact envelope source blob at `66acf20` was then copied from GitHub
+and verified by Git blob hash before running on Linux Python 3.13 with the
+relevant common model definitions copied from main (not an installed wheel).
+All three worksheet candidates matched the independent objective; the
+published winter lower-bound violation was detected. The provided 12 h route
+accepted each published 12 h reading within its monotone bounds. Another
+100 deterministic (seed 11) generated six-node problems with random fixed
+GSDM anchors matched independent SciPy LP solutions within 1e-9 mm.
+This is bounded method validation, not scientific admission or a full
+integrated installation check.
 No worksheet table has been committed. Do not tune to these cases.
 
 
@@ -88,11 +96,10 @@ Synthetic controls exercise constraints, impossible fixed anchors, optional 12 h
 review/adoption, crossing/noncrossing scenarios and deterministic generated
 monotone/concave majorants. No numerical publisher tables are included.
 
-Complete targeted Python replay of September 2005 guidebook Fig 5.3/5.5 (Test A, no GSDM), Fig 5.8/5.10
-(Test B annual with GSDM and winter without eligible winter GSDM) against the
-owner-held preliminary/final worksheet values. Compare every input and final
-stage, including 12 h and >10 mm departures; the hand-drawn curve need not equal
-this numerical candidate. The documented winter 36 h published final below
+For integrated acceptance, replay the same September 2005 guidebook cases
+(Figs 5.3/5.5 and 5.8/5.10) after #8/#10 are integrated, using the qualified
+installed resource profile. Reuse the existing preliminary arithmetic evidence;
+the hand-drawn curve need not equal this numerical candidate. The documented winter 36 h published final below
 preliminary (see #11 and #36) must be reported as a lower-bound violation, not
 tuned away. Retain the BoM [erratum](https://www.bom.gov.au/water/designRainfalls/pmp/gtsmr_cd.shtml).
 Independent review under #20 must qualify the objective, 24 h priority,

@@ -53,9 +53,7 @@ def test_weighted_area_and_elevation_conservation() -> None:
 
 def test_missing_elevation_is_not_classified_even_with_positive_influence() -> None:
     grid = MetricGrid(1, 1, 100, 100)
-    assert summarize_area(grid, ((None,),), ((True,),), ((1.0,),)) == AreaSummary(
-        1, 0, 0, 0, 1, None, None, None
-    )
+    assert summarize_area(grid, ((None,),), ((True,),), ((1.0,),)) == AreaSummary(1, 0, 0, 0, 1, None, None, None)
 
 
 @pytest.mark.parametrize("area", [0.0, -1.0, nan])

@@ -73,7 +73,7 @@ def install_fixture(
         manifest["resources"].append(item)
         return item
 
-    for kind in (() if profile == "spatial" else tuple(TableKind)):
+    for kind in () if profile == "spatial" else tuple(TableKind):
         identifier = resource_id(kind)
         path = f"resources/{kind.value}.json"
         payload = {
@@ -102,7 +102,7 @@ def install_fixture(
         (DAF_ID, "dimensionless", (0.8, 0.8, 0.8, 0.8)),
         (TAF_ID, "dimensionless", (1.0, 1.0, 1.5, 1.5)),
     )
-    for identifier, units, values in (() if profile == "gtsmr" else grids):
+    for identifier, units, values in () if profile == "gtsmr" else grids:
         path = f"resources/{identifier}.tif"
         item = add_resource(identifier, path, GRID_SCHEMA, units, "geotiff")
         item["crs"] = crs
@@ -192,9 +192,7 @@ def test_grid_alignment_refusal(tmp_path: Path) -> None:
 def test_gda94_split_profile_replay(tmp_path: Path, interpolation: AreaInterpolation) -> None:
     """Invented same-version profiles, with the owner-adopted CRS assignment."""
     root = tmp_path / "installed"
-    numeric_index, numeric = install_fixture(
-        tmp_path / "numeric", root, profile="gtsmr", interpolation=interpolation
-    )
+    numeric_index, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr", interpolation=interpolation)
     spatial_index, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
     registries = RegistrySet.open_selected(
         root,

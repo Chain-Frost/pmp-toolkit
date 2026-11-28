@@ -80,7 +80,17 @@ DAF and TAF values with individual evidence and a mandatory manual reason.
 `bom.epw.annual`, `bom.gtsmr.epw.winter`, `bom.gtsmr.daf`,
 `bom.gtsmr.taf`, schema `bom.native-grid-v1`. The caller supplies
 validated area and polygon WKT already in the native raster CRS. The
-provider refuses partial/no-point/NoData coverage; the engine checks
+owner adopted GDA94 (EPSG:4283) as the working source CRS on
+[29 November 2026](https://github.com/Chain-Frost/pmp-toolkit/issues/27#issuecomment-7242712454).
+This is assignment only, not evidence of the original publisher datum.
+Use new versioned GDA94-tagged native raster copies and assign GDA94 to
+unreferenced original control polygons; retain numeric coordinates,
+values and masks. Do not transform the originals or relabel ordinary user
+geometry with a different known CRS. The method is CRS-independent and the
+provider requires geometry, raster and manifest CRS to agree.
+Compose explicit `gtsmr` and `spatial` profiles at the same immutable pack
+version using a reviewed decoder-inclusive wheel and trusted indices.
+The provider refuses partial/no-point/NoData coverage; the engine checks
 units, Float64 storage and grid alignment/centre counts across factors.
 No resampling or point fallback. Preserve every native mean record
 (including geometry fingerprint, centre count, coverage, actual aggregation
@@ -127,8 +137,8 @@ for conditional replay. These historical results remain conditional; apply
 the subsequently adopted GDA94 assignment to new copies and repeat only the
 affected spatial comparison with the new pinned profiles. The earlier
 EPSG:4326 encoding and receipts remain unchanged; no repeat of the full
-source extraction or Float64 conversion is required. The corrected B winter EPW is 45.79 mm in the
-worksheet and BoM erratum. The obsolete 46.38 mm persists in §5.2(v).
+source extraction or Float64 conversion is required.
+The corrected B winter EPW is 45.79 mm in the worksheet and BoM erratum. The obsolete 46.38 mm persists in §5.2(v).
 The 36-hour winter final estimate remains 10 mm below the printed
 preliminary estimate. Final depth and 12-hour validation belong to #11.
 

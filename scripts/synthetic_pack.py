@@ -4,7 +4,10 @@ Adapted from PMP Datapack (modified), Sustainable Use License 1.0.
 """
 
 import hashlib
+import os
 import stat
+import subprocess
+import sys
 import tempfile
 from importlib.metadata import version
 from pathlib import Path
@@ -193,7 +196,18 @@ def main() -> None:
         index, bundle = make_pack(staged, work)
         trusted = TrustedIndex(index, file_digest(index)["sha256"])
         root = work / "installed"
-        install_pack(trusted, bundle, root)
+        cli = Path(sys.executable).parent / ("pmp-toolkit.exe" if os.name == "nt" else "pmp-toolkit")
+        options = ["--data-root", str(root), "--index", str(index), trusted.sha256]
+        subprocess.run([cli, "data", "install", bundle, *options], cwd=work, check=True, capture_output=True)
+        denied = subprocess.run([cli, "data", "status", *options], cwd=work, capture_output=True)
+        assert denied.returncode == 6
+        status = subprocess.check_output([cli, "data", "verify", *options, "--allow-synthetic"], cwd=work, text=True)
+        assert DATASET in status
+        sources = subprocess.check_output(
+            [cli, "data", "sources", *options, "--allow-synthetic", "--resource", DATASET], cwd=work, text=True
+        )
+        assert "Fictional" in sources
+        assert install_pack(trusted, bundle, root).is_dir()
         registry = Registry(root, trusted, allow_synthetic=True)
         assert registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value) == {
             "samples": [1, 2, 3, 4],

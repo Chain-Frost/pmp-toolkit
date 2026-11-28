@@ -65,9 +65,12 @@ def _object(value: object, required: set[str], optional: set[str] | None = None)
 
 
 def _array(value: object, minimum: int, maximum: int) -> list[object]:
-    if not isinstance(value, list) or not minimum <= len(value) <= maximum:
-        raise GsdmError("Invalid DDA array length or type")
-    return cast(list[object], value)
+    if not isinstance(value, list):
+        raise GsdmError("Invalid DDA array type")
+    items = cast(list[object], value)
+    if not minimum <= len(items) <= maximum:
+        raise GsdmError("Invalid DDA array length")
+    return items
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +128,7 @@ class DdaTable:
         """Interpolate each terrain component in log(depth) versus linear duration."""
         validate_area(area_km2)
         validate_duration(duration_s)
-        if not isinstance(terrain, Terrain) or (duration_s > 3600 and terrain is Terrain.COMBINED):
+        if type(terrain) is not Terrain or (duration_s > 3600 and terrain is Terrain.COMBINED):
             raise GsdmError("Long durations require smooth or rough terrain")
         index = bisect_left(DURATIONS_S, duration_s)
         if DURATIONS_S[index] == duration_s:

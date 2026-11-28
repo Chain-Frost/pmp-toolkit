@@ -26,7 +26,7 @@ NATIVE_GRID_SCHEMA = "bom.native-grid-v1"
 GSDM_EPW_DIVISOR_MM = 104.5
 
 
-def _evidence(value: str) -> None:
+def _evidence(value: object) -> None:
     if not isinstance(value, str) or not value.strip():
         raise GsdmError("Input requires a nonblank evidence locator")
 
@@ -97,7 +97,7 @@ class Moisture:
     def __post_init__(self) -> None:
         _evidence(self.evidence)
         positive_number(self.raw_factor, "MAF")
-        if not isinstance(self.route, MoistureRoute):
+        if type(self.route) is not MoistureRoute:
             raise GsdmError("Unsupported moisture route")
         if self.route is MoistureRoute.MANUAL:
             if self.epw_mm is not None or self.native_mean is not None:
@@ -173,15 +173,15 @@ class GsdmInput:
         _evidence(self.duration_limit_evidence)
         if self.duration_s > self.maximum_duration_s:
             raise GsdmError("Requested duration exceeds the supplied applicability limit")
-        if not isinstance(self.moisture, Moisture) or not isinstance(self.elevation, Elevation):
+        if type(self.moisture) is not Moisture or type(self.elevation) is not Elevation:
             raise GsdmError("Explicit moisture and elevation inputs are required")
         if self.area_km2 == 0 and self.moisture.route is MoistureRoute.ANNUAL_NATIVE:
             raise GsdmError("Zero-area point estimates cannot use polygon EPW averaging")
-        if self.terrain is not None and not isinstance(self.terrain, TerrainFractions):
+        if self.terrain is not None and type(self.terrain) is not TerrainFractions:
             raise GsdmError("Invalid terrain fractions")
         if self.duration_s > 3600 and self.terrain is None:
             raise GsdmError("Terrain fractions required above one hour")
-        if not isinstance(self.factor_policy, FactorPolicy):
+        if type(self.factor_policy) is not FactorPolicy:
             raise GsdmError("Unknown factor rounding policy")
 
     def active_terrain(self) -> tuple[tuple[Terrain, float], ...]:

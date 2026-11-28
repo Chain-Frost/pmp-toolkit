@@ -1,1 +1,1 @@
-"""Method-specific numerical calculations."""
+"""Method-specific numerical engines."""

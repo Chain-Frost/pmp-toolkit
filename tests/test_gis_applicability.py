@@ -5,7 +5,7 @@
 from dataclasses import replace
 
 import pytest
-from shapely.geometry import box
+from shapely.geometry import Polygon, box
 
 from pmp_toolkit.core.models import (
     Applicability,
@@ -116,3 +116,44 @@ def test_unadmitted_zone_resource_not_equated_with_missing_file() -> None:
     )
     assert result.zone_availability is Availability.NOT_ADMITTED
     assert result.applicability is Applicability.NOT_ASSESSED
+
+
+def test_thin_polygon_covered_fractions_are_exact() -> None:
+    polygon = Polygon(
+        [
+            (1149225.7425320935, -4212862.994381482),
+            (1149225.742531683, -4212862.994369697),
+            (1147100.6442056575, -4212937.005606725),
+            (1147100.644206068, -4212937.005618511),
+        ]
+    )
+    catchment = resolve_geometry(polygon, AREA_CRS)
+    (result,) = evaluate_applicability(catchment, Method.GSDM, SEASON, 3600, (_rule(),))
+    assert result.applicability is Applicability.APPLICABLE
+    assert result.overlap_fraction == 1.0
+    assert result.coverage_fraction == 1.0
+
+
+@pytest.mark.parametrize(
+    "offset,status",
+    [
+        (-1010.001, Applicability.NOT_APPLICABLE),
+        (-1010, Applicability.UNCERTAIN),
+        (-1000, Applicability.UNCERTAIN),
+        (10, Applicability.UNCERTAIN),
+        (10.001, Applicability.APPLICABLE),
+    ],
+)
+def test_zone_boundary_uncertainty_on_both_sides(offset: float, status: Applicability) -> None:
+    catchment = resolve_geometry(box(X + offset, Y + 100, X + offset + 1000, Y + 1100), AREA_CRS)
+    (result,) = evaluate_applicability(catchment, Method.GSDM, SEASON, 3600, (_rule(),))
+    assert result.applicability is status
+
+
+def test_partial_coverage_is_uncertain_even_with_no_zone_overlap() -> None:
+    catchment = resolve_geometry(box(X - 5500, Y + 100, X - 4500, Y + 1100), AREA_CRS)
+    (result,) = evaluate_applicability(catchment, Method.GSDM, SEASON, 3600, (_rule(),))
+    assert result.applicability is Applicability.UNCERTAIN
+    assert result.reason == "incomplete_source_coverage"
+    assert result.coverage_fraction == 0.5
+    assert result.overlap_fraction == 0.0

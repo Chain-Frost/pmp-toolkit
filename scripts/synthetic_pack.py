@@ -20,6 +20,8 @@ from pmp_toolkit.data.contract import (
 )
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
+from pmp_toolkit.methods.gsdm.dda import RESOURCE_ID, SCHEMA_ID, load_dda
+from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 
 TOOLKIT_VERSION = BOOTSTRAP_TOOLKIT_VERSION
 DATASET = "synthetic.signal"
@@ -103,6 +105,61 @@ def stage_synthetic(staged: Path, pack_version: str, *, profile: str = "core") -
     (staged / "manifest.json").write_bytes(json_bytes(manifest))
 
 
+def gsdm_payload() -> dict[str, object]:
+    """Invented affine log-area series, with two deliberately unavailable edges."""
+    curves: list[dict[str, object]] = []
+    for minutes in (15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360):
+        for terrain in (("combined",) if minutes <= 60 else ("smooth", "rough")):
+            base = minutes * (6 if terrain == "rough" else 4)
+            samples: list[dict[str, object]] = [
+                {"log10_area_km2": axis, "depth_mm": base * (1 - axis / 6)} for axis in (0, 1, 2.9, 3)
+            ]
+            if minutes in (150, 360) and terrain == "rough":
+                samples[-1]["depth_mm"] = None
+                samples[-1]["unavailable_reason"] = "invented missing edge"
+            curves.append(
+                {
+                    "duration_minutes": minutes,
+                    "terrain": terrain,
+                    "point_depth_mm": base + 12,
+                    "samples": samples,
+                }
+            )
+    return {"schema": SCHEMA_ID, "curves": curves}
+
+
+def stage_synthetic_gsdm(staged: Path, pack_version: str) -> None:
+    stage_synthetic(staged, pack_version, profile="gsdm")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    previous = item["path"]
+    (staged / previous).unlink()
+    del manifest["files"][previous]
+    item["id"] = RESOURCE_ID
+    item["schema"] = SCHEMA_ID
+    item["path"] = "resources/gsdm_dda.json"
+    item["units"] = "mm"
+    item["locator"] = "invented numerical fixture; not official Figure 4 values"
+    item["coverage"] = "invented Figure 4 duration and area grid"
+    item["precision"] = "binary64 invented depths"
+    item["interpolation"] = "linear against log-area, linear point join, log-depth against duration"
+    item["verification"]["tolerance"] = "invented analytical values and exact hashes"
+    payload = json_bytes(gsdm_payload())
+    source = staged.parent / "synthetic-dda.json"
+    source.write_bytes(payload)
+    (staged / item["path"]).write_bytes(payload)
+    manifest["files"][item["path"]] = file_digest(staged / item["path"])
+    metadata = manifest["sources"]["synthetic.samples"]
+    metadata["original_name"] = source.name
+    metadata["title"] = "Invented GSDM numerical samples"
+    metadata["sha256"] = file_digest(source)["sha256"]
+    evidence = item["verification"]["evidence"]
+    (staged / evidence).write_text("# Invented analytical DDA fixture; no official data.\n", encoding="utf-8")
+    manifest["files"][evidence] = file_digest(staged / evidence)
+    manifest_path.write_bytes(json_bytes(manifest))
+
+
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
@@ -145,6 +202,23 @@ def main() -> None:
         assert registry.reference(DATASET).pack == registry.pack
         assert "Fictional" in registry.notice("notices/synthetic.md")
         print("Verified synthetic pack in installed wheel")
+        gsdm_work = work / "gsdm"
+        gsdm_work.mkdir()
+        staged = gsdm_work / "staged"
+        stage_synthetic_gsdm(staged, "0.1.0-synthetic.1")
+        index, bundle = make_pack(staged, gsdm_work)
+        trusted = TrustedIndex(index, file_digest(index)["sha256"])
+        install_pack(trusted, bundle, root)
+        registry = Registry(root, trusted, allow_synthetic=True)
+        dda = load_dda(registry)
+        inputs = GsdmInput(1, 3600, 10800, "invented", "invented", Moisture(1, "invented"), Elevation(1, "invented"))
+        result = calculate_gsdm(inputs, dda)
+        assert result.depth.adjusted_mm == 240
+        assert result.depth.preliminary_rounded_mm == 240
+        assert result.depth.adopted_mm is None
+        assert result.resources == (registry.reference(RESOURCE_ID),)
+        assert result.dda_distribution == "synthetic"
+        print("Verified GSDM decoder and invented candidate in installed wheel")
 
 
 if __name__ == "__main__":

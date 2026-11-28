@@ -1,0 +1,408 @@
+"""GTSMR preliminary depths, distinct from the final duration envelope."""
+
+from bisect import bisect_left
+from dataclasses import dataclass
+from enum import StrEnum
+from math import isfinite, log10
+from typing import cast
+
+from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference, SeasonKind
+from pmp_toolkit.data.raster import NativePointMean, native_point_mean
+from pmp_toolkit.data.registry import RegistrySet
+
+TABLE_SCHEMA = "gtsmr.depth-area-v1"
+GRID_SCHEMA = "bom.native-grid-v1"
+ANNUAL_EPW_ID = "bom.epw.annual"
+WINTER_EPW_ID = "bom.gtsmr.epw.winter"
+DAF_ID = "bom.gtsmr.daf"
+TAF_ID = "bom.gtsmr.taf"
+_STANDARD_DURATIONS = (86400, 129600, 172800, 259200, 345600)
+
+
+class TableKind(StrEnum):
+    COASTAL_ANNUAL = "coastal-annual"
+    INLAND_ANNUAL = "inland-annual"
+    SWWA_WINTER = "swwa-winter"
+
+
+class AreaInterpolation(StrEnum):
+    EXACT_ONLY = "exact-only"
+    LINEAR_AREA = "linear-area"
+    LOG_AREA = "log-area"
+
+
+def standard_durations(kind: TableKind) -> tuple[int, ...]:
+    if not isinstance(kind, TableKind):
+        raise ValueError("Unknown GTSMR table")
+    if kind is TableKind.COASTAL_ANNUAL:
+        return (*_STANDARD_DURATIONS, 432000)
+    return _STANDARD_DURATIONS
+
+
+def table_for_case(zone: str, season: SeasonKind) -> TableKind:
+    """Map resolved cases, not geography. Coastal annual is the source summer table."""
+    if not isinstance(season, SeasonKind):
+        raise ValueError("Expected a resolved season")
+    if zone == "coastal" and season in (SeasonKind.ANNUAL, SeasonKind.SUMMER):
+        return TableKind.COASTAL_ANNUAL
+    if zone == "inland" and season is SeasonKind.ANNUAL:
+        return TableKind.INLAND_ANNUAL
+    if zone == "swwa" and season is SeasonKind.WINTER:
+        return TableKind.SWWA_WINTER
+    raise ValueError("Unsupported GTSMR zone/season; coastal winter requires special BoM data")
+
+
+def resource_id(kind: TableKind) -> str:
+    standard_durations(kind)
+    return f"gtsmr.depth-area.{kind.value}"
+
+
+def _positive(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a positive finite number")
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be a positive finite number") from exc
+    if not isfinite(result) or result <= 0:
+        raise ValueError(f"{name} must be a positive finite number")
+    return result
+
+
+def _area(value: object) -> float:
+    area = _positive(value, "area_km2")
+    if not 1 <= area <= 150_000:
+        raise ValueError("GTSMR area must be between 1 and 150000 km2")
+    return area
+
+
+def _text(value: object, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be nonblank text")
+    return value
+
+
+def _object(value: object, fields: set[str]) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("Expected a GTSMR JSON object")
+    result = cast(dict[str, object], value)
+    if set(result) != fields:
+        raise ValueError(f"Expected exactly these GTSMR fields: {sorted(fields)}")
+    return result
+
+
+def _array(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError("Expected a GTSMR JSON array")
+    return cast(list[object], value)
+
+
+@dataclass(frozen=True, slots=True)
+class AreaSample:
+    area_km2: float
+    depth_mm: float | None
+    missing_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        _area(self.area_km2)
+        if self.depth_mm is None:
+            _text(self.missing_reason, "missing_reason")
+        else:
+            _positive(self.depth_mm, "depth_mm")
+            if self.missing_reason is not None:
+                raise ValueError("Available samples cannot have a missing reason")
+
+
+@dataclass(frozen=True, slots=True)
+class DepthAreaCurve:
+    duration_s: int
+    samples: tuple[AreaSample, ...]
+
+    def __post_init__(self) -> None:
+        if type(self.duration_s) is not int or self.duration_s not in (*_STANDARD_DURATIONS, 432000):
+            raise ValueError("Unsupported GTSMR raw duration")
+        if not isinstance(self.samples, tuple) or len(self.samples) < 2:
+            raise ValueError("A curve needs at least two ordered samples")
+        if any(not isinstance(sample, AreaSample) for sample in self.samples):
+            raise ValueError("Expected AreaSample records")
+        if any(a.area_km2 >= b.area_km2 for a, b in zip(self.samples, self.samples[1:])):
+            raise ValueError("Area axis must be strictly increasing")
+        if not any(sample.depth_mm is not None for sample in self.samples):
+            raise ValueError("Curve has no available samples")
+
+
+@dataclass(frozen=True, slots=True)
+class DepthAreaTable:
+    kind: TableKind
+    interpolation: AreaInterpolation
+    policy_evidence: str
+    curves: tuple[DepthAreaCurve, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.interpolation, AreaInterpolation):
+            raise ValueError("Unknown area interpolation")
+        _text(self.policy_evidence, "policy_evidence")
+        if not isinstance(self.curves, tuple) or any(not isinstance(curve, DepthAreaCurve) for curve in self.curves):
+            raise ValueError("Expected immutable DepthAreaCurve records")
+        if tuple(curve.duration_s for curve in self.curves) != standard_durations(self.kind):
+            raise ValueError("Table must contain all and only its standard durations in ascending order")
+
+
+def decode_depth_area(value: object) -> DepthAreaTable:
+    """Decode the proposed prepared payload; admission is the registry's responsibility."""
+    obj = _object(value, {"table_kind", "interpolation", "policy_evidence", "curves"})
+    kind = TableKind(_text(obj["table_kind"], "table_kind"))
+    interpolation = AreaInterpolation(_text(obj["interpolation"], "interpolation"))
+    curves: list[DepthAreaCurve] = []
+    for item in _array(obj["curves"]):
+        row = _object(item, {"duration_s", "samples"})
+        duration = row["duration_s"]
+        if type(duration) is not int:
+            raise ValueError("duration_s must be an integer")
+        samples: list[AreaSample] = []
+        for raw in _array(row["samples"]):
+            sample = _object(raw, {"area_km2", "depth_mm", "missing_reason"})
+            area = _area(sample["area_km2"])
+            depth = sample["depth_mm"]
+            reason = sample["missing_reason"]
+            samples.append(
+                AreaSample(
+                    area,
+                    None if depth is None else _positive(depth, "depth_mm"),
+                    None if reason is None else _text(reason, "missing_reason"),
+                )
+            )
+        curves.append(DepthAreaCurve(duration, tuple(samples)))
+    return DepthAreaTable(kind, interpolation, _text(obj["policy_evidence"], "policy_evidence"), tuple(curves))
+
+
+@dataclass(frozen=True, slots=True)
+class RawLookup:
+    duration_s: int
+    lower: AreaSample
+    upper: AreaSample
+    depth_mm: float
+    interpolation: AreaInterpolation
+
+    @property
+    def increasing_bracket(self) -> bool:
+        return (
+            self.lower.depth_mm is not None
+            and self.upper.depth_mm is not None
+            and self.lower.depth_mm < self.upper.depth_mm
+        )
+
+
+def lookup_raw(table: DepthAreaTable, area_km2: float, duration_s: int) -> RawLookup:
+    area = _area(area_km2)
+    if type(duration_s) is not int or duration_s not in standard_durations(table.kind):
+        raise ValueError("Unsupported raw duration; the 12-hour estimate belongs to the final envelope")
+    curve = next(curve for curve in table.curves if curve.duration_s == duration_s)
+    axis = tuple(sample.area_km2 for sample in curve.samples)
+    index = bisect_left(axis, area)
+    if index < len(axis) and axis[index] == area:
+        node = curve.samples[index]
+        if node.depth_mm is None:
+            raise ValueError("Requested area has an unavailable source sample")
+        return RawLookup(duration_s, node, node, node.depth_mm, AreaInterpolation.EXACT_ONLY)
+    if index == 0 or index == len(axis):
+        raise ValueError("Area outside the available source axis; extrapolation is not allowed")
+    if table.interpolation is AreaInterpolation.EXACT_ONLY:
+        raise ValueError("No admitted area interpolation for this table")
+    lower, upper = curve.samples[index - 1], curve.samples[index]
+    if lower.depth_mm is None or upper.depth_mm is None:
+        raise ValueError("Area bracket contains an unavailable source sample")
+    if table.interpolation is AreaInterpolation.LINEAR_AREA:
+        fraction = (area - lower.area_km2) / (upper.area_km2 - lower.area_km2)
+    else:
+        lo, hi = log10(lower.area_km2), log10(upper.area_km2)
+        if hi == lo:
+            raise ValueError("Area bracket cannot be resolved on the log axis")
+        fraction = (log10(area) - lo) / (hi - lo)
+    depth = lower.depth_mm + fraction * (upper.depth_mm - lower.depth_mm)
+    return RawLookup(duration_s, lower, upper, _positive(depth, "interpolated depth"), table.interpolation)
+
+
+@dataclass(frozen=True, slots=True)
+class CatchmentFactors:
+    epw_mm: float
+    epw_season: SeasonKind
+    daf: float
+    taf: float
+    epw_evidence: str
+    daf_evidence: str
+    taf_evidence: str
+    manual_reason: str | None
+
+    def __post_init__(self) -> None:
+        _positive(self.epw_mm, "EPW")
+        if not isinstance(self.epw_season, SeasonKind) or self.epw_season not in (
+            SeasonKind.ANNUAL,
+            SeasonKind.WINTER,
+        ):
+            raise ValueError("EPW must identify the annual or winter grid")
+        if _positive(self.daf, "DAF") > 1:
+            raise ValueError("DAF must be in (0, 1]")
+        if not 1 <= _positive(self.taf, "TAF") <= 2:
+            raise ValueError("TAF must be in [1, 2]")
+        for evidence in (self.epw_evidence, self.daf_evidence, self.taf_evidence):
+            _text(evidence, "factor evidence")
+        if self.manual_reason is not None:
+            _text(self.manual_reason, "manual_reason")
+
+    @property
+    def standard_epw_mm(self) -> float:
+        return 82.30 if self.epw_season is SeasonKind.WINTER else 120.0
+
+    @property
+    def maf(self) -> float:
+        return self.epw_mm / self.standard_epw_mm
+
+
+def round_preliminary(depth_mm: float) -> float:
+    """Nearest 10 mm; exact binary64 midpoint ties round upward (proposal)."""
+    if depth_mm == 0 and not isinstance(depth_mm, bool):
+        return 0.0
+    depth = _positive(depth_mm, "adjusted depth")
+    quotient, remainder = divmod(depth, 10.0)
+    rounded = (quotient + (1 if remainder >= 5.0 else 0)) * 10.0
+    if not isfinite(rounded):
+        raise ValueError("Rounded depth is not finite")
+    return rounded
+
+
+@dataclass(frozen=True, slots=True)
+class PreliminaryResult:
+    table_kind: TableKind
+    area_km2: float
+    factors: CatchmentFactors
+    policy_evidence: str
+    lookups: tuple[RawLookup, ...]
+    depths: tuple[DepthEstimate, ...]
+    increasing_source_durations_s: tuple[int, ...]
+
+
+def calculate_preliminary(
+    table: DepthAreaTable,
+    area_km2: float,
+    factors: CatchmentFactors,
+    *,
+    durations_s: tuple[int, ...] | None = None,
+) -> PreliminaryResult:
+    """Pure calculation; caller must separately establish applicability and data admission."""
+    area = _area(area_km2)
+    expected_season = SeasonKind.WINTER if table.kind is TableKind.SWWA_WINTER else SeasonKind.ANNUAL
+    if factors.epw_season is not expected_season:
+        raise ValueError("EPW season does not match the raw depth table")
+    native = standard_durations(table.kind)
+    requested = native if durations_s is None else durations_s
+    if not isinstance(requested, tuple) or not requested or len(set(requested)) != len(requested):
+        raise ValueError("Expected nonempty unique duration tuple")
+    if any(type(duration) is not int or duration not in native for duration in requested):
+        raise ValueError("Unsupported GTSMR preliminary duration")
+    lookups = tuple(lookup_raw(table, area, duration) for duration in requested)
+    depths: list[DepthEstimate] = []
+    for lookup in lookups:
+        adjusted = _positive(
+            lookup.depth_mm * factors.maf * factors.daf * factors.taf,
+            "adjusted depth",
+        )
+        depths.append(
+            DepthEstimate(
+                lookup.duration_s,
+                raw_depths=(RawDepth("gtsmr", lookup.depth_mm),),
+                adjusted_mm=adjusted,
+                preliminary_rounded_mm=round_preliminary(adjusted),
+            )
+        )
+    increasing = tuple(
+        curve.duration_s
+        for curve in table.curves
+        if curve.duration_s in requested
+        and any(
+            left.depth_mm is not None
+            and right.depth_mm is not None
+            and left.depth_mm < right.depth_mm
+            for left, right in zip(curve.samples, curve.samples[1:])
+        )
+    )
+    return PreliminaryResult(table.kind, area, factors, table.policy_evidence, lookups, tuple(depths), increasing)
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryCalculation:
+    preliminary: PreliminaryResult
+    table_reference: ResourceReference
+    grid_means: tuple[NativePointMean, ...]
+
+
+def load_table(registries: RegistrySet, kind: TableKind) -> tuple[DepthAreaTable, ResourceReference]:
+    identifier = resource_id(kind)
+    registry = registries.resolve(identifier)
+    table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
+    if table.kind is not kind:
+        raise ValueError("Resource payload table kind does not match the selected resource")
+    return table, registry.reference(identifier)
+
+
+def calculate_with_manual_factors(
+    registries: RegistrySet,
+    kind: TableKind,
+    area_km2: float,
+    factors: CatchmentFactors,
+    *,
+    durations_s: tuple[int, ...] | None = None,
+) -> RegistryCalculation:
+    if factors.manual_reason is None:
+        raise ValueError("Manual factors require an explicit reason and evidence")
+    table, reference = load_table(registries, kind)
+    return RegistryCalculation(calculate_preliminary(table, area_km2, factors, durations_s=durations_s), reference, ())
+
+
+def _grid_mean(registries: RegistrySet, identifier: str, units: str, wkt: str, crs: str) -> NativePointMean:
+    registry = registries.resolve(identifier)
+    if registry.metadata(identifier).get("units") != units:
+        raise ValueError(f"Unexpected units for {identifier}")
+    result = native_point_mean(registry, identifier, GRID_SCHEMA, wkt=wkt, crs=crs)
+    if result.dtype != "float64":
+        raise ValueError("GTSMR requires the source-precision Float64 native grid")
+    return result
+
+
+def calculate_from_registry(
+    registries: RegistrySet,
+    kind: TableKind,
+    area_km2: float,
+    *,
+    wkt: str,
+    crs: str,
+    durations_s: tuple[int, ...] | None = None,
+) -> RegistryCalculation:
+    """Use complete native-centre means; caller supplies already-resolved geometry and area."""
+    table, reference = load_table(registries, kind)
+    area = _area(area_km2)
+    winter = kind is TableKind.SWWA_WINTER
+    epw = _grid_mean(registries, WINTER_EPW_ID if winter else ANNUAL_EPW_ID, "mm", wkt, crs)
+    daf = _grid_mean(registries, DAF_ID, "dimensionless", wkt, crs)
+    taf = _grid_mean(registries, TAF_ID, "dimensionless", wkt, crs)
+    for factor in (daf, taf):
+        if (
+            factor.crs != epw.crs
+            or factor.affine != epw.affine
+            or factor.raster_shape != epw.raster_shape
+            or factor.centre_count != epw.centre_count
+            or factor.geometry_wkb_sha256 != epw.geometry_wkb_sha256
+        ):
+            raise ValueError("GTSMR factor grids do not share identical native geometry and centre selection")
+    factors = CatchmentFactors(
+        epw.mean,
+        SeasonKind.WINTER if winter else SeasonKind.ANNUAL,
+        daf.mean,
+        taf.mean,
+        epw.resource.resource_id,
+        daf.resource.resource_id,
+        taf.resource.resource_id,
+        None,
+    )
+    preliminary = calculate_preliminary(table, area, factors, durations_s=durations_s)
+    return RegistryCalculation(preliminary, reference, (epw, daf, taf))

@@ -69,6 +69,10 @@ a provisional source-edge approximation, not a universal accuracy guarantee;
 independently bound convergence, datum transformations and operation/grid
 availability before engineering release. The 2-million-coordinate limit avoids
 unbounded segmentization. Support real holes and multipolygon components.
+AGD66 inputs first transform to GDA94 using a PROJ operation whose published
+extent covers all input coordinates. This avoids applying the ACT-only direct
+AGD66 to GDA2020 operation elsewhere. Available grids and source extent can
+change the selected operation.
 
 Point/area retains declared area and representative role. A point estimate
 may have zero area. Explicit circle/ellipse uses a local GDA2020 ellipsoidal

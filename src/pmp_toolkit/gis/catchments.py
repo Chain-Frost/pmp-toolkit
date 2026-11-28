@@ -5,15 +5,17 @@
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from math import cos, isclose, isfinite, pi, radians, sin, sqrt
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 import pyproj
 import shapely
 from numpy.typing import NDArray
 from pyproj import CRS, Transformer
+from pyproj.aoi import AreaOfUse
 from pyproj.crs import ProjectedCRS
 from pyproj.crs.coordinate_operation import LambertAzimuthalEqualAreaConversion
+from pyproj.transformer import AreaOfInterest, TransformerGroup
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
@@ -29,6 +31,8 @@ from pmp_toolkit.core.models import (
 AREA_CRS = CRS.from_epsg(9473)
 _GEOGRAPHIC_CRS = CRS.from_epsg(4326)
 _GDA2020_CRS = CRS.from_epsg(7844)
+_GDA94_CRS = CRS.from_epsg(4283)
+_AGD66_CRS = CRS.from_epsg(4202)
 _MAX_COORDINATES = 2_000_000
 _FOOTPRINT_VERTICES = 256
 
@@ -149,10 +153,7 @@ def validate_polygon(geometry: BaseGeometry) -> Polygonal:
     return geometry
 
 
-def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry:
-    if source == target:
-        return geometry
-    transformer = Transformer.from_crs(source, target, always_xy=True, allow_ballpark=False)
+def _apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeometry:
     if isinstance(geometry, Point):
         x, y = transformer.transform(float(geometry.x), float(geometry.y), errcheck=True)
         return Point(x, y)
@@ -162,6 +163,42 @@ def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry
         return np.asarray(np.column_stack((x, y)), dtype=np.float64)
 
     return shapely.transform(geometry, project)
+
+
+def _agd66_to_gda94(geometry: BaseGeometry, source: CRS) -> BaseGeometry:
+    # Unproject using the source datum. Direct AGD66 to GDA2020 can select the
+    # ACT-only EPSG:9185 outside its area even with ballpark operations disabled.
+    geographic = geometry
+    if source != _AGD66_CRS:
+        inverse = Transformer.from_crs(source, _AGD66_CRS, always_xy=True, allow_ballpark=False)
+        geographic = _apply_transform(geometry, inverse)
+    west, south, east, north = geographic.bounds
+    candidates = TransformerGroup(
+        _AGD66_CRS,
+        _GDA94_CRS,
+        always_xy=True,
+        area_of_interest=AreaOfInterest(west, south, east, north),
+        allow_ballpark=False,
+    )
+    for candidate in candidates.transformers:
+        # PROJ can omit area metadata even when the Python annotation is nonoptional.
+        area = cast(AreaOfUse | None, candidate.area_of_use)
+        if area is not None and area.west <= west <= east <= area.east and area.south <= south <= north <= area.north:
+            return _apply_transform(geographic, candidate)
+    raise ValueError("no AGD66 to GDA94 operation covers the catchment extent")
+
+
+def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry:
+    if source == target:
+        return geometry
+    geodetic = source.geodetic_crs
+    if geodetic is not None and geodetic.equals(_AGD66_CRS, ignore_axis_order=True):
+        geometry = _agd66_to_gda94(geometry, source)
+        source = _GDA94_CRS
+    if source == target:
+        return geometry
+    transformer = Transformer.from_crs(source, target, always_xy=True, allow_ballpark=False)
+    return _apply_transform(geometry, transformer)
 
 
 def _check_australian_domain(geometry: BaseGeometry, source: CRS) -> None:

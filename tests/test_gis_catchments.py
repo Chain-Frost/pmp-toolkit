@@ -12,6 +12,7 @@ import pytest
 import shapely
 from pyogrio.raw import write
 from pyproj import Geod, Transformer
+from pyproj.transformer import AreaOfInterest
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
@@ -244,6 +245,43 @@ def test_small_footprint_contains_resolved_sample_across_datums(crs: str) -> Non
     assert result.sample_point is not None
     assert result.geometry.covers(result.sample_point)
     assert result.footprint_area_km2 == pytest.approx(request.area_km2, rel=1e-5)
+
+
+@pytest.mark.parametrize("source_crs", [4202, 20250])
+def test_agd66_outside_act_uses_regionally_valid_route(source_crs: int) -> None:
+    lon, lat = 115.86, -31.95
+    to_gda94 = Transformer.from_crs(
+        4202,
+        4283,
+        always_xy=True,
+        allow_ballpark=False,
+        area_of_interest=AreaOfInterest(lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01),
+    )
+    to_albers = Transformer.from_crs(4283, 9473, always_xy=True, allow_ballpark=False)
+    expected = to_albers.transform(*to_gda94.transform(lon, lat, errcheck=True), errcheck=True)
+    x, y = Transformer.from_crs(4202, source_crs, always_xy=True).transform(lon, lat, errcheck=True)
+    resolved = resolve_point_area(PointAreaCatchment(x, y, f"EPSG:{source_crs}", 1e-6, footprint=Footprint.CIRCLE))
+    assert resolved.sample_point is not None
+    assert (resolved.sample_point.x, resolved.sample_point.y) == pytest.approx(expected, abs=1e-6, rel=0)
+    assert resolved.geometry is not None
+    assert resolved.geometry.covers(resolved.sample_point)
+
+
+def test_agd66_polygon_applies_one_operation_across_the_extent() -> None:
+    polygon = box(142.0, -39.201, 142.015, -39.199)  # Spans the southern edge of a regional operation.
+    to_gda94 = Transformer.from_crs(4202, 4283, always_xy=True, allow_ballpark=False)
+    boundary_y = polygon.bounds[1]
+    # Choose the available operation at the southwest vertex. A nationwide
+    # operation must cover both sides of the regional bound in this fixture.
+    to_gda94.transform(142.0, boundary_y, errcheck=True)
+    operation = to_gda94.get_last_used_operation()
+    assert operation.area_of_use is not None and operation.area_of_use.north >= polygon.bounds[3]
+    x, y = shapely.get_coordinates(shapely.segmentize(polygon, 0.01)).T
+    gda94 = operation.transform(x, y, errcheck=True)
+    expected = Transformer.from_crs(4283, 9473, always_xy=True).transform(*gda94, errcheck=True)
+    resolved = resolve_geometry(polygon, "EPSG:4202")
+    assert resolved.geometry is not None
+    np.testing.assert_allclose(shapely.get_coordinates(resolved.geometry), np.column_stack(expected), rtol=0, atol=1e-6)
 
 
 def test_shapefile_sidecar_identity_tracks_encoding_snapshot(tmp_path: Path) -> None:

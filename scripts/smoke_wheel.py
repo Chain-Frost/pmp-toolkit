@@ -10,7 +10,19 @@ import venv
 from pathlib import Path
 from zipfile import ZipFile
 
-PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed", "core/__init__.py", "core/models.py", "core/codec.py"}
+PACKAGE_FILES = {
+    "__init__.py",
+    "cli.py",
+    "py.typed",
+    "core/__init__.py",
+    "core/models.py",
+    "core/codec.py",
+    "gis/__init__.py",
+    "gis/catchments.py",
+    "gis/vector.py",
+    "gis/batch.py",
+    "gis/applicability.py",
+}
 
 
 def main() -> None:

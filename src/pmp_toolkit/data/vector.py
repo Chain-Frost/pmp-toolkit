@@ -62,7 +62,8 @@ def read_vector(
             raise PackError("GeoPackage CRS does not agree with manifest")
         if not set(fields) <= set(info["fields"]):
             raise PackError("Requested field is not present in the GeoPackage layer")
-        meta, fids, geometries, columns = read(path, layer=layer, columns=list(fields), force_2d=False, return_fids=True)
+        selected = list(fields)
+        meta, fids, geometries, columns = read(path, layer=layer, columns=selected, force_2d=False, return_fids=True)
         if fids is None or geometries is None or not len(fids) or len(fids) != len(geometries):
             raise PackError("Prepared vector layer contains no complete features")
         returned = tuple(str(field) for field in meta["fields"])

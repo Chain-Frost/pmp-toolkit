@@ -104,8 +104,9 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
                 raise PackError("Raster data type cannot be safely converted to float64")
             if not box(*dataset.bounds).covers(geometry):
                 raise RasterCoverageError("Catchment extends outside native raster coverage")
-            c0, r0 = (~transform) * (minx, maxy)
-            c1, r1 = (~transform) * (maxx, miny)
+            # The validated north-up transform has an explicit diagonal inverse.
+            c0, r0 = (minx - transform.c) / transform.a, (maxy - transform.f) / transform.e
+            c1, r1 = (maxx - transform.c) / transform.a, (miny - transform.f) / transform.e
             # Expand conservatively to accommodate floating-point edge rounding.
             left = max(0, floor(c0) - 1)
             right = min(dataset.width, ceil(c1) + 1)

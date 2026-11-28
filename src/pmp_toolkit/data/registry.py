@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from copy import deepcopy
 from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
@@ -103,7 +104,7 @@ class Registry:
                     raise PackError(f"Incompatible spatial resource: {resource_id}")
                 verify_installed(self._directory, self._index, version("pmp-toolkit"))
                 try:
-                    yield self._directory / item["path"], item.copy()
+                    yield self._directory / item["path"], deepcopy(item)
                 finally:
                     verify_installed(self._directory, self._index, version("pmp-toolkit"))
                 return

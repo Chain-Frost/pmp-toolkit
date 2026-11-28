@@ -4,6 +4,7 @@
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
+from importlib.metadata import version
 import stat
 import struct
 import tempfile
@@ -197,3 +198,8 @@ def install(index_path: Path, archive_path: Path, data_root: Path, toolkit_versi
                 # If another process installed first, accept only the same verified bytes.
                 verify_installed(destination, index, toolkit_version)
     return destination
+
+
+def install_pack(index_path: Path, archive_path: Path, data_root: Path) -> Path:
+    """Install against the actual running Toolkit distribution version."""
+    return install(index_path, archive_path, data_root, version("pmp-toolkit"))

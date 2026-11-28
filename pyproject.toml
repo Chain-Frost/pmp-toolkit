@@ -8,7 +8,7 @@ version = "0.0.0.dev0"
 description = "Foundation for an Australian probable maximum precipitation assessment toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["jsonschema[format]>=4.23,<5", "packaging>=24,<27"]
+dependencies = ["jsonschema[format-nongpl]>=4.23,<5", "packaging>=24,<27"]
 
 
 license = "LicenseRef-Sustainable-Use-1.0"

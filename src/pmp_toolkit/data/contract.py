@@ -4,6 +4,7 @@
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
+import math
 import json
 import re
 import stat
@@ -113,9 +114,21 @@ def _reject_constant(value: str) -> object:
     raise PackError(f"Invalid JSON constant: {value}")
 
 
+def _finite_float(value: str) -> float:
+    result = float(value)
+    if not math.isfinite(result):
+        raise PackError("JSON number exceeds finite floating-point range")
+    return result
+
+
 def read_json(data: bytes) -> object:
     try:
-        return json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        return json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+            parse_float=_finite_float,
+        )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise PackError(f"Invalid UTF-8 JSON: {exc}") from exc
 

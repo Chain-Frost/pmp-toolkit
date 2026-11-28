@@ -34,12 +34,13 @@ _END_OF_CENTRAL_DIRECTORY = struct.Struct("<4s4H2LH")
 _LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 
 
-def _check_zip_size(stream: BinaryIO, size: int) -> int:
+def _check_zip_size(stream: BinaryIO, size: int) -> tuple[int, int]:
     eocd = _END_OF_CENTRAL_DIRECTORY
     if size < eocd.size:
         raise PackError("Truncated ZIP")
     stream.seek(size - eocd.size)
-    signature, disk, start_disk, on_disk, count, table_bytes, offset, comment_bytes = eocd.unpack(stream.read(eocd.size))
+    raw_eocd = stream.read(eocd.size)
+    signature, disk, start_disk, on_disk, count, table_bytes, offset, comment_bytes = eocd.unpack(raw_eocd)
     if (
         signature != b"PK\x05\x06"
         or disk
@@ -51,7 +52,7 @@ def _check_zip_size(stream: BinaryIO, size: int) -> int:
         or comment_bytes
     ):
         raise PackError("ZIP directory exceeds limits or uses an unsupported layout")
-    return offset
+    return offset, count
 
 
 def _validate_member(stream: BinaryIO, boundary: int, info: ZipInfo, expected_bytes: int) -> None:
@@ -183,7 +184,7 @@ def _install(trusted: TrustedIndex, archive_path: Path, data_root: Path, toolkit
 
     with archive_path.open("rb") as stream:
         verify_stream(stream, asset)
-        boundary = _check_zip_size(stream, asset["bytes"])
+        boundary, member_count = _check_zip_size(stream, asset["bytes"])
         data_root.mkdir(parents=True, exist_ok=True)
         require_regular(data_root, directory=True)
         version_root = data_root / index["pack_version"]
@@ -194,6 +195,8 @@ def _install(trusted: TrustedIndex, archive_path: Path, data_root: Path, toolkit
             unpacked = Path(staging) / "pack"
             unpacked.mkdir()
             with ZipFile(stream) as archive:
+                if len(archive.infolist()) != member_count:
+                    raise PackError("ZIP directory member count disagrees with footer")
                 _extract(archive, stream, boundary, unpacked, index, toolkit_version)
             (unpacked / INSTALL_RECEIPT).write_bytes(index_data)
             verify_installed(unpacked, trusted, toolkit_version)

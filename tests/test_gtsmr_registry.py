@@ -264,7 +264,11 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
         durations_s=(86400,),
         overrides=tuple(
             ManualOverride(ParameterValue(name, value, unit, "invented"), "invented", Method.GTSMR)
-            for name, value, unit in (("epw_mm", 60, "mm"), ("daf", 0.8, "dimensionless"), ("taf", 1.25, "dimensionless"))
+            for name, value, unit in (
+                ("epw_mm", 60, "mm"),
+                ("daf", 0.8, "dimensionless"),
+                ("taf", 1.25, "dimensionless"),
+            )
         ),
     )
     replay = calculate_candidate(manual, registries, CandidateOptions(FactorRoute.MANUAL, "invented", "coastal"))

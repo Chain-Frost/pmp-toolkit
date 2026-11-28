@@ -22,6 +22,8 @@ PACKAGE_FILES = {
     "gis/vector.py",
     "gis/batch.py",
     "gis/applicability.py",
+    "methods/__init__.py",
+    "methods/gtsmr.py",
     "data/__init__.py",
     "data/contract.py",
     "data/installer.py",
@@ -95,6 +97,9 @@ def main() -> None:
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
                 "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
+                "from pmp_toolkit.methods.gtsmr import round_preliminary, TableKind, standard_durations; "
+                "assert round_preliminary(75.0) == 80.0; "
+                "assert standard_durations(TableKind.SWWA_WINTER)[-1] == 345600; "
                 "print(installed_version)",
             ],
             cwd=workdir,

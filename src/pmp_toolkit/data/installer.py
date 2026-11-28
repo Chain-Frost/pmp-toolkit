@@ -10,7 +10,7 @@ import tempfile
 from importlib.metadata import version
 from pathlib import Path
 from typing import BinaryIO
-from zipfile import ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from .contract import (
     INSTALL_RECEIPT,
@@ -31,6 +31,7 @@ from .contract import (
 )
 
 _END_OF_CENTRAL_DIRECTORY = struct.Struct("<4s4H2LH")
+_DIRECTORY_ENTRY = struct.Struct("<4s24x3H12x")
 _LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 
 
@@ -40,6 +41,8 @@ def _check_zip_size(stream: BinaryIO, size: int) -> tuple[int, int]:
         raise PackError("Truncated ZIP")
     stream.seek(size - eocd.size)
     raw_eocd = stream.read(eocd.size)
+    if len(raw_eocd) != eocd.size:
+        raise PackError("Truncated ZIP directory footer")
     signature, disk, start_disk, on_disk, count, table_bytes, offset, comment_bytes = eocd.unpack(raw_eocd)
     if (
         signature != b"PK\x05\x06"
@@ -76,7 +79,10 @@ def _validate_member(stream: BinaryIO, boundary: int, info: ZipInfo, expected_by
     if offset < 0 or offset + _LOCAL_HEADER.size + len(name) + expected_bytes > boundary:
         raise PackError(f"ZIP member is outside the file data: {info.filename}")
     stream.seek(offset)
-    header = _LOCAL_HEADER.unpack(stream.read(_LOCAL_HEADER.size))
+    raw_header = stream.read(_LOCAL_HEADER.size)
+    if len(raw_header) != _LOCAL_HEADER.size:
+        raise PackError(f"Truncated ZIP local header: {info.filename}")
+    header = _LOCAL_HEADER.unpack(raw_header)
     signature, version, flags, method, time, date, crc, compressed, size, name_length, extra_length = header
     year, month, day, hour, minute, second = info.date_time
     directory_time = (hour << 11) | (minute << 5) | (second // 2)
@@ -159,6 +165,18 @@ def _extract(
         raise PackError("ZIP contains missing or unexpected members")
     for filename, digest in manifest["files"].items():
         _validate_member(stream, boundary, by_name[filename], digest["bytes"])
+    stream.seek(boundary)
+    for info in members:
+        entry = stream.read(_DIRECTORY_ENTRY.size)
+        name = info.filename.encode("ascii")
+        if (
+            len(entry) != _DIRECTORY_ENTRY.size
+            or _DIRECTORY_ENTRY.unpack(entry) != (b"PK\x01\x02", len(name), 0, 0)
+            or stream.read(len(name)) != name
+        ):
+            raise PackError(f"Invalid ZIP directory entry: {info.filename}")
+    if stream.tell() != index["asset"]["bytes"] - _END_OF_CENTRAL_DIRECTORY.size:
+        raise PackError("ZIP contains unlisted directory data")
     end = 0
     for info in sorted(members, key=lambda member: member.header_offset):
         if info.header_offset != end:
@@ -194,10 +212,13 @@ def _install(trusted: TrustedIndex, archive_path: Path, data_root: Path, toolkit
         with tempfile.TemporaryDirectory(prefix=".staging-", dir=version_root) as staging:
             unpacked = Path(staging) / "pack"
             unpacked.mkdir()
-            with ZipFile(stream) as archive:
-                if len(archive.infolist()) != member_count:
-                    raise PackError("ZIP directory member count disagrees with footer")
-                _extract(archive, stream, boundary, unpacked, index, toolkit_version)
+            try:
+                with ZipFile(stream) as archive:
+                    if len(archive.infolist()) != member_count:
+                        raise PackError("ZIP directory member count disagrees with footer")
+                    _extract(archive, stream, boundary, unpacked, index, toolkit_version)
+            except (BadZipFile, UnicodeDecodeError, NotImplementedError, struct.error) as exc:
+                raise PackError(f"Invalid or unsupported ZIP archive: {exc}") from exc
             (unpacked / INSTALL_RECEIPT).write_bytes(index_data)
             verify_installed(unpacked, trusted, toolkit_version)
 

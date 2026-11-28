@@ -1,6 +1,7 @@
 """Synthetic offline registry, selection and installation tests."""
 
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -70,6 +71,43 @@ def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[TrustedIndex, Path])
     assert not root.exists()
 
 
+@pytest.mark.parametrize("defect", ["bad-crc", "truncated-directory-comment"])
+def test_reject_malformed_pinned_zip(tmp_path: Path, pack: tuple[TrustedIndex, Path], defect: str) -> None:
+    trusted, bundle = pack
+    _, index = trusted.read()
+    data = bytearray(bundle.read_bytes())
+    if defect == "bad-crc":
+        with ZipFile(bundle) as archive:
+            first = archive.infolist()[0]
+        data[first.header_offset + 30 + len(first.filename)] ^= 1
+        message = "Invalid or unsupported ZIP archive"
+    else:
+        last = data.rindex(b"PK\x01\x02")
+        # The last central record claims a comment extending past the table.
+        assert data[last + 32 : last + 34] == b"\0\0"
+        data[last + 32] = 1
+        message = "Invalid ZIP directory entry"
+    bundle.write_bytes(data)
+    index["asset"] = {"name": bundle.name, **file_digest(bundle)}
+    trusted.path.write_bytes(json_bytes(index))
+    repinned = TrustedIndex(trusted.path, file_digest(trusted.path)["sha256"])
+    root = tmp_path / "installed"
+    with pytest.raises(PackError, match=message):
+        install_pack(repinned, bundle, root)
+    assert list((root / index["pack_version"]).iterdir()) == []
+
+
+def test_concurrent_identical_install(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    trusted, bundle = pack
+    root = tmp_path / "installed"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(install_pack, trusted, bundle, root)
+        second = pool.submit(install_pack, trusted, bundle, root)
+        assert first.result() == second.result()
+    assert list(first.result().parent.iterdir()) == [first.result()]
+    Registry(root, trusted, allow_synthetic=True).verify()
+
+
 def test_reject_incompatible_version(
     tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -125,6 +163,10 @@ def test_selection(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     second_pin = TrustedIndex(second_index, file_digest(second_index)["sha256"])
     install_pack(second_pin, second_bundle, root)
     second = Registry(root, second_pin, allow_synthetic=True)
+    alternate_root = tmp_path / "alternate"
+    install_pack(second_pin, second_bundle, alternate_root)
+    with pytest.raises(IncompatibleResource, match="Mixed data roots"):
+        RegistrySet((first, Registry(alternate_root, second_pin, allow_synthetic=True)))
     trusted = (index, second_pin)
     with pytest.raises(MissingResource, match="No explicitly selected"):
         RegistrySet.open_selected(root, trusted)

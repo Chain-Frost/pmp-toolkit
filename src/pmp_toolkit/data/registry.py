@@ -51,6 +51,11 @@ class Registry:
         return PackReference(self._index["pack_version"], self._index["profile"], self._index["manifest_sha256"])
 
     @property
+    def root(self) -> Path:
+        """The selected local data root."""
+        return self._root
+
+    @property
     def trusted_index_sha256(self) -> str:
         return self._trusted.sha256
 
@@ -144,6 +149,8 @@ class RegistrySet:
     def __init__(self, registries: tuple[Registry, ...]) -> None:
         if not registries:
             raise MissingResource("No explicitly selected or configured data pack")
+        if len({registry.root.resolve() for registry in registries}) != 1:
+            raise IncompatibleResource("Mixed data roots are not supported")
         packs = tuple(registry.pack for registry in registries)
         if len({pack.pack_version for pack in packs}) != 1:
             raise IncompatibleResource("Mixed pack versions are not supported")

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from fractions import Fraction
 from math import isfinite
+from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, Diagnostic, Severity
 
@@ -18,6 +19,7 @@ class TwelveHourPolicy(StrEnum):
     OMIT = "omit"
     INTERPOLATE = "interpolate"
     EXTRAPOLATE = "extrapolate"
+    PROVIDED = "provided"
 
 
 class EnvelopeInfeasible(ValueError):
@@ -46,19 +48,25 @@ class AdoptedEnvelope:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioEnvelope:
-    historical: EnvelopeResult
+    historical: EnvelopeResult | AdoptedEnvelope
     scenario_reference: str
     depths_mm: tuple[tuple[int, float], ...]
     diagnostics: tuple[Diagnostic, ...]
 
 
-def _reference(value: str, name: str) -> None:
+def _reference(value: object, name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a nonblank reference")
 
 
-def _depth(value: float) -> None:
-    if isinstance(value, bool) or not isfinite(value) or value < 0:
+def _depth(value: object) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("depth must be finite and nonnegative")
+    try:
+        finite = isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite or value < 0:
         raise ValueError("depth must be finite and nonnegative")
 
 
@@ -71,10 +79,15 @@ def _preliminary(row: DepthEstimate) -> Fraction:
     return Fraction(value)
 
 
-def _ordered(rows: tuple[DepthEstimate, ...]) -> tuple[DepthEstimate, ...]:
+def _ordered(rows: object) -> tuple[DepthEstimate, ...]:
     if not isinstance(rows, tuple):
         raise ValueError("input depths must be an immutable tuple")
-    ordered = tuple(sorted(rows, key=lambda row: row.duration_s))
+    checked: list[DepthEstimate] = []
+    for row in cast(tuple[object, ...], rows):
+        if type(row) is not DepthEstimate:
+            raise ValueError("input must contain DepthEstimate records")
+        checked.append(row)
+    ordered = tuple(sorted(checked, key=lambda row: row.duration_s))
     if len({row.duration_s for row in ordered}) != len(ordered):
         raise ValueError("duplicate duration")
     return ordered
@@ -127,6 +140,7 @@ def fit_duration_envelope(
     eligibility_reference: str,
     twelve_hour_policy: TwelveHourPolicy = TwelveHourPolicy.OMIT,
     twelve_hour_reference: str | None = None,
+    twelve_hour_depth_mm: float | None = None,
 ) -> EnvelopeResult:
     """Fit one source-qualified catchment/zone/season case, never mix method zones.
 
@@ -145,6 +159,12 @@ def fit_duration_envelope(
         if twelve_hour_reference is None:
             raise ValueError("12-hour estimation requires an explicit source qualification")
         _reference(twelve_hour_reference, "twelve_hour_reference")
+    if twelve_hour_policy is TwelveHourPolicy.PROVIDED:
+        if twelve_hour_depth_mm is None:
+            raise ValueError("provided policy requires an explicit 12-hour depth")
+        _depth(twelve_hour_depth_mm)
+    elif twelve_hour_depth_mm is not None:
+        raise ValueError("explicit 12-hour depth requires provided policy")
     short = _ordered(gsdm)
     long = _ordered(gtsmr)
     if any(row.duration_s > 6 * _HOUR for row in short):
@@ -184,6 +204,16 @@ def fit_duration_envelope(
         estimate = _line((_TWENTY_FOUR, fitted[0]), (long[1].duration_s, fitted[1]), _TWELVE)
         if not 0 <= estimate <= first:
             raise EnvelopeInfeasible("12-hour extrapolation falls outside nonnegative monotone depth bounds")
+        diagnostics.append(
+            Diagnostic("12h_extrapolated", Severity.WARNING, "Linear extrapolation is an unqualified candidate")
+        )
+    elif twelve_hour_policy is TwelveHourPolicy.PROVIDED:
+        if twelve_hour_depth_mm is None:
+            raise ValueError("provided policy requires an explicit 12-hour depth")
+        estimate = Fraction(twelve_hour_depth_mm)
+        minimum = anchors[-1] if anchors else Fraction(0)
+        if not minimum <= estimate <= first:
+            raise EnvelopeInfeasible("provided 12-hour value violates monotone bounds")
     else:
         estimate = None
         diagnostics.append(Diagnostic("12h_omitted", Severity.INFO, "No qualified 12-hour estimate requested"))
@@ -207,7 +237,7 @@ def fit_duration_envelope(
     )
 
 
-def _values(candidate: EnvelopeResult, depths_mm: dict[int, float]) -> tuple[tuple[int, float], ...]:
+def _values(candidate: EnvelopeResult | AdoptedEnvelope, depths_mm: dict[int, float]) -> tuple[tuple[int, float], ...]:
     if any(type(duration) is not int for duration in depths_mm):
         raise ValueError("durations must be integer seconds")
     if set(depths_mm) != {row.duration_s for row in candidate.depths}:
@@ -244,7 +274,9 @@ def review_envelope(candidate: EnvelopeResult, depths_mm: dict[int, float]) -> t
             )
         if row.duration_s == _TWENTY_FOUR and depth != row.candidate_mm:
             diagnostics.append(
-                Diagnostic("24h_priority_departure", Severity.WARNING, "Proposed 24-hour value departs from priority fit")
+                Diagnostic(
+                    "24h_priority_departure", Severity.WARNING, "Proposed 24-hour value departs from priority fit"
+                )
             )
         if abs(depth - preliminary) > 10:
             diagnostics.append(_departure(row.duration_s, depth - preliminary))
@@ -264,7 +296,7 @@ def adopt_envelope(
 
 
 def check_scenario_envelope(
-    historical: EnvelopeResult, depths_mm: dict[int, float], *, scenario_reference: str
+    historical: EnvelopeResult | AdoptedEnvelope, depths_mm: dict[int, float], *, scenario_reference: str
 ) -> ScenarioEnvelope:
     """Retain external climate-scenario depths unchanged and flag duration crossings.
 

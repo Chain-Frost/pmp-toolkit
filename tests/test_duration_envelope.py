@@ -52,7 +52,11 @@ def test_no_gsdm_explicit_extrapolation_and_default_omission() -> None:
     assert _fit((), long).depths[0].duration_s == 86400
     with pytest.raises(ValueError, match="source qualification"):
         fit_duration_envelope(
-            (), long, case_reference="case", eligibility_reference="test", twelve_hour_policy=TwelveHourPolicy.EXTRAPOLATE
+            (),
+            long,
+            case_reference="case",
+            eligibility_reference="test",
+            twelve_hour_policy=TwelveHourPolicy.EXTRAPOLATE,
         )
     with pytest.raises(ValueError, match="requires eligible"):
         _fit((), long, TwelveHourPolicy.INTERPOLATE)
@@ -60,6 +64,25 @@ def test_no_gsdm_explicit_extrapolation_and_default_omission() -> None:
         _fit(_rows((6, 100)), long, TwelveHourPolicy.EXTRAPOLATE)
     with pytest.raises(EnvelopeInfeasible, match="outside"):
         _fit((), _rows((24, 100), (36, 300)), TwelveHourPolicy.EXTRAPOLATE)
+
+
+def test_provided_12h_requires_reference_and_bounds() -> None:
+    def fit(depth: float) -> EnvelopeResult:
+        return fit_duration_envelope(
+            _rows((6, 100)),
+            _rows((24, 200), (36, 240)),
+            case_reference="synthetic case",
+            eligibility_reference="synthetic eligibility",
+            twelve_hour_policy=TwelveHourPolicy.PROVIDED,
+            twelve_hour_reference="manual curve reading",
+            twelve_hour_depth_mm=depth,
+        )
+
+    assert fit(175).depths[1].candidate_mm == 175
+    assert fit(175).rounded_candidate_mm[1] == 180
+    for depth in (99, 201):
+        with pytest.raises(EnvelopeInfeasible, match="monotone bounds"):
+            fit(depth)
 
 
 def test_24h_priority_and_infeasible_fixed_anchors() -> None:

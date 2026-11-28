@@ -35,6 +35,10 @@ The proposed, unqualified policy is `least_concave_majorant_long_linear_12h_v1`:
    in Test A (Fig 5.5). The optional candidate extends the first fitted
    long-duration segment to 12 h; refuse negative or decreasing values.
    There is no default extrapolation and no extrapolation with GSDM anchors.
+   A separate provided policy records an explicitly referenced manual curve
+   reading at 12 h, checks its monotone bounds, and leaves adoption separate.
+   Prefer an engineer-reviewed curve reading when a provisional linear fit
+   is not suitable.
 5. Keep raw, adjusted, rounded preliminary, unrounded candidate and
    separately rounded candidate (nearest 10 mm, half-up) stages. Report
    departures greater than 10 mm before final rounding. Use exact rational
@@ -66,11 +70,25 @@ and reconciliation decisions.
 
 ## Validation and open gates
 
+A desk comparison using the owner-held worksheet images (Figs 5.3 and 5.8)
+was performed with an independent linear-programming formulation (SciPy HiGHS,
+minimise the sum of long-duration nodes with the same hard bounds, 24 h
+priority and decreasing segment slopes). Using the printed preliminary values,
+the rounded long-duration candidate matches 16 of 17 published final values;
+the sole mismatch is the winter 36 h source inconsistency. The provisional
+rounded 12 h candidate differs from the printed final by +230 mm (A), -10 mm
+(B annual) and +40 mm (B winter). These differences show why linear 12 h
+estimation, particularly extrapolation, is not an accepted replacement for
+an engineering curve. This was an independent objective/worksheet desk check,
+not a replay of the Python implementation or admission of the source data.
+No worksheet table has been committed. Do not tune to these cases.
+
+
 Synthetic controls exercise constraints, impossible fixed anchors, optional 12 h,
 review/adoption, crossing/noncrossing scenarios and deterministic generated
 monotone/concave majorants. No numerical publisher tables are included.
 
-Replay September 2005 guidebook Fig 5.3/5.5 (Test A, no GSDM), Fig 5.8/5.10
+Complete targeted Python replay of September 2005 guidebook Fig 5.3/5.5 (Test A, no GSDM), Fig 5.8/5.10
 (Test B annual with GSDM and winter without eligible winter GSDM) against the
 owner-held preliminary/final worksheet values. Compare every input and final
 stage, including 12 h and >10 mm departures; the hand-drawn curve need not equal

@@ -1,6 +1,7 @@
 """Explicitly pinned, offline access to prepared resources."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
@@ -12,6 +13,7 @@ from .contract import (
     MAX_INDEX,
     NOTICE_INDEX,
     PackError,
+    Resource,
     Source,
     parse_index,
     read_json,
@@ -90,4 +92,19 @@ class Registry:
                 if item["format"] != "json" or item["schema"] != schema:
                     raise PackError(f"Incompatible JSON resource: {resource_id}")
                 return validate(read_json(self._read(item["path"])))
+        raise PackError(f"Missing resource: {resource_id}")
+
+    @contextmanager
+    def spatial_resource(self, resource_id: str, schema: str, format_name: str) -> Iterator[tuple[Path, Resource]]:
+        """Yield a verified local file with checks before and after use."""
+        for item in self._manifest["resources"]:
+            if item["id"] == resource_id:
+                if item["format"] != format_name or item["schema"] != schema:
+                    raise PackError(f"Incompatible spatial resource: {resource_id}")
+                verify_installed(self._directory, self._index, version("pmp-toolkit"))
+                try:
+                    yield self._directory / item["path"], item.copy()
+                finally:
+                    verify_installed(self._directory, self._index, version("pmp-toolkit"))
+                return
         raise PackError(f"Missing resource: {resource_id}")

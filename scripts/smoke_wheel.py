@@ -18,6 +18,7 @@ PACKAGE_FILES.update({
     "data/contract.py",
     "data/installer.py",
     "data/registry.py",
+    "data/raster.py",
     "data/schemas/index-v1.json",
     "data/schemas/manifest-v1.json",
 })

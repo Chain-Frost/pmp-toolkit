@@ -12,6 +12,8 @@ import pyproj
 import shapely
 from numpy.typing import NDArray
 from pyproj import CRS, Transformer
+from pyproj.crs import ProjectedCRS
+from pyproj.crs.coordinate_operation import LambertAzimuthalEqualAreaConversion
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
@@ -26,6 +28,7 @@ from pmp_toolkit.core.models import (
 
 AREA_CRS = CRS.from_epsg(9473)
 _GEOGRAPHIC_CRS = CRS.from_epsg(4326)
+_GDA2020_CRS = CRS.from_epsg(7844)
 _MAX_COORDINATES = 2_000_000
 _FOOTPRINT_VERTICES = 256
 
@@ -225,8 +228,15 @@ def resolve_geometry(geometry: BaseGeometry, crs: str | CRS) -> ResolvedCatchmen
 
 
 def _footprint(request: PointAreaCatchment, lonlat: Point) -> Polygonal:
-    # Local ellipsoidal LAEA, with major axis clockwise from true north at the centre.
-    local_crs = CRS.from_proj4(f"+proj=laea +lat_0={lonlat.y} +lon_0={lonlat.x} +datum=WGS84 +units=m +type=crs")
+    # Use the same GDA2020 datum as the resolved sample and working polygon.
+    # A separate source-to-WGS84 path can shift the origin by metres.
+    local_crs = ProjectedCRS(
+        name="Local GDA2020 LAEA",
+        conversion=LambertAzimuthalEqualAreaConversion(
+            latitude_natural_origin=lonlat.y, longitude_natural_origin=lonlat.x
+        ),
+        geodetic_crs=_GDA2020_CRS,
+    )
     ratio = request.aspect_ratio if request.aspect_ratio is not None else 1.0
     angle = radians(request.orientation_deg if request.orientation_deg is not None else 0.0)
     n = _FOOTPRINT_VERTICES
@@ -249,12 +259,18 @@ def resolve_point_area(request: PointAreaCatchment) -> ResolvedCatchment:
     point = Point(request.x, request.y)
     _check_australian_domain(point, source)
     sample = _transform(point, source, AREA_CRS)
-    lonlat = _transform(point, source, _GEOGRAPHIC_CRS)
-    if not isinstance(sample, Point) or not isinstance(lonlat, Point):
+    if not isinstance(sample, Point):
         raise ValueError("coordinate transformation did not return a point")
     if sample.is_empty or not isfinite(sample.x) or not isfinite(sample.y):
         raise ValueError("coordinate transformation returned an invalid point")
-    geometry = None if request.footprint is Footprint.POINT_SAMPLE else _footprint(request, lonlat)
+    geometry = None
+    if request.footprint is not Footprint.POINT_SAMPLE:
+        lonlat = _transform(sample, AREA_CRS, _GDA2020_CRS)
+        if not isinstance(lonlat, Point):
+            raise ValueError("coordinate transformation did not return a point")
+        geometry = _footprint(request, lonlat)
+        if not geometry.covers(sample):
+            raise ValueError("screening footprint does not contain its representative point")
     return ResolvedCatchment(
         source_kind="point_area",
         area_km2=request.area_km2,

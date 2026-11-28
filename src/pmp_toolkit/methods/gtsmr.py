@@ -32,8 +32,7 @@ class AreaInterpolation(StrEnum):
 
 
 def standard_durations(kind: TableKind) -> tuple[int, ...]:
-    if not isinstance(kind, TableKind):
-        raise ValueError("Unknown GTSMR table")
+    _instance(kind, TableKind, "GTSMR table")
     if kind is TableKind.COASTAL_ANNUAL:
         return (*_STANDARD_DURATIONS, 432000)
     return _STANDARD_DURATIONS
@@ -41,8 +40,7 @@ def standard_durations(kind: TableKind) -> tuple[int, ...]:
 
 def table_for_case(zone: str, season: SeasonKind) -> TableKind:
     """Map resolved cases, not geography. Coastal annual is the source summer table."""
-    if not isinstance(season, SeasonKind):
-        raise ValueError("Expected a resolved season")
+    _instance(season, SeasonKind, "season")
     if zone == "coastal" and season in (SeasonKind.ANNUAL, SeasonKind.SUMMER):
         return TableKind.COASTAL_ANNUAL
     if zone == "inland" and season is SeasonKind.ANNUAL:
@@ -57,14 +55,14 @@ def resource_id(kind: TableKind) -> str:
     return f"gtsmr.depth-area.{kind.value}"
 
 
-def _positive(value: object, name: str) -> float:
+def _positive(value: object, name: str, *, allow_zero: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a positive finite number")
     try:
         result = float(value)
     except OverflowError as exc:
         raise ValueError(f"{name} must be a positive finite number") from exc
-    if not isfinite(result) or result <= 0:
+    if not isfinite(result) or result < 0 or (result == 0 and not allow_zero):
         raise ValueError(f"{name} must be a positive finite number")
     return result
 
@@ -80,6 +78,18 @@ def _text(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be nonblank text")
     return value
+
+
+def _instance(value: object, expected: type[object], name: str) -> None:
+    if type(value) is not expected:
+        raise ValueError(f"{name} must be a {expected.__name__}")
+
+
+def _items(value: object, expected: type[object], name: str) -> None:
+    if not isinstance(value, tuple):
+        raise ValueError(f"{name} must be an immutable tuple")
+    for item in cast(tuple[object, ...], value):
+        _instance(item, expected, name)
 
 
 def _object(value: object, fields: set[str]) -> dict[str, object]:
@@ -121,10 +131,9 @@ class DepthAreaCurve:
     def __post_init__(self) -> None:
         if type(self.duration_s) is not int or self.duration_s not in (*_STANDARD_DURATIONS, 432000):
             raise ValueError("Unsupported GTSMR raw duration")
-        if not isinstance(self.samples, tuple) or len(self.samples) < 2:
+        _items(self.samples, AreaSample, "samples")
+        if len(self.samples) < 2:
             raise ValueError("A curve needs at least two ordered samples")
-        if any(not isinstance(sample, AreaSample) for sample in self.samples):
-            raise ValueError("Expected AreaSample records")
         if any(a.area_km2 >= b.area_km2 for a, b in zip(self.samples, self.samples[1:])):
             raise ValueError("Area axis must be strictly increasing")
         if not any(sample.depth_mm is not None for sample in self.samples):
@@ -139,11 +148,9 @@ class DepthAreaTable:
     curves: tuple[DepthAreaCurve, ...]
 
     def __post_init__(self) -> None:
-        if not isinstance(self.interpolation, AreaInterpolation):
-            raise ValueError("Unknown area interpolation")
+        _instance(self.interpolation, AreaInterpolation, "interpolation")
         _text(self.policy_evidence, "policy_evidence")
-        if not isinstance(self.curves, tuple) or any(not isinstance(curve, DepthAreaCurve) for curve in self.curves):
-            raise ValueError("Expected immutable DepthAreaCurve records")
+        _items(self.curves, DepthAreaCurve, "curves")
         if tuple(curve.duration_s for curve in self.curves) != standard_durations(self.kind):
             raise ValueError("Table must contain all and only its standard durations in ascending order")
 
@@ -236,10 +243,8 @@ class CatchmentFactors:
 
     def __post_init__(self) -> None:
         _positive(self.epw_mm, "EPW")
-        if not isinstance(self.epw_season, SeasonKind) or self.epw_season not in (
-            SeasonKind.ANNUAL,
-            SeasonKind.WINTER,
-        ):
+        _instance(self.epw_season, SeasonKind, "EPW season")
+        if self.epw_season not in (SeasonKind.ANNUAL, SeasonKind.WINTER):
             raise ValueError("EPW must identify the annual or winter grid")
         if not 0.4 <= self.maf <= 1.1:
             raise ValueError("MAF outside the guidebook worksheet range [0.4, 1.1]")
@@ -263,9 +268,7 @@ class CatchmentFactors:
 
 def round_preliminary(depth_mm: float) -> float:
     """Nearest 10 mm; exact binary64 midpoint ties round upward (proposal)."""
-    if isinstance(depth_mm, (int, float)) and not isinstance(depth_mm, bool) and depth_mm == 0:
-        return 0.0
-    depth = _positive(depth_mm, "adjusted depth")
+    depth = _positive(depth_mm, "adjusted depth", allow_zero=True)
     quotient, remainder = divmod(depth, 10.0)
     rounded = (quotient + (1 if remainder >= 5.0 else 0)) * 10.0
     if not isfinite(rounded):
@@ -298,7 +301,8 @@ def calculate_preliminary(
         raise ValueError("EPW season does not match the raw depth table")
     native = standard_durations(table.kind)
     requested = native if durations_s is None else durations_s
-    if not isinstance(requested, tuple) or not requested:
+    _items(requested, int, "durations_s")
+    if not requested:
         raise ValueError("Expected nonempty unique duration tuple")
     if any(type(duration) is not int or duration not in native for duration in requested):
         raise ValueError("Unsupported GTSMR preliminary duration")

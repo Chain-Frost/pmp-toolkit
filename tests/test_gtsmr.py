@@ -160,13 +160,15 @@ def test_decode_and_invalid_payloads() -> None:
     data = decode_depth_area(payload)
     assert data.kind is TableKind.INLAND_ANNUAL
     assert lookup_raw(data, 100, 86400).depth_mm == 100
-    for bad in (
+    empty_curves: list[object] = []
+    bad_payloads: tuple[dict[str, object], ...] = (
         {**payload, "extra": True},
         {**payload, "interpolation": "spline"},
-        {**payload, "curves": []},
+        {**payload, "curves": empty_curves},
         {**payload, "table_kind": "coastal-annual"},
         {**payload, "policy_evidence": ""},
-    ):
+    )
+    for bad in bad_payloads:
         with pytest.raises(ValueError):
             decode_depth_area(bad)
 

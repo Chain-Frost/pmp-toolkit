@@ -1,10 +1,13 @@
 """Native raster centre sampling; no resampling or area weighting."""
 
-# Rasterio's public API is not fully typed.
-# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# Rasterio and Shapely do not provide complete type information.
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportUnknownArgumentType=false
 from collections.abc import Iterator
 from dataclasses import dataclass
+from hashlib import sha256
 from math import ceil, floor, fsum, isfinite
+from warnings import catch_warnings, simplefilter
 
 from pmp_toolkit.core.models import ResourceReference
 
@@ -19,88 +22,149 @@ class NativePointMean:
     centre_count: int
     valid_count: int
     nodata_count: int
+    invalid_count: int
     mean: float
-    boundary_rule: str = "covers (including polygon boundaries)"
+    geometry_wkb_sha256: str
+    catchment_bounds: tuple[float, float, float, float]
+    raster_bounds: tuple[float, float, float, float]
+    raster_shape: tuple[int, int]
+    affine: tuple[float, ...]
+    dtype: str
+    nodata: float | None
+    mask_flags: tuple[str, ...]
+    coverage: str = "complete extent and selected-cell coverage"
+    geometry_encoding: str = "2D little-endian WKB"
+    boundary_rule: str = "covers (including polygon and hole boundaries)"
     aggregation: str = "arithmetic mean of enclosed native grid centres"
+
+
+class RasterCoverageError(PackError):
+    """A native-point estimate is unavailable; no partial mean is returned."""
+
+    def __init__(self, message: str, *, centres: int = 0, nodata: int = 0, invalid: int = 0) -> None:
+        super().__init__(message)
+        self.centre_count = centres
+        self.nodata_count = nodata
+        self.invalid_count = invalid
+        self.valid_count = centres - nodata - invalid
 
 
 def native_point_mean(
     registry: Registry, resource_id: str, schema: str, *, wkt: str, crs: str
 ) -> NativePointMean:
-    """Reject incomplete coverage, missing centres and selected invalid cells.
+    """Extract native centres in a validated polygon already in the raster CRS.
 
-    Geometry must already be expressed in the native raster CRS.
-    Polygon holes exclude their interiors; their boundaries are included.
+    Boundary centres are included; hole interiors are excluded. Refuse incomplete
+    coverage, missing centres, selected masked or nonfinite cells. No reprojection.
     """
     try:
+        import numpy as np
         import rasterio
+        import shapely
         from rasterio.crs import CRS
         from rasterio.windows import Window
-        from shapely import from_wkt
-        from shapely.geometry import Point, box
-        from shapely.prepared import prep
+        from shapely.geometry import box
     except ImportError as exc:
-        raise PackError("Install pmp-toolkit[spatial] to access prepared rasters") from exc
+        raise PackError("Install pmp-toolkit[gis] to access prepared rasters") from exc
 
-    geometry = from_wkt(wkt)
-    if geometry.geom_type not in {"Polygon", "MultiPolygon"} or geometry.is_empty or not geometry.is_valid:
-        raise PackError("Expected a valid nonempty polygon or multipolygon")
-    if not all(isfinite(value) for value in geometry.bounds):
-        raise PackError("Geometry bounds must be finite")
-    prepared = prep(geometry)
-    with registry.spatial_resource(resource_id, schema, "geotiff") as (path, item):
-        with rasterio.Env(GDAL_PAM_ENABLED="NO", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
-            with rasterio.open(path, "r") as dataset:
-                if dataset.driver != "GTiff" or dataset.count != 1 or dataset.crs is None:
-                    raise PackError("Expected a single-band georeferenced GeoTIFF")
-                if dataset.crs != CRS.from_user_input(crs) or dataset.crs != CRS.from_user_input(item["crs"]):
-                    raise PackError("Geometry, manifest and raster CRS must agree")
-                transform = dataset.transform
-                if transform.b != 0 or transform.d != 0 or transform.a <= 0 or transform.e >= 0:
-                    raise PackError("Only north-up, unrotated native grids are supported")
-                if not all(isfinite(value) for value in tuple(transform)):
-                    raise PackError("Invalid raster affine transform")
-                if dataset.scales != (1.0,) or dataset.offsets != (0.0,):
-                    raise PackError("Scaled or offset raster bands require separate qualification")
-                if not box(*dataset.bounds).covers(geometry):
-                    raise PackError("Catchment extends outside native raster coverage")
-                minx, miny, maxx, maxy = geometry.bounds
-                c0, r0 = (~transform) * (minx, maxy)
-                c1, r1 = (~transform) * (maxx, miny)
-                # Expand conservatively to accommodate floating-point edge rounding.
-                left = max(0, floor(c0) - 1)
-                right = min(dataset.width, ceil(c1) + 1)
-                top = max(0, floor(r0) - 1)
-                bottom = min(dataset.height, ceil(r1) + 1)
-                count = 0
-                invalid = 0
+    geometry = shapely.from_wkt(wkt)
+    if (
+        geometry.geom_type not in {"Polygon", "MultiPolygon"}
+        or geometry.is_empty
+        or not geometry.is_valid
+        or geometry.has_z
+        or geometry.has_m
+        or not np.isfinite(shapely.get_coordinates(geometry)).all()
+    ):
+        raise PackError("Expected a valid finite nonempty two-dimensional polygon or multipolygon")
+    minx, miny, maxx, maxy = (float(value) for value in geometry.bounds)
+    bounds = (minx, miny, maxx, maxy)
+    geometry_hash = sha256(shapely.to_wkb(geometry, byte_order=1, output_dimension=2)).hexdigest()
+    shapely.prepare(geometry)
+    with (
+        registry.spatial_resource(resource_id, schema, "geotiff") as (path, item),
+        rasterio.Env(GDAL_PAM_ENABLED="NO", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", PROJ_NETWORK="OFF"),
+        catch_warnings(),
+    ):
+        simplefilter("error")
+        with rasterio.open(path, "r") as dataset:
+            if dataset.driver != "GTiff" or dataset.count != 1 or dataset.crs is None:
+                raise PackError("Expected a single-band georeferenced GeoTIFF")
+            if dataset.crs != CRS.from_user_input(crs) or dataset.crs != CRS.from_user_input(item["crs"]):
+                raise PackError("Geometry, manifest and raster CRS must agree")
+            transform = dataset.transform
+            if transform.b != 0 or transform.d != 0 or transform.a <= 0 or transform.e >= 0:
+                raise PackError("Only north-up, unrotated native grids are supported")
+            if not all(isfinite(value) for value in tuple(transform)):
+                raise PackError("Invalid raster affine transform")
+            if dataset.scales != (1.0,) or dataset.offsets != (0.0,):
+                raise PackError("Scaled or offset raster bands require separate qualification")
+            dtype = np.dtype(dataset.dtypes[0])
+            if not (dtype.kind == "f" and dtype.itemsize <= 8 or dtype.kind in "iu" and dtype.itemsize <= 4):
+                raise PackError("Raster data type cannot be safely converted to float64")
+            if not box(*dataset.bounds).covers(geometry):
+                raise RasterCoverageError("Catchment extends outside native raster coverage")
+            c0, r0 = (~transform) * (minx, maxy)
+            c1, r1 = (~transform) * (maxx, miny)
+            # Expand conservatively to accommodate floating-point edge rounding.
+            left = max(0, floor(c0) - 1)
+            right = min(dataset.width, ceil(c1) + 1)
+            top = max(0, floor(r0) - 1)
+            bottom = min(dataset.height, ceil(r1) + 1)
+            count = 0
+            nodata = 0
+            invalid = 0
 
-                def selected_values() -> Iterator[float]:
-                    nonlocal count, invalid
-                    for row in range(top, bottom):
-                        for start in range(left, right, 4096):
-                            width = min(4096, right - start)
-                            values = dataset.read(1, window=Window(start, row, width, 1), masked=True)
-                            for offset in range(width):
-                                x, y = transform * (start + offset + 0.5, row + 0.5)
-                                if not prepared.covers(Point(x, y)):
-                                    continue
-                                count += 1
-                                mask = values.mask
-                                if bool(mask[0, offset]) if mask.ndim else bool(mask):
-                                    invalid += 1
-                                    continue
-                                value = float(values[0, offset])
-                                if not isfinite(value):
-                                    invalid += 1
-                                    continue
-                                yield value
+            def selected_values() -> Iterator[float]:
+                nonlocal count, nodata, invalid
+                # Bounded native windows; do not allocate the whole catchment raster.
+                for row in range(top, bottom, 128):
+                    height = min(128, bottom - row)
+                    y = transform.f + (np.arange(row, row + height, dtype=np.float64) + 0.5) * transform.e
+                    for start in range(left, right, 2048):
+                        width = min(2048, right - start)
+                        x = transform.c + (np.arange(start, start + width, dtype=np.float64) + 0.5) * transform.a
+                        enclosed = shapely.intersects_xy(geometry, x[None, :], y[:, None])
+                        count += int(np.count_nonzero(enclosed))
+                        if not enclosed.any():
+                            continue
+                        values = dataset.read(1, window=Window(start, row, width, height), masked=True)
+                        mask = np.ma.getmaskarray(values)
+                        nodata += int(np.count_nonzero(enclosed & mask))
+                        selected = np.asarray(values.data)[enclosed & ~mask]
+                        finite = np.isfinite(selected)
+                        invalid += int(np.count_nonzero(~finite))
+                        yield from (float(value) for value in selected[finite])
 
-                total = fsum(selected_values())
-                if count == 0:
-                    raise PackError("No native grid centres enclosed by catchment")
-                if invalid:
-                    raise PackError(f"Selected {invalid} invalid or NoData cells out of {count}")
-                return NativePointMean(
-                    registry.reference(resource_id), dataset.crs.to_string(), count, count, 0, total / count
+            total = fsum(selected_values())
+            if count == 0:
+                raise RasterCoverageError("No native grid centres enclosed by catchment")
+            if nodata or invalid:
+                raise RasterCoverageError(
+                    f"Selected {nodata} masked and {invalid} nonfinite cells out of {count}",
+                    centres=count,
+                    nodata=nodata,
+                    invalid=invalid,
                 )
+            return NativePointMean(
+                resource=registry.reference(resource_id),
+                crs=dataset.crs.to_string(),
+                centre_count=count,
+                valid_count=count,
+                nodata_count=0,
+                invalid_count=0,
+                mean=total / count,
+                geometry_wkb_sha256=geometry_hash,
+                catchment_bounds=bounds,
+                raster_bounds=(
+                    dataset.bounds.left,
+                    dataset.bounds.bottom,
+                    dataset.bounds.right,
+                    dataset.bounds.top,
+                ),
+                raster_shape=(dataset.height, dataset.width),
+                affine=tuple(float(value) for value in tuple(transform)[:6]),
+                dtype=str(dtype),
+                nodata=dataset.nodata,
+                mask_flags=tuple(flag.name for flag in dataset.mask_flag_enums[0]),
+            )

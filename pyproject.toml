@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pmp-toolkit"
+version = "0.0.0.dev0"
+description = "Foundation for an Australian probable maximum precipitation assessment toolkit"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Sustainable-Use-1.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.urls]
+Repository = "https://github.com/Chain-Frost/pmp-toolkit"
+
+[project.scripts]
+pmp-toolkit = "pmp_toolkit.cli:main"
+
+[dependency-groups]
+dev = [
+    "build>=1.2,<2",
+    "pyright>=1.1.400,<2",
+    "pytest>=8.4,<10",
+    "ruff>=0.11,<1",
+]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "LICENSE",
+    "README.md",
+    "pyproject.toml",
+    "src/pmp_toolkit/__init__.py",
+    "src/pmp_toolkit/cli.py",
+    "src/pmp_toolkit/py.typed",
+]
+
+[tool.hatch.build.targets.wheel]
+only-include = [
+    "src/pmp_toolkit/__init__.py",
+    "src/pmp_toolkit/cli.py",
+    "src/pmp_toolkit/py.typed",
+]
+sources = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pyright]
+include = ["src", "tests", "scripts"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]

@@ -69,17 +69,15 @@ class ApplicabilityDecision:
     coverage_fraction: float | None = None
 
 
-def _fraction(polygon: Polygonal, region: Polygonal) -> float:
-    # Exact topology takes precedence over roundoff in the overlay area,
-    # especially for thin polygons far from the coordinate origin.
+def _fraction(polygon: Polygonal, region: Polygonal) -> float | None:
+    """Return an area fraction, or None for numerically unresolved partial overlap."""
     if region.covers(polygon):
         return 1.0
-    if region.disjoint(polygon):
+    if not polygon.relate_pattern(region, "T********"):
+        # Disjoint interiors have zero area in common, including boundary contact.
         return 0.0
     fraction = float(polygon.intersection(region).area / polygon.area)
-    if not isfinite(fraction) or not 0 <= fraction <= 1:
-        raise ValueError("polygon overlay produced an unreliable area fraction")
-    return fraction
+    return fraction if 0.0 < fraction < 1.0 else None
 
 
 def _near_boundary(geometry: BaseGeometry, rule: ZoneRule) -> bool:
@@ -126,13 +124,13 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
     coverage = _fraction(polygon, rule.coverage)
     if catchment.screening:
         return decision(Applicability.UNCERTAIN, "approximate_footprint", overlap, coverage)
-    if not rule.coverage.covers(polygon):
+    if coverage != 1.0:
         return decision(Applicability.UNCERTAIN, "incomplete_source_coverage", overlap, coverage)
-    if 0 < overlap < 1 and not rule.region.covers(polygon):
+    if overlap not in (0.0, 1.0):
         return decision(Applicability.UNCERTAIN, "partial_zone_overlap", overlap, coverage)
     if _near_boundary(polygon, rule):
         return decision(Applicability.UNCERTAIN, "boundary_contact_or_uncertainty", overlap, coverage)
-    if rule.region.covers(polygon):
+    if overlap == 1.0:
         return decision(Applicability.APPLICABLE, "fully_inside_qualified_zone", overlap, coverage)
     if polygon.disjoint(rule.region):
         return decision(Applicability.NOT_APPLICABLE, "outside_qualified_zone", overlap, coverage)

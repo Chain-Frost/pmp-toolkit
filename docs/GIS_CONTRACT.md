@@ -123,10 +123,12 @@ overlap, boundary contact/uncertainty, representative points and approximate
 footprints remain UNCERTAIN. Whole polygons strictly inside qualified regions
 may be APPLICABLE; READY refers to supplied zone evidence alone, not
 calculation inputs or implementation. Overlap and coverage fractions use the
-working polygon area, not BoM grid-point inclusion. Exact containment and
-disjointness return 1 and 0; partial-intersection fractions are numerical
-diagnostics. An out-of-range overlay fraction is rejected rather than silently
-clipped. Do not conflate polygon and grid-point inclusion.
+working polygon area, not BoM grid-point inclusion. Exact containment returns
+1 and disjoint interiors return 0, including boundary-only contact. For
+partial intersections, an overlay ratio outside the open interval (0, 1)
+leaves the fraction unset and preserves the topology-based uncertain result.
+Partial-intersection fractions are numerical diagnostics. Do not conflate
+polygon and grid-point inclusion.
 
 GSAM/WCTas remain external/unimplemented. Actual GSDM/GTSMR duration regions,
 seasons, area bounds, transition conventions, inclusion/interpolation and

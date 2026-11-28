@@ -157,3 +157,31 @@ def test_partial_coverage_is_uncertain_even_with_no_zone_overlap() -> None:
     assert result.reason == "incomplete_source_coverage"
     assert result.coverage_fraction == 0.5
     assert result.overlap_fraction == 0.0
+
+
+@pytest.mark.parametrize("clip_coverage", [False, True])
+def test_thin_polygon_partial_overlay_preserves_uncertainty(clip_coverage: bool) -> None:
+    polygon = Polygon(
+        [
+            (1148000, -4212000),
+            (1150052.7230412592, -4210230.558614303),
+            (1150052.7230347302, -4210230.558606729),
+            (1147999.999993471, -4211999.999992426),
+        ]
+    )
+    clip = box(1147900, -4212100, 1150052.7230402592, -4210100)
+    coverage = clip if clip_coverage else box(1147800, -4212200, 1150250, -4210000)
+    region = box(1147900, -4212100, 1147950, -4210100) if clip_coverage else clip
+    rule = replace(_rule(), region=region, coverage=coverage)
+    catchment = resolve_geometry(polygon, AREA_CRS)
+    (result,) = evaluate_applicability(catchment, Method.GSDM, SEASON, 3600, (rule,))
+    assert result.applicability is Applicability.UNCERTAIN
+    fraction = result.coverage_fraction if clip_coverage else result.overlap_fraction
+    raw_fraction = polygon.intersection(clip).area / polygon.area
+    assert fraction == (raw_fraction if 0.0 < raw_fraction < 1.0 else None)
+    if clip_coverage:
+        assert result.reason == "incomplete_source_coverage"
+        assert result.overlap_fraction == 0.0
+    else:
+        assert result.reason == "partial_zone_overlap"
+        assert result.coverage_fraction == 1.0

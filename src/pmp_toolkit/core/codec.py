@@ -106,9 +106,7 @@ def _catchment(value: object) -> CatchmentInput:
         data = _record(obj, "kind", "area_km2")
         return ManualCatchment(_number(data["area_km2"]))
     if kind == "point_area":
-        data = _record(
-            obj, "kind", "x", "y", "crs", "area_km2", "role", "footprint", "aspect_ratio", "orientation_deg"
-        )
+        data = _record(obj, "kind", "x", "y", "crs", "area_km2", "role", "footprint", "aspect_ratio", "orientation_deg")
         return PointAreaCatchment(
             _number(data["x"]),
             _number(data["y"]),

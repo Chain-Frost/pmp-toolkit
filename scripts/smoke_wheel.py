@@ -17,6 +17,8 @@ PACKAGE_FILES = {
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
+    "rainfall/__init__.py",
+    "rainfall/envelope.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",
@@ -95,6 +97,11 @@ def main() -> None:
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
                 "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
+                "from pmp_toolkit.core.models import DepthEstimate; "
+                "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
+                "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
+                "case_reference='smoke', eligibility_reference='synthetic'); "
+                "assert envelope.depths[0].candidate_mm == 100; "
                 "print(installed_version)",
             ],
             cwd=workdir,

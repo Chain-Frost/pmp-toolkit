@@ -1,0 +1,83 @@
+# Duration envelope (WP09 / #11)
+
+This pure Python numerical candidate consumes one catchment/zone/season's eligible
+GSDM and GTSMR preliminary depth records. The source method results and provenance
+remain separate. No applicability, resource admission, climate multiplier, temporal
+pattern, PMF or engineering adoption is inferred.
+
+## Source conventions and proposed objective
+
+BoM GTSMR guidebook (September 2005), §§2.4–2.5, Figure 2.4 and worked
+examples §§5.1–5.2: use preliminary nearest-10-mm depths; preserve GSDM
+points, envelope the preliminary values, increase with duration, preferentially
+retain the 24-hour estimate and flag departures greater than 10 mm. The
+guidebook recommends a hand-drawn curve, not a specified numerical optimiser.
+The issue explicitly uses nondecreasing depth. Flat segments are therefore
+permitted in this candidate, and must be reviewed.
+
+The proposed, unqualified policy is `least_concave_majorant_long_linear_12h_v1`:
+
+1. Keep every eligible GSDM preliminary depth fixed. A decrease between fixed
+   anchors is infeasible. Minimise the 24 h departure first: hold its preliminary
+   value unless a fixed short anchor forces a higher value (explicit review flag).
+2. From 24 h onward take the prefix maximum of the lower bounds, then the
+   upper concave hull in **linear duration / linear depth** coordinates. It
+   is the pointwise least concave nondecreasing majorant of those knots.
+   A nondecreasing concave function must bound the prefix maxima and every
+   chord between them; this construction attains those bounds. The additional
+   long-duration concavity is a design choice, not a BoM requirement.
+   Piecewise linear segments may have slope discontinuities.
+3. Interpolate a 12-hour candidate between the last eligible GSDM anchor and
+   the 24-hour fit only when explicitly selected and source-qualified. HRS8
+   (2003), §5.1, describes the usual 6–24 h bridge. A shorter available GSDM
+   anchor requires case-specific qualification; no fabricated 6 h input.
+4. Without GSDM, §2.5 explicitly permits backward extrapolation, illustrated
+   in Test A (Fig 5.5). The optional candidate extends the first fitted
+   long-duration segment to 12 h; refuse negative or decreasing values.
+   There is no default extrapolation and no extrapolation with GSDM anchors.
+5. Keep raw, adjusted, rounded preliminary, unrounded candidate and
+   separately rounded candidate (nearest 10 mm, half-up) stages. Report
+   departures greater than 10 mm before final rounding. Use exact rational
+   chord calculations internally, with float output at the contract boundary.
+
+The caller must supply references identifying the case and eligibility decision
+(including why GSDM is absent where appropriate). These are explicit assertions,
+not independently validated source qualifications. A 12 h policy requires its
+own reference; an omitted 12 h has a diagnostic. Only standard long durations
+24, 36, 48, 72, 96 and 120 h are accepted, starting at 24 h. Subsets are allowed;
+case-specific duration completeness, zone/season compatibility and data readiness
+remain the caller's responsibility. No interpolation API at other durations.
+The 12 h temporal alternatives are separate #12 scope.
+
+## API
+
+`fit_duration_envelope` accepts tuples of common `DepthEstimate` records
+(no existing candidate/adoption). Returned depths retain original fields. The
+rounded tuple follows result duration order; it is not an adopted envelope.
+`review_envelope` compares a complete proposed or published set of final depths
+against the candidate constraints and records discrepancies without correcting
+the input. `adopt_envelope` requires an explicit adoption reference and rejects
+hard-constraint violations; it does not claim the reference was independently
+authenticated. A 24 h deviation and >10 mm departures are review warnings.
+`check_scenario_envelope` retains separately supplied scenario depths and flags
+decreasing adjacent durations as errors. No automatic reconciliation, and no
+scenario adoption API. #15 owns qualified climate factors, scenario identifiers
+and reconciliation decisions.
+
+## Validation and open gates
+
+Synthetic controls exercise constraints, impossible fixed anchors, optional 12 h,
+review/adoption, crossing/noncrossing scenarios and deterministic generated
+monotone/concave majorants. No numerical publisher tables are included.
+
+Replay September 2005 guidebook Fig 5.3/5.5 (Test A, no GSDM), Fig 5.8/5.10
+(Test B annual with GSDM and winter without eligible winter GSDM) against the
+owner-held preliminary/final worksheet values. Compare every input and final
+stage, including 12 h and >10 mm departures; the hand-drawn curve need not equal
+this numerical candidate. The documented winter 36 h published final below
+preliminary (see #11 and #36) must be reported as a lower-bound violation, not
+tuned away. Retain the BoM [erratum](https://www.bom.gov.au/water/designRainfalls/pmp/gtsmr_cd.shtml).
+Independent review under #20 must qualify the objective, 24 h priority,
+rounding, interpolation/extrapolation and any alternative policy before
+engineering use. Integration with #8/#10 and the installed authorised resources
+is separate. Do not admit source values or publish a release from this PR.

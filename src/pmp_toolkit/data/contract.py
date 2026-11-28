@@ -34,6 +34,22 @@ class PackError(ValueError):
     """A pack failed validation."""
 
 
+class MissingResource(PackError):
+    """A requested local pack or resource is absent."""
+
+
+class IncompatibleResource(PackError):
+    """The requested version, schema or composition is unsupported."""
+
+
+class AmbiguousResource(PackError):
+    """Explicit selection is required."""
+
+
+class NotAdmitted(PackError):
+    """The pack is not admitted for the requested use."""
+
+
 class Digest(TypedDict):
     bytes: int
     sha256: str
@@ -192,6 +208,8 @@ def parse_index(data: bytes) -> Index:
     _check_profile(index["profile"])
     _check_integer(index["schema_version"], "schema version")
     _check_integer(index["asset"]["bytes"], "archive byte count")
+    if not 0 < index["asset"]["bytes"] <= MAX_ASSET:
+        raise PackError("Invalid pinned archive size")
     if index["asset"]["name"] != asset_name(index["pack_version"], index["profile"]):
         raise PackError("Asset name does not match the pinned version and profile")
     return index
@@ -288,7 +306,10 @@ def parse_manifest(data: bytes) -> Manifest:
 
 
 def require_regular(path: Path, *, directory: bool = False) -> None:
-    data = path.lstat()
+    try:
+        data = path.lstat()
+    except FileNotFoundError as exc:
+        raise MissingResource(f"Missing local pack file or directory: {path}") from exc
     expected_type = stat.S_ISDIR if directory else stat.S_ISREG
     attributes = getattr(data, "st_file_attributes", 0)
     if not expected_type(data.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:

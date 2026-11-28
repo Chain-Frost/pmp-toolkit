@@ -19,6 +19,7 @@ from .contract import (
     MAX_INDEX,
     MAX_MANIFEST,
     MAX_MEMBERS,
+    IncompatibleResource,
     Index,
     Manifest,
     PackError,
@@ -106,7 +107,7 @@ def _manifest(data: bytes, index: Index, toolkit_version: str) -> Manifest:
         if manifest[key] != index[key]:
             raise PackError(f"Manifest does not match the pinned {key}")
     if toolkit_version not in manifest["toolkit_versions"]:
-        raise PackError(f"Incompatible Toolkit version: {toolkit_version}")
+        raise IncompatibleResource(f"Incompatible Toolkit version: {toolkit_version}")
     return manifest
 
 
@@ -121,7 +122,7 @@ def verify_installed(directory: Path, trusted: TrustedIndex, toolkit_version: st
     require_regular(directory / MANIFEST_NAME)
     manifest = _manifest(read_limited(directory / MANIFEST_NAME, MAX_MANIFEST), index, toolkit_version)
     expected = {MANIFEST_NAME, INSTALL_RECEIPT, *manifest["files"]}
-    allowed_dirs = {parent.as_posix() for name in expected for parent in Path(name).parents if parent != Path('.')}
+    allowed_dirs = {parent.as_posix() for name in expected for parent in Path(name).parents if parent != Path(".")}
     pending = [directory]
     actual: set[str] = set()
     while pending:

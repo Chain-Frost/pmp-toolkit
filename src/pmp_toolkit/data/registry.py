@@ -12,6 +12,10 @@ from pmp_toolkit.core.models import PackReference, ResourceReference
 
 from .contract import (
     NOTICE_INDEX,
+    AmbiguousResource,
+    IncompatibleResource,
+    MissingResource,
+    NotAdmitted,
     PackError,
     Resource,
     Source,
@@ -30,6 +34,7 @@ class Registry:
     """Resolve resources only from a caller-selected trusted index and local directory."""
 
     def __init__(self, root: Path, trusted_index: TrustedIndex, *, allow_synthetic: bool = False) -> None:
+        root = root.absolute()
         self._trusted = trusted_index
         _, self._index = trusted_index.read()
         require_regular(root, directory=True)
@@ -38,7 +43,7 @@ class Registry:
         self._directory = parent / self._index["profile"]
         self._manifest = verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
         if self._manifest["distribution"] == "synthetic" and not allow_synthetic:
-            raise PackError("Synthetic packs require explicit opt-in")
+            raise NotAdmitted("Synthetic packs require explicit opt-in")
 
     @property
     def pack(self) -> PackReference:
@@ -58,7 +63,7 @@ class Registry:
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:
                 return deepcopy(item)
-        raise PackError(f"Missing resource: {resource_id}")
+        raise MissingResource(f"Missing resource: {resource_id}")
 
     def reference(self, resource_id: str) -> ResourceReference:
         for item in self._manifest["resources"]:
@@ -73,12 +78,12 @@ class Registry:
                     tuple(item["source_ids"]),
                     tuple(sorted(notices)),
                 )
-        raise PackError(f"Missing resource: {resource_id}")
+        raise MissingResource(f"Missing resource: {resource_id}")
 
     def source(self, source_id: str) -> Source:
         self.verify()
         if source_id not in self._manifest["sources"]:
-            raise PackError(f"Missing source: {source_id}")
+            raise MissingResource(f"Missing source: {source_id}")
         return self._manifest["sources"][source_id].copy()
 
     def _read(self, name: str) -> bytes:
@@ -104,9 +109,9 @@ class Registry:
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:
                 if item["format"] != "json" or item["schema"] != schema:
-                    raise PackError(f"Incompatible JSON resource: {resource_id}")
+                    raise IncompatibleResource(f"Incompatible JSON resource: {resource_id}")
                 return validate(read_json(self._read(item["path"])))
-        raise PackError(f"Missing resource: {resource_id}")
+        raise MissingResource(f"Missing resource: {resource_id}")
 
     @contextmanager
     def spatial_resource(self, resource_id: str, schema: str, format_name: str) -> Iterator[tuple[Path, Resource]]:
@@ -114,11 +119,80 @@ class Registry:
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:
                 if item["format"] != format_name or item["schema"] != schema:
-                    raise PackError(f"Incompatible spatial resource: {resource_id}")
+                    raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
                 verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
                 try:
                     yield self._directory / item["path"], deepcopy(item)
                 finally:
                     verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
                 return
-        raise PackError(f"Missing resource: {resource_id}")
+        raise MissingResource(f"Missing resource: {resource_id}")
+
+
+class RegistrySet:
+    """A single-version set of explicitly selected, verified profiles."""
+
+    def __init__(self, registries: tuple[Registry, ...]) -> None:
+        if not registries:
+            raise MissingResource("No explicitly selected or configured data pack")
+        packs = tuple(registry.pack for registry in registries)
+        if len({pack.pack_version for pack in packs}) != 1:
+            raise IncompatibleResource("Mixed pack versions are not supported")
+        if len({pack.profile for pack in packs}) != len(packs):
+            raise AmbiguousResource("Duplicate or conflicting profile pins")
+        self._registries = registries
+
+    @property
+    def packs(self) -> tuple[PackReference, ...]:
+        return tuple(registry.pack for registry in self._registries)
+
+    @classmethod
+    def open_selected(
+        cls,
+        root: Path,
+        trusted_indices: tuple[TrustedIndex, ...],
+        *,
+        requested: tuple[PackReference, ...] = (),
+        configured: tuple[PackReference, ...] = (),
+        allow_synthetic: bool = False,
+    ) -> "RegistrySet":
+        """Resolve request pins first, then explicit project configuration.
+
+        No registry scan, implicit latest, network access or mixed versions.
+        """
+        selection = requested or configured
+        if not selection:
+            raise MissingResource("No explicitly selected or configured data pack")
+        if len({pack.pack_version for pack in selection}) != 1:
+            raise IncompatibleResource("Mixed pack versions are not supported")
+        if len({pack.profile for pack in selection}) != len(selection):
+            raise AmbiguousResource("Duplicate or conflicting profile pins")
+        available: dict[PackReference, TrustedIndex] = {}
+        profiles: set[tuple[str, str]] = set()
+        for trusted in trusted_indices:
+            _, index = trusted.read()
+            pin = PackReference(index["pack_version"], index["profile"], index["manifest_sha256"])
+            key = (pin.pack_version, pin.profile)
+            if key in profiles:
+                raise AmbiguousResource("Multiple trusted indices for the same version/profile")
+            profiles.add(key)
+            available[pin] = trusted
+        registries: list[Registry] = []
+        for pin in selection:
+            if pin not in available:
+                raise MissingResource("No trusted index for the exact selected pack reference")
+            registries.append(Registry(root, available[pin], allow_synthetic=allow_synthetic))
+        return cls(tuple(registries))
+
+    def resolve(self, resource_id: str, *, pack: PackReference | None = None) -> Registry:
+        """Resolve a resource without silently choosing between profiles."""
+        matches = [
+            registry
+            for registry in self._registries
+            if (pack is None or registry.pack == pack) and resource_id in registry.resource_ids()
+        ]
+        if not matches:
+            raise MissingResource(f"No selected profile contains resource: {resource_id}")
+        if len(matches) != 1:
+            raise AmbiguousResource(f"Select an explicit profile for resource: {resource_id}")
+        return matches[0]

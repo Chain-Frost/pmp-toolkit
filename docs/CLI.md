@@ -1,9 +1,9 @@
 # CLI and project replay (WP14 / #16)
 
 The pre-alpha CLI manages locally prepared packs and validates the common assessment
-request wire contract. It does not calculate PMP, resolve catchment geometry, qualify
-manual factors, or generate storms yet. Numerical dispatch and batch assessment follow
-integration of the applicable method engines and qualified resource decoders.
+request wire contract. The draft integration also supports explicitly selected preliminary
+candidate replay and independent JSONL batch requests; this is not a formal applicability
+assessment or an adopted PMP estimate. No storm generation or climate adjustment yet.
 
 ## Offline prepared data
 
@@ -65,6 +65,48 @@ paths, validate geometry/CRS, infer missing factors, or assess applicability. A 
 request is not an accepted calculation. Both input JSON documents have a 4 MiB limit.
 No GIS dependency is imported by the CLI's current operations.
 
+## Preliminary candidate replay (draft integration)
+
+Use a common-contract request with exactly one method and season. Supply explicit
+evidence-backed overrides (parameter ID, value, unit, reason and evidence ID);
+global or selected-method overrides are accepted, but conflicting or unused
+route-specific overrides are refused. Use an exact installed pack selection.
+
+- GSDM annual: required maximum_duration_s (s), eaf (dimensionless) or
+  mean_elevation_m (m); smooth_fraction and rough_fraction (dimensionless)
+  for durations above one hour. Manual route requires maf (dimensionless).
+  Native route uses the annual EPW grid; point-epw requires epw_mm (mm) and
+  a point-area input. Factor policy defaults to full_precision; the explicit
+  worksheet_eaf_2dp alternative is available.
+- GTSMR: explicit coastal, inland or swwa zone and matching season. Manual
+  route requires epw_mm (mm), daf and taf (dimensionless); native route uses
+  the native EPW/DAF/TAF grids. No manual/native mixed factor fallback.
+- Manual area avoids optional GIS dependencies. Spatial inputs use the existing
+  resolver and library coordinate transformation into EPSG:4283 for native
+  averaging; point+area never uses native polygon averaging. Vector paths
+  resolve relative to the request or JSONL file. Supply area evidence explicitly.
+- Preserve request, route, exact selected pins, geometry identity and engine
+  records including native counts/coverage and raw/adjusted/rounded depths.
+  Output is a preliminary_candidate receipt, not an AssessmentResult:
+  the common contract forbids depth results with unresolved applicability.
+  All runs require review; point-area remains uncertain and other inputs
+  remain not_assessed. No inferred eligibility, adoption or envelope.
+- Unsupported GSDM durations and unsupported raw GTSMR durations are recorded
+  as blocked; supported durations are retained where possible. GTSMR engine
+  errors (including missing table brackets) refuse the whole requested supported
+  duration set. Missing/incompatible/unadmitted data has its existing exit code.
+
+```sh
+pmp-toolkit calculate request.json --config project.json --route manual --area-evidence worksheet
+pmp-toolkit batch requests.jsonl --config project.json --route manual --area-evidence worksheet
+```
+
+A JSONL batch contains one complete request document per physical line.
+All requests share CLI route/zone/policy and config; each has its own
+catchment, durations and evidence-backed overrides. Retain line order and
+individual validation/provider errors. Nested/overlapping catchments can be
+evaluated independently; no aggregation, partition or routing inference.
+
 ## Exit codes
 
 Successful commands emit JSON to stdout (help/version retain their existing format).
@@ -80,6 +122,7 @@ Argument parser errors use its ordinary usage diagnostic.
 | 5 | Ambiguous selection |
 | 6 | Not admitted (including synthetic without explicit opt-in) |
 | 7 | Other pack integrity or I/O failure |
+| 8 | Partial or blocked candidate, or at least one failed batch row |
 
 Retain the request, config, trusted index digests and exact installed wheel identity for
 replay. Output may include local paths and source metadata; do not publish authorised-local
@@ -88,8 +131,7 @@ compatibility and scientific admission requirements.
 
 ## Remaining WP14 scope
 
-Implement the typed assessment dispatch, manual-factor and native EPW route selection,
-GIS/area receipts, applicable cases and partial/blocked results after the method interfaces
-are integrated; then implement per-catchment batch error isolation and storm output.
+Formal applicable-case assessment using qualified zone rules, mixed-case selection,
+12-hour envelope, storm output, and scenario/report/export integration remain pending.
 Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

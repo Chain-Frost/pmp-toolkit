@@ -6,11 +6,12 @@ from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
+from math import isfinite
 from pathlib import Path
 from typing import cast
 
 from pmp_toolkit.core.codec import request_from_json, request_to_json
-from pmp_toolkit.core.models import PackReference
+from pmp_toolkit.core.models import AssessmentRequest, CalculationStatus, PackReference
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
@@ -24,6 +25,8 @@ from pmp_toolkit.data.contract import (
 )
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.methods.gsdm.engine import FactorPolicy
+from pmp_toolkit.workflow import CandidateOptions, CandidateRun, FactorRoute, calculate_candidate
 
 _MAX_INPUT = 4 * 1024**2
 
@@ -95,6 +98,10 @@ class _Arguments(Namespace):
     archive: Path
     resource: str | None
     request: Path
+    route: str
+    area_evidence: str
+    zone: str | None
+    factor_policy: str
 
 
 def _selection_options(parser: ArgumentParser, *, reading: bool = True) -> None:
@@ -181,11 +188,15 @@ def _data_command(args: _Arguments) -> None:
     _print_json({"status": "verified", "data_root": str(root), "profiles": profiles})
 
 
-def _inspect(args: _Arguments) -> None:
+def _read_request(path: Path) -> AssessmentRequest:
     try:
-        request = request_from_json(_input_bytes(args.request.expanduser()).decode("utf-8"))
+        return request_from_json(_input_bytes(path.expanduser()).decode("utf-8"))
     except (UnicodeError, RecursionError) as error:
         raise ValueError("Invalid assessment request JSON") from error
+
+
+def _inspect(args: _Arguments) -> None:
+    request = _read_request(args.request)
     root, indices = _selection(args)
     packs: tuple[PackReference, ...] = ()
     if request.packs or indices:
@@ -218,10 +229,90 @@ def _inspect(args: _Arguments) -> None:
     )
 
 
+def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
+    root, indices = _selection(args)
+    configured = () if request.packs else tuple(_pack_reference(index) for index in indices)
+    registries = RegistrySet.open_selected(
+        root,
+        indices,
+        requested=request.packs,
+        configured=configured,
+        allow_synthetic=args.allow_synthetic,
+    )
+    return calculate_candidate(
+        request,
+        registries,
+        CandidateOptions(FactorRoute(args.route), args.area_evidence, args.zone, FactorPolicy(args.factor_policy)),
+        base=base,
+    )
+
+
+def _json_record(value: object) -> object:
+    """Preserve nonfinite raster NoData sentinels as explicit strings, not invalid JSON."""
+    if isinstance(value, dict):
+        return {
+            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _json_record(item)
+            for key, item in cast(dict[str, object], value).items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_json_record(item) for item in cast(list[object] | tuple[object, ...], value)]
+    return value
+
+
+def _candidate_record(run: CandidateRun) -> dict[str, object]:
+    return {
+        "kind": "preliminary_candidate",
+        "schema_version": 1,
+        "run": _json_record(asdict(run)),
+        "depths": [asdict(depth) for depth in run.depths],
+    }
+
+
+def _calculate(args: _Arguments) -> int:
+    path = args.request.expanduser().absolute()
+    run = _run_candidate(args, _read_request(path), path.parent)
+    _print_json(_candidate_record(run))
+    return 0 if run.calculation is CalculationStatus.COMPUTED else 8
+
+
+def _batch(args: _Arguments) -> int:
+    """One common-contract request per JSONL line; each line is independently replayed."""
+    path = args.request.expanduser().absolute()
+    lines = _input_bytes(path).splitlines()
+    if not lines:
+        raise ValueError("Batch requires at least one JSONL request")
+    rows: list[dict[str, object]] = []
+    failures = False
+    for number, line in enumerate(lines, start=1):
+        try:
+            request = request_from_json(line.decode("utf-8"))
+            run = _run_candidate(args, request, path.parent)
+            rows.append({"line": number, "candidate": _candidate_record(run)})
+            failures |= run.calculation is not CalculationStatus.COMPUTED
+        except (ValueError, OSError, RecursionError) as error:
+            code, status = _error_status(error)
+            rows.append({"line": number, "exit_code": code, "status": status, "message": str(error)})
+            failures = True
+    _print_json({"kind": "preliminary_candidate_batch", "schema_version": 1, "rows": rows})
+    return 8 if failures else 0
+
+
+def _candidate_options(parser: ArgumentParser) -> None:
+    _selection_options(parser)
+    parser.add_argument("--route", choices=[route.value for route in FactorRoute], required=True)
+    parser.add_argument("--area-evidence", required=True, help="explicit evidence locator for the catchment area")
+    parser.add_argument("--zone", help="explicit GTSMR zone: coastal, inland or swwa")
+    parser.add_argument(
+        "--factor-policy",
+        choices=[policy.value for policy in FactorPolicy],
+        default=FactorPolicy.FULL_PRECISION.value,
+    )
+
+
 def _parser() -> ArgumentParser:
     parser = ArgumentParser(
         prog="pmp-toolkit",
-        description="Australian PMP Toolkit (pre-alpha). Calculation commands are unavailable.",
+        description="Australian PMP Toolkit (pre-alpha). Preliminary candidate replay; no engineering adoption.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('pmp-toolkit')}")
     commands = parser.add_subparsers(dest="command")
@@ -239,7 +330,27 @@ def _parser() -> ArgumentParser:
     inspect = commands.add_parser("inspect", help="validate an assessment request; no calculation")
     inspect.add_argument("request", type=Path, help="common-contract assessment request JSON")
     _selection_options(inspect)
+    calculate = commands.add_parser("calculate", help="replay a preliminary candidate; eligibility is not assessed")
+    calculate.add_argument("request", type=Path)
+    _candidate_options(calculate)
+    batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
+    batch.add_argument("request", type=Path)
+    _candidate_options(batch)
     return parser
+
+
+def _error_status(error: Exception) -> tuple[int, str]:
+    if isinstance(error, MissingResource):
+        return 3, "missing"
+    if isinstance(error, IncompatibleResource):
+        return 4, "incompatible"
+    if isinstance(error, AmbiguousResource):
+        return 5, "ambiguous"
+    if isinstance(error, NotAdmitted):
+        return 6, "not_admitted"
+    if isinstance(error, (PackError, OSError)):
+        return 7, "data_error"
+    return 2, "invalid_input"
 
 
 def _error(code: int, status: str, error: Exception) -> int:
@@ -257,18 +368,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             _data_command(args)
         elif args.command == "inspect":
             _inspect(args)
+        elif args.command == "calculate":
+            return _calculate(args)
+        elif args.command == "batch":
+            return _batch(args)
         else:
             parser.print_help()
-    except MissingResource as error:
-        return _error(3, "missing", error)
-    except IncompatibleResource as error:
-        return _error(4, "incompatible", error)
-    except AmbiguousResource as error:
-        return _error(5, "ambiguous", error)
-    except NotAdmitted as error:
-        return _error(6, "not_admitted", error)
-    except (PackError, OSError) as error:
-        return _error(7, "data_error", error)
-    except ValueError as error:
-        return _error(2, "invalid_input", error)
+    except (ValueError, OSError, RecursionError) as error:
+        code, status = _error_status(error)
+        return _error(code, status, error)
     return 0

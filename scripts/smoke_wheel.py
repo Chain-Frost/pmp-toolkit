@@ -19,6 +19,7 @@ PACKAGE_FILES = {
     "methods/gsdm/dda.py",
     "methods/gsdm/engine.py",
     "methods/gtsmr.py",
+    "workflow.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",

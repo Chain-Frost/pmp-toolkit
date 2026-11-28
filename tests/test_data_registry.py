@@ -1,6 +1,8 @@
 """Synthetic offline registry, selection and installation tests."""
 
+import stat
 from pathlib import Path
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
@@ -13,6 +15,8 @@ from pmp_toolkit.data.contract import (
     PackError,
     TrustedIndex,
     file_digest,
+    json_bytes,
+    parse_manifest,
     read_json,
 )
 from pmp_toolkit.data.installer import _install, install_pack
@@ -44,6 +48,7 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
     reference = registry.reference(DATASET)
     assert reference.pack == registry.pack
     assert reference.source_ids == ("synthetic.samples",)
+    assert reference.notice_paths == ("notices/synthetic.md",)
     assert "Fictional" in registry.notice("notices/synthetic.md")
     assert registry.source("synthetic.samples")["title"] == "Synthetic signal samples"
     with pytest.raises(PackError, match="Incompatible"):
@@ -137,3 +142,59 @@ def test_selection(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
 def test_invalid_json(value: bytes) -> None:
     with pytest.raises(PackError):
         read_json(value)
+
+
+def test_install_rejects_unexpected_member(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    trusted, bundle = pack
+    _, index = trusted.read()
+    extra = ZipInfo("resources/unlisted.json")
+    extra.create_system = 3
+    extra.external_attr = (stat.S_IFREG | 0o644) << 16
+    with ZipFile(bundle, "a") as archive:
+        archive.writestr(extra, b"{}")
+    index["asset"].update(file_digest(bundle))
+    trusted.path.write_bytes(json_bytes(index))
+    modified = TrustedIndex(trusted.path, file_digest(trusted.path)["sha256"])
+    root = tmp_path / "installed"
+    with pytest.raises(PackError, match="unexpected members"):
+        install_pack(modified, bundle, root)
+    assert not (root / "0.1.0-synthetic.1" / "core").exists()
+
+
+def test_immutable_version_conflict(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    trusted, bundle = pack
+    root = tmp_path / "installed"
+    directory = install_pack(trusted, bundle, root)
+    other = tmp_path / "other"
+    other.mkdir()
+    staged = other / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    payload = staged / "resources/signal.json"
+    payload.write_bytes(json_bytes({"samples": [1], "signal": [999]}))
+    manifest["files"]["resources/signal.json"] = file_digest(payload)
+    manifest_path.write_bytes(json_bytes(manifest))
+    other_index, other_bundle = make_pack(staged, other)
+    other_trusted = TrustedIndex(other_index, file_digest(other_index)["sha256"])
+    with pytest.raises(PackError, match="different asset"):
+        install_pack(other_trusted, other_bundle, root)
+    assert (directory / "installed-index.json").read_bytes() == trusted.path.read_bytes()
+    Registry(root, trusted, allow_synthetic=True).verify()
+
+
+def test_manifest_and_installed_tree_refusals(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    manifest = parse_manifest((tmp_path / "staged/manifest.json").read_bytes())
+    manifest["schema_version"] = 2
+    with pytest.raises(PackError, match="manifest v1"):
+        parse_manifest(json_bytes(manifest))
+    manifest["schema_version"] = 1
+    manifest["files"]["../escape"] = {"bytes": 0, "sha256": "0" * 64}
+    with pytest.raises(PackError, match="Unsafe"):
+        parse_manifest(json_bytes(manifest))
+    trusted, bundle = pack
+    root = tmp_path / "installed"
+    installed = install_pack(trusted, bundle, root)
+    (installed / "resources/extra").mkdir()
+    with pytest.raises(PackError, match="unexpected directory"):
+        Registry(root, trusted, allow_synthetic=True)

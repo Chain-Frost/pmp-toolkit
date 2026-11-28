@@ -11,9 +11,13 @@ No official numerical source table, private fixture or raster is committed.
 
 | Prepared source table | Accepted resolved case | Raw durations (hours) | EPW divisor (mm) |
 | --- | --- | --- | --- |
-| coastal_annual.xls | Coastal summer / annual source naming | 24, 36, 48, 72, 96, 120 | 120 |
-| inland_annual.xls | Inland annual | 24, 36, 48, 72, 96 | 120 |
+| coastal_summer.xls | Coastal summer / annual source naming | 24, 36, 48, 72, 96, 120 | 120 |
+| inland_summer.xls | Inland annual | 24, 36, 48, 72, 96 | 120 |
 | swwa_winter.xls | SW WA winter (May–September) | 24, 36, 48, 72, 96 | 82.30 |
+
+The September 2005 guidebook refers to annual filenames. The held
+September 2005 CD labels the corresponding coastal and inland files
+`*_summer.xls` and the companion plots `*_summer.pdf`.
 
 Area is 1–150,000 km² inclusive, further restricted by each source axis.
 Coastal annual and summer refer to the same distributed table, not an
@@ -97,30 +101,39 @@ depths from these values. The workflow must establish applicability,
 record review status and propagate the resource and factor trace into the
 assessment/report; no new common-schema version is introduced here.
 
-## Remaining acceptance
+## Targeted local validation
 
-- #24: agree payload IDs/shape, serialize the already privately staged
-  official workbook samples, validate source parity and missing/edge
-  policy; do not repeat the completed source extraction. Confirm
-  interpolation against independent graph/worksheet controls and preserve
-  the published coastal increase.
-- #27/#6: use the already converted four Float64 native rasters with
-  qualified source/profile, exact version and rights. Toolkit current
-  development version is synthetic-only; no weakening of this gate.
-- #20/#10: independently replay guidebook A and B using verified local
-  tables, polygon CRS and native grid means; retain published-precision
-  differences and reconcile corrected B winter moisture using the May
-  2004 erratum incorporated in September 2005. Compare preliminary
-  columns, not the separate final enveloped depths. Note the residual
-  inconsistency in §5.2(v) of the September 2005 reprint: its prose says
-  46.38 mm winter EPW, whereas the formula, corrected worksheet and BoM
-  erratum use 45.79 mm. Use the erratum and worksheet, not the obsolete
-  prose; do not substitute the published rounded MAF for computed precision.
-  Final depth/12-hour
-  validation belongs to the envelope work. Confirm rounding ties,
-  interpolation and source-domain edges. Do not tune to published values.
-- #3: separate authorised local use and public redistribution admission.
-  No real data shipped and no engineering acceptance claimed.
+All 1,536 exact depth nodes survived serialization from the reviewed
+private staging and passed both the Datapack validator and installed
+Toolkit decoder. The coastal 24-hour increase survives. Both worked
+example areas require interpolation.
+
+The companion BoM PDFs use a logarithmic area axis. At the quarter,
+midpoint and three-quarter positions on that axis in every workbook
+bracket, the maximum residuals against the PDF curve centre lines were
+0.715 mm for log-area and 7.720 mm for linear-area across 4,560
+comparisons. At the worked example areas, the maximum absolute raw-depth
+residuals against the worksheets were 0.821 mm for log-area and 2.713 mm
+for linear-area. These checks favor log-area interpolation between the
+original nodes. Keep the exact-only interim contract pending independent
+review in #20 and agreement with #24 and Datapack #4.
+
+Using the log-area candidate and published factors, the installed engine
+matched 16 of 17 preliminary rounding rows, including all 11 rows for B.
+Catchment A at 72 hours is sensitive to factor precision and the assumed
+polygon datum. Both publisher control polygons lack a declared datum.
+The four Float64 TIFFs were sampled under four explicit datum assumptions
+for conditional replay. The corrected B winter EPW is 45.79 mm in the
+worksheet and BoM erratum. The obsolete 46.38 mm persists in §5.2(v).
+The 36-hour winter final estimate remains 10 mm below the printed
+preliminary estimate. Final depth and 12-hour validation belong to #11.
+
+The private replay used the installed calculation API and independent
+native-centre sampling with the prepared rasters. The installed provider
+and profile workflow was exercised with synthetic resources. Real-pack
+installation and provider replay require the reviewed compatibility pin
+and admitted local profile from #6/#27. #20 owns independent scientific
+acceptance and #3 owns public redistribution admission.
 
 Run Ruff, strict Pyright, pytest and wheel/sdist smoke using repository
 policy. Tests use invented numbers only.

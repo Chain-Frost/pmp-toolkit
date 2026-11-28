@@ -322,9 +322,7 @@ def calculate_preliminary(
         for curve in table.curves
         if curve.duration_s in requested
         and any(
-            left.depth_mm is not None
-            and right.depth_mm is not None
-            and left.depth_mm < right.depth_mm
+            left.depth_mm is not None and right.depth_mm is not None and left.depth_mm < right.depth_mm
             for left, right in zip(curve.samples, curve.samples[1:])
         )
     )

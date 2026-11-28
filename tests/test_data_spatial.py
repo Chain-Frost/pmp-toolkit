@@ -75,7 +75,7 @@ def spatial_registry(
             layer="limits",
             driver="GPKG",
             geometry_type="LineString",
-            crs="EPSG:4326",
+            crs="EPSG:4283",
         )
         # Ensure the layer is a closed snapshot before hashing.
         assert pyogrio.read_info(staged / item["path"], layer="limits")["features"] == 2
@@ -168,5 +168,5 @@ def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
         annual_moisture(
             registry,
             wkt="POLYGON ((140 -30,140.1 -30,140.1 -30.1,140 -30.1,140 -30))",
-            crs="EPSG:4283",
+            crs="EPSG:4326",
         )

@@ -193,6 +193,81 @@ a full repository or installed-wheel run.
   grid-enabled comparisons and independently surveyed datum controls remain
   unverified.
 
-Native Windows Python 3.11/3.14 GIS-extra installation, installed-wheel
-execution and exact-head test results remain required before GIS acceptance.
-No authoritative zone rules or restricted reference data were used.
+### Native Windows acceptance (2026-11-28)
+
+The reviewed PR head was `dcc0eb67f6073265a17eb0fc31b5270719e0ef9b`, descended
+from the submitted `dc639c4b0676cea1a02e806434b1c648a454b8c9`, with integrated
+base `2e928999a7baf6809d2a79f8d7342807169070ae`. The tested code head was
+`a0315d53c45fb23e8b5c6bb4d609b78d4294f4b8`.
+
+| Windows CPython | NumPy | PyProj / PROJ / EPSG data | Source / installed-wheel pytest |
+|---|---|---|---|
+| 3.11.16 | 2.4.6 | 3.7.2 / 9.5.1 / v11.022 | 81 / 81 passed |
+| 3.14.6 | 2.5.5 | 3.8.0 / 9.8.1 / v12.029 | 81 / 81 passed |
+
+Both used Shapely 2.2.0 / GEOS 3.14.1 and Pyogrio 0.13.0 / GDAL 3.12.4.
+Ruff lint and format, strict Pyright with the configured GIS exceptions, sdist
+and wheel builds, distribution contents, dependency-free smoke, binary GIS
+extra installation and dependency consistency passed on both. The suite
+reported four missing-national-AGD66-grid warnings per interpreter with the
+default wheel data. Grid-enabled probes used an isolated search path with
+PROJ network access disabled.
+
+**Area and identities.** The independent reference integrated GRS80 geodesic
+areas with GeographicLib 2.1, sampling straight source edges at 0.0001° or
+10 m. The signed errors below span both Windows builds. Finer sampling used
+0.001° or 100 m input vertices. Probe limits were 0.05 ppm for regular
+polygons, 50 ppm for 1 cm strips and 0.01 ppm for screening footprints.
+
+| Synthetic case | Default error (ppm) | Finer error (ppm) |
+|---|---:|---:|
+| Regional geographic, with hole and multipart variants | −0.001008 to −0.001006 | −0.0000102 to −0.0000101 |
+| MGA2020 zone 55 quadrilateral | +0.010318 | +0.000106 |
+| Rotated MGA2020 2 km × 1 cm strip | −0.884 to −0.358 | −0.880 to −0.400 |
+| Rotated MGA2020 100 km × 1 cm strip | +0.230 to +0.271 | +0.210 to +0.277 |
+
+The exact projected hole/multipart fixture returned 0.35 km². Ring reversal
+and part ordering preserved both fingerprints. Removing the hole changed both.
+Independent SHA-256 matched the SHP, SHX, DBF, PRJ and CPG identities. Changing
+CPG altered its digest while preserving the selected ID and working geometry.
+Removing PRJ caused rejection. For 48 circle/ellipse cases per runtime across
+six CRSs (1 m² to 10,000 km²), every footprint covered its representative
+point and the maximum absolute area discrepancy was below 0.0008 ppm. The
+thin strips show coordinate precision can dominate the refinement result.
+
+**Datum and operation evidence.** The two-dimensional GDA94 conformal route
+agreed with the published Alice Springs worked result within 0.033 mm. The
+original wheel applied an ACT-only AGD66 operation at three synthetic sites
+outside its extent. Its Albers coordinates differed from extent-valid two-step
+fallbacks by 12.340 m in WA, 1.927 m in Victoria and 4.150 m in Tasmania.
+`62d3c9d5f9531aea1b135b70bbc02a34998913ac` matched the two-step references
+at these sites. With the national grid available, independent bilinear sampling
+of its shift cells agreed with installed-wheel AGD66 and AMG66 point results
+within 5 µm at (115.86°, −31.95°). The reference routes and worked result
+are described in the [ICSM GDA2020 Technical Manual v1.8](https://www.icsm.gov.au/sites/default/files/GDA2020%20Technical%20Manual%20V1.8_published_0.pdf).
+
+With both GDA94 grids installed, automatic PROJ selection still used the
+Helmert operation at three WA sample points. Explicit use of the grids agreed
+with bilinear shift-cell references within 0.04 µm. The
+conformal-plus-distortion route differed from Helmert by 15.4–66.1 mm. These
+are numerical comparisons of operations. Selection requires knowing the
+source datum realisation. Grid copies came from the [PROJ grid CDN](https://cdn.proj.org/).
+
+| Grid filename | SHA-256 |
+|---|---|
+| `au_icsm_GDA94_GDA2020_conformal.tif` | `92b39b4898aff9e9921dce83daed4f942da0c1e714905612fa7ffdc0081dcc9c` |
+| `au_icsm_GDA94_GDA2020_conformal_and_distortion.tif` | `89bb9e5c55a714c8925ddc134bf4c191be8df2607b229a05efb778f5f6166ee0` |
+| `au_icsm_A66_National_13_09_01.tif` | `3734a647f24ae6424ffd55253d6b28df9035c04e530b54f66011d1abd2e924ca` |
+
+**Applicability.** The installed-wheel suite checked both sides of the
+inclusive uncertainty band, boundary contact and half coverage with zero
+zone overlap. A thin polygon extending about 1 µm beyond a boundary produced
+an intersection ratio of `1.0000151826237966` in both runtimes.
+`a0315d53c45fb23e8b5c6bb4d609b78d4294f4b8` preserves `UNCERTAIN` for either
+partial zone overlap or incomplete coverage and leaves the unreliable ratio
+unset.
+
+The native results cover software behaviour and the listed probes. Full
+per-geometry operation and grid provenance, surveyed datum controls, real-zone
+qualification, raster inclusion and scientific engineering acceptance remain
+open. This acceptance used synthetic catchments and public geodetic references.

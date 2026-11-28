@@ -19,7 +19,7 @@ from pmp_toolkit.data.contract import (
     parse_manifest,
     read_json,
 )
-from pmp_toolkit.data.installer import _install, install_pack
+from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
 
@@ -70,11 +70,18 @@ def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[TrustedIndex, Path])
     assert not root.exists()
 
 
-def test_reject_incompatible_version(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+def test_reject_incompatible_version(
+    tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def incompatible_version(name: str) -> str:
+        assert name == "pmp-toolkit"
+        return "999.0"
+
+    monkeypatch.setattr("pmp_toolkit.data.installer.version", incompatible_version)
     index, bundle = pack
     root = tmp_path / "installed"
     with pytest.raises(PackError, match="Incompatible Toolkit"):
-        _install(index, bundle, root, "999.0")
+        install_pack(index, bundle, root)
     assert not (root / "0.1.0-synthetic.1" / "core").exists()
 
 
@@ -152,7 +159,7 @@ def test_install_rejects_unexpected_member(tmp_path: Path, pack: tuple[TrustedIn
     extra.external_attr = (stat.S_IFREG | 0o644) << 16
     with ZipFile(bundle, "a") as archive:
         archive.writestr(extra, b"{}")
-    index["asset"].update(file_digest(bundle))
+    index["asset"] = {"name": bundle.name, **file_digest(bundle)}
     trusted.path.write_bytes(json_bytes(index))
     modified = TrustedIndex(trusted.path, file_digest(trusted.path)["sha256"])
     root = tmp_path / "installed"

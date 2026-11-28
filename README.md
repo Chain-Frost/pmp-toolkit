@@ -16,6 +16,7 @@ The coordinate-plus-area route is a screening approximation, not a surveyed catc
 - [Programme and work packages](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
 - [Scientific sources and data rights](docs/SOURCES.md) · [Verification plan](docs/VERIFICATION.md)
 - [Future features](docs/FUTURE.md) · [Governance](docs/GOVERNANCE.md)
+- [Prepared data distribution and PMP Datapack](docs/DATAPACK.md)
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 
 ## Licence and reference data

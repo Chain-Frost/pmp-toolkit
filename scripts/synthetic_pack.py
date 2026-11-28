@@ -20,6 +20,7 @@ from pmp_toolkit.data.contract import (
 )
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
+from pmp_toolkit.rainfall.temporal import load_pattern, rainfall_series
 
 TOOLKIT_VERSION = version("pmp-toolkit")
 DATASET = "synthetic.signal"
@@ -103,6 +104,50 @@ def stage_synthetic(staged: Path, pack_version: str, *, profile: str = "core") -
     (staged / "manifest.json").write_bytes(json_bytes(manifest))
 
 
+def stage_temporal(staged: Path, pack_version: str) -> None:
+    """Adapt the synthetic pack fixture to exercise a prepared rainfall payload."""
+    stage_synthetic(staged, pack_version)
+    manifest = parse_manifest((staged / "manifest.json").read_bytes())
+    resource = manifest["resources"][0]
+    resource["id"] = "gsdm.temporal"
+    resource["schema"] = "pmp.temporal-v1"
+    resource["locator"] = "Fictional cumulative time/rainfall fractions"
+    payload = {
+        "method": "gsdm",
+        "zone": None,
+        "groups": [
+            {
+                "season": None,
+                "duration_seconds": None,
+                "standard_areas_km2": [],
+                "patterns": [
+                    {
+                        "pattern_id": "fixture",
+                        "kind": "gsdm",
+                        "standard_area_km2": None,
+                        "source_duration_seconds": None,
+                        "source_locator": "Fictional cumulative time/rainfall fractions",
+                        "time_fractions": [0, 0.25, 0.5, 0.75, 1],
+                        "cumulative_fractions": [0, 0.25, 0.25, 0.75, 1],
+                    }
+                ],
+            }
+        ],
+    }
+    path = staged / resource["path"]
+    path.write_bytes(json_bytes(payload))
+    manifest["files"][resource["path"]] = file_digest(path)
+    source_path = staged.parent / "synthetic-source.csv"
+    source_path.write_text("time,fraction\\n0,0\\n0.25,0.25\\n0.5,0.25\\n0.75,0.75\\n1,1\\n", encoding="utf-8")
+    source = manifest["sources"]["synthetic.samples"]
+    source["title"] = "Synthetic temporal pattern"
+    source["sha256"] = file_digest(source_path)["sha256"]
+    evidence = resource["verification"]["evidence"]
+    (staged / evidence).write_text("Fictional cumulative fractions for installed replay.\\n", encoding="utf-8")
+    manifest["files"][evidence] = file_digest(staged / evidence)
+    (staged / "manifest.json").write_bytes(json_bytes(manifest))
+
+
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
@@ -145,6 +190,21 @@ def main() -> None:
         assert registry.reference(DATASET).pack == registry.pack
         assert "Fictional" in registry.notice("notices/synthetic.md")
         print("Verified synthetic pack in installed wheel")
+        temporal = work / "temporal"
+        temporal.mkdir()
+        staged = temporal / "staged"
+        stage_temporal(staged, "0.1.0-synthetic.2")
+        index, bundle = make_pack(staged, temporal)
+        trusted = TrustedIndex(index, file_digest(index)["sha256"])
+        install_pack(trusted, bundle, root)
+        registry = Registry(root, trusted, allow_synthetic=True)
+        selection = load_pattern(
+            registry, "gsdm.temporal", duration_seconds=1200, catchment_area_km2=10, pattern_id="fixture"
+        )
+        assert selection.resource == registry.reference("gsdm.temporal")
+        series = rainfall_series(selection, 100, 300)
+        assert [row.depth_mm for row in series.intervals] == [25, 0, 50, 25]
+        print("Verified synthetic temporal pattern in installed wheel")
 
 
 if __name__ == "__main__":

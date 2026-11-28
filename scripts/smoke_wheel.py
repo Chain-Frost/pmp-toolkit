@@ -17,6 +17,8 @@ PACKAGE_FILES = {
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
+    "rainfall/__init__.py",
+    "rainfall/temporal.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",

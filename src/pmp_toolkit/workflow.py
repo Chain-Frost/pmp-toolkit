@@ -5,7 +5,6 @@ from __future__ import annotations
 # Shapely and PyProj have incomplete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
-
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from importlib.metadata import version
@@ -13,8 +12,8 @@ from pathlib import Path
 
 from pmp_toolkit.core.models import (
     Applicability,
-    Availability,
     AssessmentRequest,
+    Availability,
     CalculationStatus,
     DepthEstimate,
     Diagnostic,

@@ -29,4 +29,4 @@ def test_unknown_command_is_rejected(capsys: pytest.CaptureFixture[str]) -> None
         main(["calculate"])
 
     assert exit_info.value.code == 2
-    assert "unrecognized arguments: calculate" in capsys.readouterr().err
+    assert "invalid choice: 'calculate'" in capsys.readouterr().err

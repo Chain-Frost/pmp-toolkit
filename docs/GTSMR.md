@@ -123,7 +123,11 @@ matched 16 of 17 preliminary rounding rows, including all 11 rows for B.
 Catchment A at 72 hours is sensitive to factor precision and the assumed
 polygon datum. Both publisher control polygons lack a declared datum.
 The four Float64 TIFFs were sampled under four explicit datum assumptions
-for conditional replay. The corrected B winter EPW is 45.79 mm in the
+for conditional replay. These historical results remain conditional; apply
+the subsequently adopted GDA94 assignment to new copies and repeat only the
+affected spatial comparison with the new pinned profiles. The earlier
+EPSG:4326 encoding and receipts remain unchanged; no repeat of the full
+source extraction or Float64 conversion is required. The corrected B winter EPW is 45.79 mm in the
 worksheet and BoM erratum. The obsolete 46.38 mm persists in §5.2(v).
 The 36-hour winter final estimate remains 10 mm below the printed
 preliminary estimate. Final depth and 12-hour validation belong to #11.
@@ -131,8 +135,12 @@ preliminary estimate. Final depth and 12-hour validation belong to #11.
 The private replay used the installed calculation API and independent
 native-centre sampling with the prepared rasters. The installed provider
 and profile workflow was exercised with synthetic resources. Real-pack
-installation and provider replay require the reviewed compatibility pin
-and admitted local profile from #6/#27. #20 owns independent scientific
+installation and provider replay require a reviewed numerical-compatible
+build and admitted local profiles from #6/#27. The separate exact-head
+synthetic GDA94 test composes the two profiles, verifies the selected
+resource identities and native means for both seasons, refuses a mismatched
+geometry CRS and exact-only off-node lookup, and exercises candidate log-area
+lookup with invented values only. #20 owns independent scientific
 acceptance and #3 owns public redistribution admission.
 
 Run Ruff, strict Pyright, pytest and wheel/sdist smoke using repository

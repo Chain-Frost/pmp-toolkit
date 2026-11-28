@@ -1,133 +1,23 @@
-"""Synthetic offline registry and installation tests.
+"""Synthetic offline registry, selection and installation tests."""
 
-Fixture adapted from PMP Datapack (modified), Sustainable Use License 1.0.
-"""
-
-import hashlib
-import stat
 from pathlib import Path
-from zipfile import ZipFile, ZipInfo
 
 import pytest
 
+from pmp_toolkit.core.models import PackReference
+from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
-    BOOTSTRAP_TOOLKIT_VERSION,
-    NOTICE_INDEX,
+    AmbiguousResource,
+    IncompatibleResource,
+    MissingResource,
     PackError,
     TrustedIndex,
-    asset_name,
     file_digest,
-    json_bytes,
-    parse_manifest,
+    read_json,
 )
 from pmp_toolkit.data.installer import _install, install_pack
-from pmp_toolkit.data.registry import Registry
-
-TOOLKIT_VERSION = BOOTSTRAP_TOOLKIT_VERSION
-DATASET = "synthetic.signal"
-
-
-def stage_synthetic(staged: Path, pack_version: str) -> None:
-    source_path = staged.parent / "synthetic-source.csv"
-    source_path.write_text("sample,signal\n1,2\n2,4\n3,6\n4,8\n", encoding="utf-8")
-    samples = [(1, 2), (2, 4), (3, 6), (4, 8)]
-    resource_path = "resources/signal.json"
-    notice_path = "notices/synthetic.md"
-    evidence_path = "verification/signal.md"
-    files = {
-        resource_path: json_bytes({"samples": [x for x, _ in samples], "signal": [y for _, y in samples]}),
-        notice_path: b"# Fictional test data\n",
-        NOTICE_INDEX: b"# Data notices\n\n[Synthetic signal samples](notices/synthetic.md)\n",
-        evidence_path: b"# Synthetic validation\n\nThe fixture test compares every value and its axis against the "
-        b"four declared fictional sample pairs. The tests also check version pins and byte hashes.\n",
-    }
-    for name, content in files.items():
-        path = staged / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
-    manifest = {
-        "schema_version": 1,
-        "pack_version": pack_version,
-        "profile": "core",
-        "distribution": "synthetic",
-        "toolkit_versions": [TOOLKIT_VERSION],
-        "files": {name: file_digest(staged / name) for name in files},
-        "sources": {
-            "synthetic.samples": {
-                "publisher": "PMP Datapack contributors",
-                "rightsholder": "PMP Datapack contributors",
-                "title": "Synthetic signal samples",
-                "edition": "fixture 1",
-                "official_url": "https://github.com/Chain-Frost/pmp-datapack",
-                "acquisition_id": "synthetic fixture in Git",
-                "original_name": source_path.name,
-                "sha256": file_digest(source_path)["sha256"],
-                "notice": notice_path,
-            }
-        },
-        "resources": [
-            {
-                "id": DATASET,
-                "version": "1.0.0",
-                "schema": "synthetic.signal-v1",
-                "path": resource_path,
-                "format": "json",
-                "source_ids": ["synthetic.samples"],
-                "locator": "CSV rows 2–5, sample and signal columns",
-                "conversion": {
-                    "method": "synthetic",
-                    "tool": "tools.verification.demo_pack",
-                    "version": "1",
-                    "operator": "PMP Datapack fixture author",
-                },
-                "units": "dimensionless",
-                "precision": "exact integers",
-                "uncertainty": "none for the invented values",
-                "coverage": "four invented sample positions",
-                "interpolation": "none",
-                "rights": {
-                    "status": "synthetic",
-                    "basis": "Original test values with an explicit permission notice",
-                    "reviewer": "PMP Datapack fixture author",
-                    "date": "2026-11-28",
-                },
-                "verification": {
-                    "status": "synthetic-test",
-                    "reviewer": "Automated contract tests",
-                    "evidence": evidence_path,
-                    "date": "2026-11-28",
-                    "tolerance": "exact fixture values and hashes",
-                    "known_limitations": "Fictional data for infrastructure tests only",
-                },
-            }
-        ],
-    }
-    (staged / "manifest.json").write_bytes(json_bytes(manifest))
-
-
-def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
-    manifest_data = (staged / "manifest.json").read_bytes()
-    manifest = parse_manifest(manifest_data)
-    bundle = output / asset_name(manifest["pack_version"], manifest["profile"])
-    with ZipFile(bundle, "x") as archive:
-        for name in sorted(["manifest.json", *manifest["files"]]):
-            info = ZipInfo(name)
-            info.create_system = 3
-            info.external_attr = (stat.S_IFREG | 0o644) << 16
-            archive.writestr(info, (staged / name).read_bytes())
-    index = output / "pack.index.json"
-    index.write_bytes(
-        json_bytes(
-            {
-                "schema_version": 1,
-                "pack_version": manifest["pack_version"],
-                "profile": manifest["profile"],
-                "asset": {"name": bundle.name, **file_digest(bundle)},
-                "manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
-            }
-        )
-    )
-    return index, bundle
+from pmp_toolkit.data.registry import Registry, RegistrySet
+from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
 
 
 @pytest.fixture
@@ -194,3 +84,58 @@ def test_index_and_receipt_byte_pins(tmp_path: Path, pack: tuple[TrustedIndex, P
     receipt.write_bytes(receipt.read_bytes() + b" ")
     with pytest.raises(PackError, match="different asset"):
         Registry(root, trusted, allow_synthetic=True)
+
+
+def test_explicit_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = tmp_path / "env"
+    project = tmp_path / "project"
+    explicit = tmp_path / "explicit"
+    monkeypatch.setenv("PMP_TOOLKIT_DATA_DIR", str(env))
+    assert data_root() == env
+    assert data_root(configured=project) == project
+    assert data_root(explicit, configured=project) == explicit
+    monkeypatch.setenv("PMP_TOOLKIT_DATA_DIR", "relative")
+    with pytest.raises(PackError):
+        data_root()
+    assert not env.exists()
+
+
+def test_selection(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    index, bundle = pack
+    root = tmp_path / "installed"
+    install_pack(index, bundle, root)
+    first = Registry(root, index, allow_synthetic=True)
+    other = tmp_path / "other"
+    other.mkdir()
+    staged = other / "staged"
+    stage_synthetic(staged, first.pack.pack_version, profile="spatial")
+    second_index, second_bundle = make_pack(staged, other)
+    second_pin = TrustedIndex(second_index, file_digest(second_index)["sha256"])
+    install_pack(second_pin, second_bundle, root)
+    second = Registry(root, second_pin, allow_synthetic=True)
+    trusted = (index, second_pin)
+    with pytest.raises(MissingResource, match="No explicitly selected"):
+        RegistrySet.open_selected(root, trusted)
+    with pytest.raises(IncompatibleResource, match="Mixed"):
+        RegistrySet.open_selected(root, trusted, requested=(first.pack, PackReference("2.0.0", "other", "0" * 64)))
+    with pytest.raises(AmbiguousResource, match="Duplicate or conflicting"):
+        RegistrySet.open_selected(root, trusted, requested=(first.pack, first.pack))
+    with pytest.raises(MissingResource, match="exact"):
+        RegistrySet.open_selected(root, trusted, requested=(PackReference("9.0.0", "core", "0" * 64),))
+    selected = RegistrySet.open_selected(
+        root, trusted, configured=(first.pack, second.pack), allow_synthetic=True
+    )
+    assert selected.packs == (first.pack, second.pack)
+    with pytest.raises(AmbiguousResource, match="explicit profile"):
+        selected.resolve(DATASET)
+    assert selected.resolve(DATASET, pack=first.pack).pack == first.pack
+    explicit = RegistrySet.open_selected(
+        root, trusted, requested=(second.pack,), configured=(first.pack,), allow_synthetic=True
+    )
+    assert explicit.resolve(DATASET).pack == second.pack
+
+
+@pytest.mark.parametrize("value", [b'{"a": 1, "a": 2}', b"NaN", b"1e400", b"Infinity"])
+def test_invalid_json(value: bytes) -> None:
+    with pytest.raises(PackError):
+        read_json(value)

@@ -95,6 +95,11 @@ def main() -> None:
             cwd=workdir,
             text=True,
         ).strip()
+        subprocess.run(
+            [python, "-I", Path(__file__).with_name("synthetic_pack.py").resolve()],
+            cwd=workdir,
+            check=True,
+        )
         env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
         version_output = subprocess.check_output([cli, "--version"], cwd=workdir, env=env, text=True).strip()
         help_output = subprocess.check_output([cli, "--help"], cwd=workdir, env=env, text=True)

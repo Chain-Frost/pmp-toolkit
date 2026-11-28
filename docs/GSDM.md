@@ -38,7 +38,7 @@ The Bureau of Meteorology June 2003
 - Annual moisture from GTSMR September 2005 §2.6 uses native catchment
   EPW / 104.5 mm, not the GTSMR 120 or 82.30 mm divisors. Use only
   `bom.epw.annual` / `bom.native-grid-v1`, mm units, complete native-centre
-  coverage. Preserve the grid reference and full sampling result. Explicit
+  coverage, native EPSG:4326 and Float64 values. Preserve the grid reference and full sampling result. Explicit
   point EPW is screening only. Do not infer polygon averaging from a point,
   or apply winter/monthly scaling; #15 owns the seasonal eligibility and
   adjustment path. #27/#20 must qualify the real raster and boundary rule.

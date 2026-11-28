@@ -6,7 +6,7 @@ from enum import StrEnum
 from math import fsum, isclose
 
 from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference
-from pmp_toolkit.data.raster import NativePointMean
+from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import Registry
 
 from .dda import (
@@ -111,6 +111,8 @@ class Moisture:
                 mean is None
                 or mean.resource.resource_id != ANNUAL_EPW_ID
                 or mean.resource.resource_schema != NATIVE_GRID_SCHEMA
+                or mean.crs != "EPSG:4326"
+                or mean.dtype != "float64"
                 or mean.centre_count <= 0
                 or mean.valid_count != mean.centre_count
                 or mean.nodata_count != 0
@@ -145,11 +147,12 @@ class Moisture:
 
 def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
     """Use only the selected annual native EPW resource; geometry already in its CRS."""
-    from pmp_toolkit.data.raster import native_point_mean
-
-    if registry.metadata(ANNUAL_EPW_ID)["units"] != "mm":
-        raise GsdmError("Annual EPW resource must declare mm")
-    return Moisture.from_annual_mean(native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs))
+    item = registry.metadata(ANNUAL_EPW_ID)
+    if item["units"] != "mm" or item.get("crs") != "EPSG:4326":
+        raise GsdmError("Annual EPW resource must declare mm and native EPSG:4326")
+    return Moisture.from_annual_mean(
+        native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs)
+    )
 
 
 @dataclass(frozen=True, slots=True)

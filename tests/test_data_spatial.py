@@ -34,7 +34,7 @@ def spatial_registry(
     old = item["path"]
     (staged / old).unlink()
     del manifest["files"][old]
-    item["crs"] = "EPSG:4283"
+    item["crs"] = "EPSG:4326" if annual_epw else "EPSG:4283"
     if kind == "geotiff":
         item["path"] = "resources/grid.tif"
         item["format"] = "geotiff"
@@ -53,7 +53,7 @@ def spatial_registry(
             height=4,
             count=1,
             dtype="float64",
-            crs="EPSG:4283",
+            crs=item["crs"],
             transform=from_origin(140, -30, 1, 1),
             nodata=-9999,
             compress="deflate",
@@ -75,7 +75,7 @@ def spatial_registry(
             layer="limits",
             driver="GPKG",
             geometry_type="LineString",
-            crs="EPSG:4283",
+            crs="EPSG:4326",
         )
         # Ensure the layer is a closed snapshot before hashing.
         assert pyogrio.read_info(staged / item["path"], layer="limits")["features"] == 2
@@ -156,7 +156,7 @@ def test_prepared_geopackage(tmp_path: Path) -> None:
 def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
     registry = spatial_registry(tmp_path, annual_epw=True)
     polygon = "POLYGON ((140 -30,142 -30,142 -32,140 -32,140 -30))"
-    result = annual_moisture(registry, wkt=polygon, crs="EPSG:4283")
+    result = annual_moisture(registry, wkt=polygon, crs="EPSG:4326")
     assert result.route is MoistureRoute.ANNUAL_NATIVE
     assert result.epw_mm == 3.5
     assert result.raw_factor == pytest.approx(3.5 / 104.5)

@@ -20,6 +20,7 @@ from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import NativePointMean, RasterCoverageError, native_point_mean
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.data.vector import read_vector
+from pmp_toolkit.methods.gsdm.engine import ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, MoistureRoute, annual_moisture
 from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
 
 
@@ -28,6 +29,7 @@ def spatial_registry(
     *,
     kind: str = "geotiff",
     nodata: bool = False,
+    annual_epw: bool = False,
     grid: np.ndarray[tuple[int, int], np.dtype[np.float64]] | None = None,
     transform: Affine = Affine(1, 0, 140, 0, -1, -30),
     mask: np.ndarray[tuple[int, int], np.dtype[np.uint8]] | None = None,
@@ -44,7 +46,10 @@ def spatial_registry(
     if kind == "geotiff":
         item["path"] = "resources/grid.tif"
         item["format"] = "geotiff"
-        item["schema"] = "synthetic.grid-v1"
+        item["schema"] = NATIVE_GRID_SCHEMA if annual_epw else "synthetic.grid-v1"
+        if annual_epw:
+            item["id"] = ANNUAL_EPW_ID
+            item["units"] = "mm"
         if grid is None:
             grid = np.arange(1, 17, dtype=np.float64).reshape(4, 4)
         if nodata:
@@ -214,3 +219,24 @@ def test_prepared_geopackage(tmp_path: Path) -> None:
     assert shapely.from_wkb(layer.features[0].wkb).equals(shapely.from_wkt("LINESTRING (140 -30, 141 -31)"))
     with pytest.raises(PackError, match="not present"):
         read_vector(registry, DATASET, "synthetic.vector-v1", fields=("missing",))
+
+
+def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
+    registry = spatial_registry(tmp_path, annual_epw=True)
+    polygon = "POLYGON ((140 -30,142 -30,142 -32,140 -32,140 -30))"
+    result = annual_moisture(registry, wkt=polygon, crs="EPSG:4283")
+    assert result.route is MoistureRoute.ANNUAL_NATIVE
+    assert result.epw_mm == 3.5
+    assert result.raw_factor == pytest.approx(3.5 / 104.5)
+    assert result.native_mean is not None
+    assert result.native_mean.centre_count == 4
+    assert result.native_mean.resource == registry.reference(ANNUAL_EPW_ID)
+    assert result.native_mean.crs == "EPSG:4283"
+    with pytest.raises(PackError, match="CRS"):
+        annual_moisture(registry, wkt=polygon, crs="EPSG:4326")
+    with pytest.raises(RasterCoverageError, match="No native"):
+        annual_moisture(
+            registry,
+            wkt="POLYGON ((140 -30,140.1 -30,140.1 -30.1,140 -30.1,140 -30))",
+            crs="EPSG:4283",
+        )

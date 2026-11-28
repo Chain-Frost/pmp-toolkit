@@ -70,7 +70,16 @@ class ApplicabilityDecision:
 
 
 def _fraction(polygon: Polygonal, region: Polygonal) -> float:
-    return float(polygon.intersection(region).area / polygon.area)
+    # Exact topology takes precedence over roundoff in the overlay area,
+    # especially for thin polygons far from the coordinate origin.
+    if region.covers(polygon):
+        return 1.0
+    if region.disjoint(polygon):
+        return 0.0
+    fraction = float(polygon.intersection(region).area / polygon.area)
+    if not isfinite(fraction) or not 0 <= fraction <= 1:
+        raise ValueError("polygon overlay produced an unreliable area fraction")
+    return fraction
 
 
 def _near_boundary(geometry: BaseGeometry, rule: ZoneRule) -> bool:

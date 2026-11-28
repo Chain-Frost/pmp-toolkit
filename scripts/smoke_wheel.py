@@ -10,7 +10,7 @@ import venv
 from pathlib import Path
 from zipfile import ZipFile
 
-PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed"}
+PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed", "core/__init__.py", "core/models.py", "core/codec.py"}
 
 
 def main() -> None:
@@ -60,6 +60,10 @@ def main() -> None:
                 "from importlib.metadata import version; from pathlib import Path; "
                 "site_packages = Path(sysconfig.get_path('purelib')).resolve(); "
                 "assert Path(pmp_toolkit.__file__).resolve().is_relative_to(site_packages); "
+                "from pmp_toolkit.core.models import AssessmentRequest, ManualCatchment; "
+                "from pmp_toolkit.core.codec import request_from_json, request_to_json; "
+                "request = AssessmentRequest(ManualCatchment(1.0)); "
+                "assert request_from_json(request_to_json(request)) == request; "
                 "print(version('pmp-toolkit'))",
             ],
             cwd=workdir,

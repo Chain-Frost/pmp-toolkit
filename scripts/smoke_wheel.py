@@ -13,6 +13,16 @@ from zipfile import ZipFile
 PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed", "core/__init__.py", "core/models.py", "core/codec.py"}
 
 
+PACKAGE_FILES.update({
+    "data/__init__.py",
+    "data/contract.py",
+    "data/installer.py",
+    "data/registry.py",
+    "data/schemas/index-v1.json",
+    "data/schemas/manifest-v1.json",
+})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path, help="directory with one wheel and one source distribution")

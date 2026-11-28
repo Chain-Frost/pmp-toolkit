@@ -6,11 +6,11 @@ Adapted from PMP Datapack (modified), Sustainable Use License 1.0.
 import hashlib
 import stat
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 from pmp_toolkit.data.contract import (
-    BOOTSTRAP_TOOLKIT_VERSION,
     NOTICE_INDEX,
     TrustedIndex,
     asset_name,
@@ -23,7 +23,7 @@ from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.methods.gsdm.dda import RESOURCE_ID, SCHEMA_ID, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 
-TOOLKIT_VERSION = BOOTSTRAP_TOOLKIT_VERSION
+TOOLKIT_VERSION = version("pmp-toolkit")
 DATASET = "synthetic.signal"
 
 
@@ -219,6 +219,7 @@ def main() -> None:
         assert result.resources == (registry.reference(RESOURCE_ID),)
         assert result.dda_distribution == "synthetic"
         print("Verified GSDM decoder and invented candidate in installed wheel")
+
 
 
 if __name__ == "__main__":

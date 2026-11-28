@@ -18,3 +18,7 @@ python scripts/smoke_wheel.py build/verification
 ```
 
 The wheel check inspects both distributions and installs the wheel offline in a fresh environment. The installed CLI provides help and version information. Track proposed request, result and provenance contracts in [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4).
+
+## Reference resource changes
+
+Use the [prepared resource specification](docs/DATA_RESOURCES.md), [attribution requirements](docs/DATA_NOTICES.md) and [datapack work package #28](https://github.com/Chain-Frost/pmp-toolkit/issues/28). Canonical resource preparation and verification belong to the proposed separate datapack project. Do not manually edit or maintain duplicate library copies of admitted datasets; changes require source-backed provenance, explicit data version and independent verification. Original source formats and conversion tools must not be runtime dependencies. Keep all unadmitted material out of public Git, CI, distribution archives and release assets.

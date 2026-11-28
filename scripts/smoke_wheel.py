@@ -1,0 +1,77 @@
+"""Check distribution contents and exercise a wheel in a fresh environment."""
+
+import argparse
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import venv
+from pathlib import Path
+from zipfile import ZipFile
+
+PACKAGE_FILES = {"__init__.py", "cli.py", "py.typed"}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dist", type=Path, help="directory with one wheel and one source distribution")
+    args = parser.parse_args()
+    dist: Path = args.dist
+    (wheel,) = dist.resolve().glob("*.whl")
+    (sdist,) = dist.resolve().glob("*.tar.gz")
+
+    with tarfile.open(sdist) as archive:
+        members = {member.name.split("/", 1)[1] for member in archive.getmembers() if member.isfile()}
+    expected = {".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
+    expected.update(f"src/pmp_toolkit/{name}" for name in PACKAGE_FILES)
+    if members != expected:
+        raise RuntimeError(f"Unexpected source distribution contents: {members ^ expected}")
+
+    with ZipFile(wheel) as archive:
+        members = set(archive.namelist())
+    metadata = wheel.name.split("-", 2)[0:2]
+    info = f"{'-'.join(metadata)}.dist-info"
+    expected = {f"pmp_toolkit/{name}" for name in PACKAGE_FILES}
+    expected.update(
+        f"{info}/{name}" for name in ("METADATA", "WHEEL", "RECORD", "entry_points.txt", "licenses/LICENSE")
+    )
+    if members != expected:
+        raise RuntimeError(f"Unexpected wheel contents: {members ^ expected}")
+
+    with tempfile.TemporaryDirectory(prefix="pmp-wheel-") as directory:
+        workdir = Path(directory)
+        environment = workdir / "venv"
+        venv.create(environment, with_pip=True)
+        scripts = environment / ("Scripts" if os.name == "nt" else "bin")
+        python = scripts / ("python.exe" if os.name == "nt" else "python")
+        cli = scripts / ("pmp-toolkit.exe" if os.name == "nt" else "pmp-toolkit")
+        subprocess.run(
+            [python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", wheel],
+            cwd=workdir,
+            check=True,
+        )
+        installed_version = subprocess.check_output(
+            [
+                python,
+                "-I",
+                "-c",
+                "import pmp_toolkit, sysconfig; "
+                "from importlib.metadata import version; from pathlib import Path; "
+                "site_packages = Path(sysconfig.get_path('purelib')).resolve(); "
+                "assert Path(pmp_toolkit.__file__).resolve().is_relative_to(site_packages); "
+                "print(version('pmp-toolkit'))",
+            ],
+            cwd=workdir,
+            text=True,
+        ).strip()
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
+        version_output = subprocess.check_output([cli, "--version"], cwd=workdir, env=env, text=True).strip()
+        help_output = subprocess.check_output([cli, "--help"], cwd=workdir, env=env, text=True)
+        if version_output != f"pmp-toolkit {installed_version}" or "usage: pmp-toolkit" not in help_output:
+            raise RuntimeError("Installed console script returned unexpected output")
+        print(f"Verified {wheel.name} with Python {sys.version.split()[0]}")
+
+
+if __name__ == "__main__":
+    main()

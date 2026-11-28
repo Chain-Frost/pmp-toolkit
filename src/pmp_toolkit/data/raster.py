@@ -49,9 +49,7 @@ class RasterCoverageError(PackError):
         self.valid_count = centres - nodata - invalid
 
 
-def native_point_mean(
-    registry: Registry, resource_id: str, schema: str, *, wkt: str, crs: str
-) -> NativePointMean:
+def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt: str, crs: str) -> NativePointMean:
     """Extract native centres in a validated polygon already in the raster CRS.
 
     Boundary centres are included; hole interiors are excluded. Refuse incomplete

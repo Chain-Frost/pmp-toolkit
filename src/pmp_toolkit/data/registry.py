@@ -75,7 +75,7 @@ class Registry:
     def reference(self, resource_id: str) -> ResourceReference:
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:
-                notices = {NOTICE_INDEX, *(self._manifest["sources"][s]["notice"] for s in item["source_ids"])}
+                notices = {self._manifest["sources"][s]["notice"] for s in item["source_ids"]}
                 return ResourceReference(
                     self.pack,
                     item["id"],

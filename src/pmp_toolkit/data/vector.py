@@ -30,9 +30,7 @@ class VectorLayer:
     features: tuple[VectorFeature, ...]
 
 
-def read_vector(
-    registry: Registry, resource_id: str, schema: str, *, fields: tuple[str, ...] = ()
-) -> VectorLayer:
+def read_vector(registry: Registry, resource_id: str, schema: str, *, fields: tuple[str, ...] = ()) -> VectorLayer:
     """Read only the named prepared layer, with explicit requested attributes.
 
     Return WKB and field values. Reject missing/nonfinite or implicitly
@@ -97,9 +95,7 @@ def read_vector(
                 value = by_name[name][row]
                 if isinstance(value, np.generic):
                     value = value.item()
-                if not isinstance(value, (str, int, float, bool)) or (
-                    isinstance(value, float) and not isfinite(value)
-                ):
+                if not isinstance(value, (str, int, float, bool)) or (isinstance(value, float) and not isfinite(value)):
                     raise PackError(f"Unsupported or missing value in vector field: {name}")
                 attributes.append(value)
             result.append(VectorFeature(feature_id, wkb, tuple(attributes)))

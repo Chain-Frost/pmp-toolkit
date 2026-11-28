@@ -14,12 +14,13 @@ from pmp_toolkit.data.contract import (
     BOOTSTRAP_TOOLKIT_VERSION,
     NOTICE_INDEX,
     PackError,
+    TrustedIndex,
     asset_name,
     file_digest,
     json_bytes,
     parse_manifest,
 )
-from pmp_toolkit.data.installer import install
+from pmp_toolkit.data.installer import _install, install_pack
 from pmp_toolkit.data.registry import Registry
 
 TOOLKIT_VERSION = BOOTSTRAP_TOOLKIT_VERSION
@@ -104,7 +105,6 @@ def stage_synthetic(staged: Path, pack_version: str) -> None:
     (staged / "manifest.json").write_bytes(json_bytes(manifest))
 
 
-
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
@@ -117,35 +117,39 @@ def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
             archive.writestr(info, (staged / name).read_bytes())
     index = output / "pack.index.json"
     index.write_bytes(
-        json_bytes({
-        "schema_version": 1,
-        "pack_version": manifest["pack_version"],
-        "profile": manifest["profile"],
-        "asset": {"name": bundle.name, **file_digest(bundle)},
-        "manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
-        })
+        json_bytes(
+            {
+                "schema_version": 1,
+                "pack_version": manifest["pack_version"],
+                "profile": manifest["profile"],
+                "asset": {"name": bundle.name, **file_digest(bundle)},
+                "manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
+            }
+        )
     )
     return index, bundle
 
 
 @pytest.fixture
-def pack(tmp_path: Path) -> tuple[Path, Path]:
+def pack(tmp_path: Path) -> tuple[TrustedIndex, Path]:
     staged = tmp_path / "staged"
     stage_synthetic(staged, "0.1.0-synthetic.1")
-    return make_pack(staged, tmp_path)
+    index, bundle = make_pack(staged, tmp_path)
+    return TrustedIndex(index, file_digest(index)["sha256"]), bundle
 
 
-def test_install_registry(tmp_path: Path, pack: tuple[Path, Path]) -> None:
+def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     index, bundle = pack
     root = tmp_path / "installed"
-    directory = install(index, bundle, root, TOOLKIT_VERSION)
-    assert install(index, bundle, root, TOOLKIT_VERSION) == directory
+    directory = install_pack(index, bundle, root)
+    assert install_pack(index, bundle, root) == directory
     with pytest.raises(PackError, match="opt-in"):
         Registry(root, index)
     registry = Registry(root, index, allow_synthetic=True)
     assert registry.resource_ids() == (DATASET,)
     assert registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value) == {
-        "samples": [1, 2, 3, 4], "signal": [2, 4, 6, 8]
+        "samples": [1, 2, 3, 4],
+        "signal": [2, 4, 6, 8],
     }
     reference = registry.reference(DATASET)
     assert reference.pack == registry.pack
@@ -161,19 +165,32 @@ def test_install_registry(tmp_path: Path, pack: tuple[Path, Path]) -> None:
         registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value)
 
 
-def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[Path, Path]) -> None:
+def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     index, bundle = pack
     with bundle.open("ab") as stream:
         stream.write(b"tampered")
     root = tmp_path / "installed"
     with pytest.raises(PackError):
-        install(index, bundle, root, TOOLKIT_VERSION)
+        install_pack(index, bundle, root)
     assert not root.exists()
 
 
-def test_reject_incompatible_version(tmp_path: Path, pack: tuple[Path, Path]) -> None:
+def test_reject_incompatible_version(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     index, bundle = pack
     root = tmp_path / "installed"
     with pytest.raises(PackError, match="Incompatible Toolkit"):
-        install(index, bundle, root, "999.0")
+        _install(index, bundle, root, "999.0")
     assert not (root / "0.1.0-synthetic.1" / "core").exists()
+
+
+def test_index_and_receipt_byte_pins(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
+    trusted, bundle = pack
+    root = tmp_path / "installed"
+    with pytest.raises(PackError, match="index SHA-256"):
+        install_pack(TrustedIndex(trusted.path, "0" * 64), bundle, root)
+    directory = install_pack(trusted, bundle, root)
+    receipt = directory / "installed-index.json"
+    assert receipt.read_bytes() == trusted.path.read_bytes()
+    receipt.write_bytes(receipt.read_bytes() + b" ")
+    with pytest.raises(PackError, match="different asset"):
+        Registry(root, trusted, allow_synthetic=True)

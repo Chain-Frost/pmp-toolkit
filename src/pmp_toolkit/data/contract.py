@@ -4,11 +4,12 @@
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
-import math
 import json
+import math
 import re
 import stat
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Literal, NotRequired, TypedDict, cast
 
@@ -65,6 +66,8 @@ class Source(TypedDict):
 class Conversion(TypedDict):
     operator: str
     method: str
+    tool: str
+    version: str
 
 
 class Decision(TypedDict):
@@ -72,8 +75,16 @@ class Decision(TypedDict):
     reviewer: str
 
 
+class Rights(Decision):
+    basis: str
+    date: str
+
+
 class Verification(Decision):
     evidence: str
+    date: str
+    tolerance: str
+    known_limitations: str
 
 
 class Resource(TypedDict):
@@ -86,7 +97,13 @@ class Resource(TypedDict):
     crs: NotRequired[str]
     source_ids: list[str]
     conversion: Conversion
-    rights: Decision
+    locator: str
+    units: str
+    precision: str
+    uncertainty: str
+    coverage: str
+    interpolation: str
+    rights: Rights
     verification: Verification
 
 
@@ -297,3 +314,23 @@ def verify_stream(source: IO[bytes], expected: Digest, target: IO[bytes] | None 
             target.write(block)
     if remaining or digest.hexdigest() != expected["sha256"]:
         raise PackError("File size or SHA-256 does not match the manifest")
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedIndex:
+    """A detached index and its independently obtained exact-byte digest.
+
+    A digest computed from an untrusted download does not establish trust.
+    """
+
+    path: Path
+    sha256: str
+
+    def read(self) -> tuple[bytes, Index]:
+        if re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None:
+            raise PackError("Expected a lowercase SHA-256 digest for the trusted index")
+        require_regular(self.path)
+        data = read_limited(self.path, MAX_INDEX)
+        if hashlib.sha256(data).hexdigest() != self.sha256:
+            raise PackError("Trusted index SHA-256 mismatch")
+        return data, parse_index(data)

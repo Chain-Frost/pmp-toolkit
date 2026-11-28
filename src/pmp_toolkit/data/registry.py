@@ -11,12 +11,11 @@ from typing import TypeVar
 from pmp_toolkit.core.models import PackReference, ResourceReference
 
 from .contract import (
-    MAX_INDEX,
     NOTICE_INDEX,
     PackError,
     Resource,
     Source,
-    parse_index,
+    TrustedIndex,
     read_json,
     read_limited,
     require_regular,
@@ -30,24 +29,36 @@ T = TypeVar("T")
 class Registry:
     """Resolve resources only from a caller-selected trusted index and local directory."""
 
-    def __init__(self, root: Path, trusted_index: Path, *, allow_synthetic: bool = False) -> None:
-        self._index = parse_index(read_limited(trusted_index, MAX_INDEX))
+    def __init__(self, root: Path, trusted_index: TrustedIndex, *, allow_synthetic: bool = False) -> None:
+        self._trusted = trusted_index
+        _, self._index = trusted_index.read()
         require_regular(root, directory=True)
         parent = root / self._index["pack_version"]
         require_regular(parent, directory=True)
         self._directory = parent / self._index["profile"]
-        self._manifest = verify_installed(self._directory, self._index, version("pmp-toolkit"))
+        self._manifest = verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
         if self._manifest["distribution"] == "synthetic" and not allow_synthetic:
             raise PackError("Synthetic packs require explicit opt-in")
 
     @property
     def pack(self) -> PackReference:
-        return PackReference(
-            self._index["pack_version"], self._index["profile"], self._index["manifest_sha256"]
-        )
+        return PackReference(self._index["pack_version"], self._index["profile"], self._index["manifest_sha256"])
+
+    @property
+    def trusted_index_sha256(self) -> str:
+        return self._trusted.sha256
+
+    def verify(self) -> None:
+        verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
 
     def resource_ids(self) -> tuple[str, ...]:
         return tuple(sorted(item["id"] for item in self._manifest["resources"]))
+
+    def metadata(self, resource_id: str) -> Resource:
+        for item in self._manifest["resources"]:
+            if item["id"] == resource_id:
+                return deepcopy(item)
+        raise PackError(f"Missing resource: {resource_id}")
 
     def reference(self, resource_id: str) -> ResourceReference:
         for item in self._manifest["resources"]:
@@ -65,11 +76,13 @@ class Registry:
         raise PackError(f"Missing resource: {resource_id}")
 
     def source(self, source_id: str) -> Source:
+        self.verify()
         if source_id not in self._manifest["sources"]:
             raise PackError(f"Missing source: {source_id}")
         return self._manifest["sources"][source_id].copy()
 
     def _read(self, name: str) -> bytes:
+        self.verify()
         path = self._directory / name
         for parent in path.parents:
             require_regular(parent, directory=True)
@@ -102,10 +115,10 @@ class Registry:
             if item["id"] == resource_id:
                 if item["format"] != format_name or item["schema"] != schema:
                     raise PackError(f"Incompatible spatial resource: {resource_id}")
-                verify_installed(self._directory, self._index, version("pmp-toolkit"))
+                verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
                 try:
                     yield self._directory / item["path"], deepcopy(item)
                 finally:
-                    verify_installed(self._directory, self._index, version("pmp-toolkit"))
+                    verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
                 return
         raise PackError(f"Missing resource: {resource_id}")

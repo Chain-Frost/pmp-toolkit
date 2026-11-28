@@ -4,10 +4,10 @@
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
-from importlib.metadata import version
 import stat
 import struct
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 from typing import BinaryIO
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
@@ -22,8 +22,7 @@ from .contract import (
     Index,
     Manifest,
     PackError,
-    json_bytes,
-    parse_index,
+    TrustedIndex,
     parse_manifest,
     read_limited,
     require_regular,
@@ -111,21 +110,26 @@ def _manifest(data: bytes, index: Index, toolkit_version: str) -> Manifest:
     return manifest
 
 
-def verify_installed(directory: Path, index: Index, toolkit_version: str) -> Manifest:
+def verify_installed(directory: Path, trusted: TrustedIndex, toolkit_version: str) -> Manifest:
     """Verify immutable installed files and return their metadata without network access."""
+    _, index = trusted.read()
     require_regular(directory, directory=True)
     require_regular(directory / INSTALL_RECEIPT)
-    if parse_index(read_limited(directory / INSTALL_RECEIPT, MAX_INDEX)) != index:
+    receipt = read_limited(directory / INSTALL_RECEIPT, MAX_INDEX)
+    if hashlib.sha256(receipt).hexdigest() != trusted.sha256:
         raise PackError("Installed version and profile are bound to a different asset")
     require_regular(directory / MANIFEST_NAME)
     manifest = _manifest(read_limited(directory / MANIFEST_NAME, MAX_MANIFEST), index, toolkit_version)
     expected = {MANIFEST_NAME, INSTALL_RECEIPT, *manifest["files"]}
+    allowed_dirs = {parent.as_posix() for name in expected for parent in Path(name).parents if parent != Path('.')}
     pending = [directory]
     actual: set[str] = set()
     while pending:
         for entry in pending.pop().iterdir():
             if entry.is_dir():
                 require_regular(entry, directory=True)
+                if entry.relative_to(directory).as_posix() not in allowed_dirs:
+                    raise PackError("Installed pack contains an unexpected directory")
                 pending.append(entry)
                 continue
             require_regular(entry)
@@ -155,6 +159,13 @@ def _extract(
         raise PackError("ZIP contains missing or unexpected members")
     for filename, digest in manifest["files"].items():
         _validate_member(stream, boundary, by_name[filename], digest["bytes"])
+    end = 0
+    for info in sorted(members, key=lambda member: member.header_offset):
+        if info.header_offset != end:
+            raise PackError("ZIP contains overlapping records or unlisted local data")
+        end += _LOCAL_HEADER.size + len(info.filename.encode("ascii")) + info.file_size
+    if end != boundary:
+        raise PackError("ZIP contains unlisted local data")
     (temporary / MANIFEST_NAME).write_bytes(data)
     for filename, digest in manifest["files"].items():
         destination = temporary / filename
@@ -163,9 +174,9 @@ def _extract(
             verify_stream(reader, digest, writer)
 
 
-def install(index_path: Path, archive_path: Path, data_root: Path, toolkit_version: str) -> Path:
+def _install(trusted: TrustedIndex, archive_path: Path, data_root: Path, toolkit_version: str) -> Path:
     """Install an explicitly pinned local pack into an owner-controlled data root."""
-    index = parse_index(read_limited(index_path, MAX_INDEX))
+    index_data, index = trusted.read()
     asset = index["asset"]
     require_regular(archive_path)
     if archive_path.name != asset["name"] or not 0 < asset["bytes"] <= MAX_ASSET:
@@ -185,10 +196,11 @@ def install(index_path: Path, archive_path: Path, data_root: Path, toolkit_versi
             unpacked.mkdir()
             with ZipFile(stream) as archive:
                 _extract(archive, stream, boundary, unpacked, index, toolkit_version)
-            (unpacked / INSTALL_RECEIPT).write_bytes(json_bytes(index))
+            (unpacked / INSTALL_RECEIPT).write_bytes(index_data)
+            verify_installed(unpacked, trusted, toolkit_version)
 
             if destination.exists() or destination.is_symlink():
-                verify_installed(destination, index, toolkit_version)
+                verify_installed(destination, trusted, toolkit_version)
                 return destination
             try:
                 unpacked.rename(destination)
@@ -196,10 +208,10 @@ def install(index_path: Path, archive_path: Path, data_root: Path, toolkit_versi
                 if not destination.is_dir():
                     raise
                 # If another process installed first, accept only the same verified bytes.
-                verify_installed(destination, index, toolkit_version)
+                verify_installed(destination, trusted, toolkit_version)
     return destination
 
 
-def install_pack(index_path: Path, archive_path: Path, data_root: Path) -> Path:
+def install_pack(trusted: TrustedIndex, archive_path: Path, data_root: Path) -> Path:
     """Install against the actual running Toolkit distribution version."""
-    return install(index_path, archive_path, data_root, version("pmp-toolkit"))
+    return _install(trusted, archive_path, data_root, version("pmp-toolkit"))

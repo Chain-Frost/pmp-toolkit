@@ -60,7 +60,6 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
         import rasterio
         import shapely
         from rasterio.crs import CRS
-        from rasterio.windows import Window
         from shapely.geometry import box
     except ImportError as exc:
         raise PackError("Install pmp-toolkit[gis] to access prepared rasters") from exc
@@ -129,7 +128,7 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
                         count += int(np.count_nonzero(enclosed))
                         if not enclosed.any():
                             continue
-                        window = Window(col_off=start, row_off=row, width=width, height=height)
+                        window = ((row, row + height), (start, start + width))
                         values = dataset.read(1, window=window, masked=True)
                         mask = np.ma.getmaskarray(values)
                         nodata += int(np.count_nonzero(enclosed & mask))

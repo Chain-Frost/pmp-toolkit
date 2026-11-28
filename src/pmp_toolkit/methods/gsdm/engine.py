@@ -23,6 +23,7 @@ from .dda import (
 
 ANNUAL_EPW_ID = "bom.epw.annual"
 NATIVE_GRID_SCHEMA = "bom.native-grid-v1"
+NATIVE_GRID_CRS = "EPSG:4283"
 GSDM_EPW_DIVISOR_MM = 104.5
 
 
@@ -111,7 +112,7 @@ class Moisture:
                 mean is None
                 or mean.resource.resource_id != ANNUAL_EPW_ID
                 or mean.resource.resource_schema != NATIVE_GRID_SCHEMA
-                or mean.crs != "EPSG:4326"
+                or mean.crs != NATIVE_GRID_CRS
                 or mean.dtype != "float64"
                 or mean.centre_count <= 0
                 or mean.valid_count != mean.centre_count
@@ -148,8 +149,8 @@ class Moisture:
 def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
     """Use only the selected annual native EPW resource; geometry already in its CRS."""
     item = registry.metadata(ANNUAL_EPW_ID)
-    if item["units"] != "mm" or item.get("crs") != "EPSG:4326":
-        raise GsdmError("Annual EPW resource must declare mm and native EPSG:4326")
+    if item["units"] != "mm" or item.get("crs") != NATIVE_GRID_CRS:
+        raise GsdmError(f"Annual EPW resource must declare mm and adopted {NATIVE_GRID_CRS}")
     return Moisture.from_annual_mean(native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs))
 
 

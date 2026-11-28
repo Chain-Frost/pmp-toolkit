@@ -34,7 +34,7 @@ def spatial_registry(
     old = item["path"]
     (staged / old).unlink()
     del manifest["files"][old]
-    item["crs"] = "EPSG:4326" if annual_epw else "EPSG:4283"
+    item["crs"] = "EPSG:4283"
     if kind == "geotiff":
         item["path"] = "resources/grid.tif"
         item["format"] = "geotiff"
@@ -157,16 +157,19 @@ def test_prepared_geopackage(tmp_path: Path) -> None:
 def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
     registry = spatial_registry(tmp_path, annual_epw=True)
     polygon = "POLYGON ((140 -30,142 -30,142 -32,140 -32,140 -30))"
-    result = annual_moisture(registry, wkt=polygon, crs="EPSG:4326")
+    result = annual_moisture(registry, wkt=polygon, crs="EPSG:4283")
     assert result.route is MoistureRoute.ANNUAL_NATIVE
     assert result.epw_mm == 3.5
     assert result.raw_factor == pytest.approx(3.5 / 104.5)
     assert result.native_mean is not None
     assert result.native_mean.centre_count == 4
     assert result.native_mean.resource == registry.reference(ANNUAL_EPW_ID)
+    assert result.native_mean.crs == "EPSG:4283"
+    with pytest.raises(PackError, match="CRS"):
+        annual_moisture(registry, wkt=polygon, crs="EPSG:4326")
     with pytest.raises(RasterCoverageError, match="No native"):
         annual_moisture(
             registry,
             wkt="POLYGON ((140 -30,140.1 -30,140.1 -30.1,140 -30.1,140 -30))",
-            crs="EPSG:4326",
+            crs="EPSG:4283",
         )

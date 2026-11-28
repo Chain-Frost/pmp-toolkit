@@ -38,10 +38,10 @@ The Bureau of Meteorology June 2003
 - Annual moisture from GTSMR September 2005 §2.6 uses native catchment
   EPW / 104.5 mm, not the GTSMR 120 or 82.30 mm divisors. Use only
   `bom.epw.annual` / `bom.native-grid-v1`, mm units, complete native-centre
-  coverage, native EPSG:4326 and Float64 values. Preserve the grid reference and full sampling result. Explicit
+  coverage, the owner-adopted EPSG:4283 CRS and Float64 values. Preserve the grid reference and full sampling result. Explicit
   point EPW is screening only. Do not infer polygon averaging from a point,
   or apply winter/monthly scaling; #15 owns the seasonal eligibility and
-  adjustment path. #27/#20 must qualify the real raster and boundary rule.
+  adjustment path. #27/#20 must qualify the real raster and boundary rule. EPSG:4283 is the adopted source-CRS assumption ([decision](https://github.com/Chain-Frost/pmp-toolkit/issues/27#issuecomment-7242712454)), not confirmed historical datum evidence. Assign source coordinates without transforming or resampling; input geometry must agree with the resource CRS.
 - Default full-precision factors; explicit `worksheet_eaf_2dp` mode reproduces
   Appendix 2's two-decimal EAF (e.g. 1750 m gives approximately 0.958333,
   used as 0.96). MAF is used as supplied or derived; retain both factors,

@@ -113,17 +113,11 @@ def test_native_exact_centres_and_independent_mask(tmp_path: Path) -> None:
 
 def test_hole_and_multipart(tmp_path: Path) -> None:
     registry = spatial_registry(tmp_path)
-    hole = (
-        "POLYGON ((140 -30,144 -30,144 -34,140 -34,140 -30),"
-        "(141 -31,142 -31,142 -32,141 -32,141 -31))"
-    )
+    hole = "POLYGON ((140 -30,144 -30,144 -34,140 -34,140 -30),(141 -31,142 -31,142 -32,141 -32,141 -31))"
     result = grid_mean(registry, hole)
     assert result.centre_count == 15
     assert result.mean == pytest.approx((sum(range(1, 17)) - 6) / 15)
-    multi = (
-        "MULTIPOLYGON (((140 -30,141 -30,141 -31,140 -31,140 -30)),"
-        "((143 -33,144 -33,144 -34,143 -34,143 -33)))"
-    )
+    multi = "MULTIPOLYGON (((140 -30,141 -30,141 -31,140 -31,140 -30)),((143 -33,144 -33,144 -34,143 -34,143 -33)))"
     result = grid_mean(registry, multi)
     assert result.centre_count == 2
     assert result.mean == 8.5

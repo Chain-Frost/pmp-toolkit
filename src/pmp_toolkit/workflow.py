@@ -140,6 +140,7 @@ def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) 
         import shapely
         from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
         from pyproj.exceptions import ProjError
+
         # Public PyProj API; its stub omits the re-export.
         from pyproj.network import is_network_enabled  # pyright: ignore[reportPrivateImportUsage]
         from shapely.errors import GEOSException

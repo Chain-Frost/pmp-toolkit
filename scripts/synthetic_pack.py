@@ -221,6 +221,5 @@ def main() -> None:
         print("Verified GSDM decoder and invented candidate in installed wheel")
 
 
-
 if __name__ == "__main__":
     main()

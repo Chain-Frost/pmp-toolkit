@@ -12,7 +12,11 @@ The software is a standalone Python package, distribution `pmp-toolkit`, import 
 
 ## Immutable sources and prepared runtime resources
 
-Use original BoM source files for development-time extraction and independent verification; do not modify them. For charts and tabular inputs, prepare canonical, versioned JSON resources once; for maps, prepare qualified vector/raster GIS resources once. No runtime interpretation of charts, workbooks or PDF maps. Package admitted resources under `src/pmp_toolkit/data/` and load them with `importlib.resources` through a typed resource registry. An explicit external provider with the identical schema supports authorised local-only resources where redistribution rights remain unresolved. Resource metadata must distinguish transcription from chart digitisation, preserve source precision and link to verified provenance and rights. Runtime must not require PDFs or XLS readers for bundled tables. Use GeoPackage for compact zone/contour layers and GeoTIFF for qualified continuous fields, external or packaged as appropriate; large national grids remain external. Prefer official GIS data to georeferenced PDF reconstruction. Distinguish authoritative GIS assets from approximations; flag uncertain boundary classifications, preserve overlapping zones and record positional uncertainty. The GSDM storm ellipse template uses local metric coordinates rather than national georeferencing. No mandatory raster conversion; optional local cache is separate. See [resource specification](DATA_RESOURCES.md).
+Use original BoM files only for development-time extraction and independent verification; do not modify them. Convert all needed inputs once: charts and tabular inputs to canonical, versioned JSON resources (typed arrays/dictionaries after loading), maps and shapefile vectors to GeoPackage, and original ASCII grids to losslessly compressed tiled GeoTIFF or an independently qualified equivalent. No runtime use of original BoM PDFs, XLS/XLSX, ASC, shapefiles, archives or extraction tooling, including as fallback. This restriction concerns BoM reference resources, not user-supplied catchment GIS or DEM formats.
+
+Package cleared compact resources under `src/pmp_toolkit/data/` and load with `importlib.resources` through a typed resource registry. If large grids exceed practical distribution size, provide a version-pinned prepared data pack with its own manifest, checksums, licence/disclaimer and installation procedure. No user conversion; once installed, calculations work offline. An explicit external provider accepts only the same prepared schemas (for separately authorised local-only data or installed packs); missing, incompatible or unadmitted resources fail explicitly. No silent approximation or original-format fallback. Complete data availability is a release gate for each advertised capability.
+
+Prefer official numerical and spatial assets over chart/map digitisation. Distinguish transcription, digitisation, format conversion and reconstruction in provenance; preserve source values, mask, cell alignment and documented CRS. Do not resample or downcast solely to improve storage. Flag uncertain PDF-derived boundaries; preserve overlapping zones. The GSDM storm ellipse template uses local metric coordinates rather than national georeferencing. Every prepared resource binds its source publication/edition/figure/table/file, source and output hashes, conversion method, validation, applicable copyright/licence/disclaimer and rights disposition. Expose these via CLI/API/reports. See [resource specification](DATA_RESOURCES.md).
 
 ## Modules
 ```text
@@ -20,7 +24,7 @@ src/pmp_toolkit/
   core/           # request/result schemas, units, validation, provenance
   inputs/         # vector, coordinates, manual, batch
   datasets/       # registry, manifests, providers and validators
-  data/           # qualified, redistribution-cleared JSON package resources
+  data/           # admitted prepared JSON and compact GIS resources; manifests/notices
   gis/            # area, CRS, grids, coverage, terrain, zones
   methods/        # selection, gsdm/, gtsmr/, future gsam/ and wctas/
   rainfall/       # envelope, temporal, spatial, seasonal, climate
@@ -44,7 +48,8 @@ GSAM is an independent future extension, not derived from GTSMR constants. Use i
 ## Interface proposals
 ```text
 pmp-toolkit data status
-pmp-toolkit data import --source PATH --data-root PATH
+pmp-toolkit data install --pack PREPARED_PACK --data-root PATH
+pmp-toolkit data sources [--dataset ID]
 pmp-toolkit inspect --catchment FILE --layer LAYER
 pmp-toolkit calculate --latitude LAT --longitude LON --area-km2 A --mode screening
 pmp-toolkit calculate --config CONFIG --output DIR
@@ -53,7 +58,7 @@ pmp-toolkit storm --config CONFIG
 pmp-toolkit export --format FORMAT
 pmp-toolkit verify
 ```
-These are proposed interfaces, not working commands. Prefer immutable typed request/result records. Results include method, zone, season, duration, all factors and their source IDs, approximation flags, review state, diagnostics and dataset checksums. Use optional NumPy/SciPy, Shapely/PyProj/GeoPandas/Pyogrio/Rasterio, Pandas, Xarray and Matplotlib as appropriate; assess dependency licences and Windows wheels before adoption. Manual path should not require GDAL. Offline by default.
+These are proposed interfaces, not working commands. Prefer immutable typed request/result records. Results include method, zone, season, duration, all factors and their source IDs, approximation flags, review state, diagnostics and dataset checksums. Use optional NumPy/SciPy, Shapely/PyProj/GeoPandas/Pyogrio/Rasterio, Pandas, Xarray and Matplotlib as appropriate; assess dependency licences and Windows wheels before adoption. Manual path should not require GDAL. Offline by default. Original source preparation belongs only in developer tooling; data install accepts prepared packs, not original BoM archives.
 
 Outputs: pmp_depths.csv, catchment_parameters.csv, manifest.json, temporal_patterns.csv, depth_duration.svg, assessment.html, optional spatial_rainfall.tif, catchment_parameters.gpkg, rainfall.nc and model-specific outputs. Source restrictions apply to every output. Model-format logic should reuse PyRORB canonical codecs where possible.
 

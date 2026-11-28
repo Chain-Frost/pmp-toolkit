@@ -2,6 +2,7 @@
 
 import stat
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -10,6 +11,7 @@ import pytest
 from pmp_toolkit.core.models import PackReference
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
+    BOOTSTRAP_TOOLKIT_VERSION,
     AmbiguousResource,
     IncompatibleResource,
     MissingResource,
@@ -31,6 +33,24 @@ def pack(tmp_path: Path) -> tuple[TrustedIndex, Path]:
     stage_synthetic(staged, "0.1.0-synthetic.1")
     index, bundle = make_pack(staged, tmp_path)
     return TrustedIndex(index, file_digest(index)["sha256"]), bundle
+
+
+def test_synthetic_fixture_pins_installed_version(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1")
+    manifest = parse_manifest((staged / "manifest.json").read_bytes())
+    assert manifest["toolkit_versions"] == [version("pmp-toolkit")]
+
+
+def test_bootstrap_version_remains_synthetic_only(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1")
+    manifest = parse_manifest((staged / "manifest.json").read_bytes())
+    manifest["pack_version"] = "0.1.0"
+    manifest["distribution"] = "authorised-local"
+    manifest["toolkit_versions"] = [BOOTSTRAP_TOOLKIT_VERSION]
+    with pytest.raises(PackError, match="reserved for synthetic packs"):
+        parse_manifest(json_bytes(manifest))
 
 
 def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:

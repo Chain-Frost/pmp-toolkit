@@ -98,3 +98,35 @@ fixture tests under the GIS extra separately. #16 owns the user-facing CLI comma
 configuration parsing; use the above API without introducing another installer or selection policy.
 Native BoM centre and value precision acceptance remains contingent on independently reviewed
 #27 data and #20 verification; no scientific acceptance or source admission is claimed.
+
+## Authorised-local compatibility candidate
+
+Toolkit `0.1.0.dev1` is the initial **software compatibility candidate** for
+the separately reviewed Datapack `spatial` and `vectors` profiles. It is not
+a scientific release or a blanket admission of prepared resources.
+The foundation version `0.0.0.dev0` remains synthetic-only. Synthetic fixtures
+pin the installed distribution version and require explicit opt-in as before.
+
+For authorised-local replay, use an exact reviewed Toolkit commit, not a mutable
+branch or a version string alone. In the authorised environment, build the wheel
+from that commit, retain the exact wheel and record the full commit SHA, wheel
+filename and SHA-256, installed Toolkit version, dependency/environment receipt,
+Datapack preparation commit, trusted index SHA-256 and pack/profile/manifest
+identities. Verify the wheel in a clean environment and bind the local manifest's
+`toolkit_versions` to the tested version. For example, after checking out the
+reviewed commit:
+
+```sh
+git rev-parse HEAD
+python -m build
+python -c "import hashlib; from pathlib import Path; p, = Path('dist').glob('*.whl'); print(p.name, hashlib.sha256(p.read_bytes()).hexdigest())"
+```
+
+Use a clean output directory and keep the wheel and receipt together; rebuilding
+a different commit under the same development version does not establish
+compatibility. Numerical profiles require the corresponding reviewed method
+decoder and a separately recorded compatible build; this initial candidate
+does not qualify GSDM or GTSMR numerical results. Keep prepared data and private
+verification evidence local. Source-specific rights, centre-boundary
+conventions, actual BoM replay and independent scientific acceptance remain
+separate gates. No tag, public release or publishing is authorised here.

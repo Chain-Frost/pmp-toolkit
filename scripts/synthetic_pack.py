@@ -6,11 +6,11 @@ Adapted from PMP Datapack (modified), Sustainable Use License 1.0.
 import hashlib
 import stat
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 from pmp_toolkit.data.contract import (
-    BOOTSTRAP_TOOLKIT_VERSION,
     NOTICE_INDEX,
     TrustedIndex,
     asset_name,
@@ -21,7 +21,7 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
 
-TOOLKIT_VERSION = BOOTSTRAP_TOOLKIT_VERSION
+TOOLKIT_VERSION = version("pmp-toolkit")
 DATASET = "synthetic.signal"
 
 

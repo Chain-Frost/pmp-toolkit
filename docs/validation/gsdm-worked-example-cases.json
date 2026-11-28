@@ -22,7 +22,8 @@
       "anchor_limitation": "Stored workbook references, not a new independent transcription.",
       "dense_area_samples_per_curve": 30001,
       "positive_successive_steps_above_1e_minus_9_mm": 0
-    }
+    },
+    "sha256_scope": "Earlier library workbook inspected for the §10.3 desk audit only; the local-agent replay workbook has different bytes. Its actual digest is held privately; no cross-copy byte equivalence or attribution of these metrics to that copy is asserted."
   },
   "cases": [
     {
@@ -33,7 +34,7 @@
         "edition": "June 2003",
         "locator": "Appendix 2 worked example, Table A2.1"
       },
-      "scope": "Depth and worksheet arithmetic with displayed manual inputs; no actual native EPW or digital polygon checked.",
+      "scope": "Depth and worksheet arithmetic with displayed manual inputs; the later local-agent replay also retained a native EPW point-screening comparison, not a verified polygon mean.",
       "observations": {
         "durations_checked": 10,
         "polynomial_rounded_matches": 10,
@@ -44,7 +45,14 @@
         "implied_not_sampled_epw_mm": 62.7,
         "three_hour_epw_sensitivity_mm_per_mm": 6.08245
       },
-      "local_replay": "Retrieve inputs and reference results from the cited appendix; retain displayed versus independently computed EAF separately; compare raw and rounded depth."
+      "local_replay": "Use the existing owner-controlled numerical fixture and scripts referenced in the local receipt; retain source precision and identity, compare the future engine, and record residuals. No reconstruction required.",
+      "local_followup": {
+        "receipt": "https://github.com/Chain-Frost/pmp-toolkit/issues/22#issuecomment-7238808916",
+        "full_fixture_retained_privately": true,
+        "authenticated_geographic_polygon_available": false,
+        "epw_comparison_scope": "point_screening_only",
+        "engine_replay_status": "not_yet_run"
+      }
     },
     {
       "id": "gsdm-css-sorell-creek-2018",
@@ -54,7 +62,7 @@
         "edition": "7 November 2018",
         "locator": "Seven-page worked GSDM worksheet, duration summary and populated ellipse tables"
       },
-      "scope": "Public worksheet desk comparison; no proprietary execution, internal algorithm or independently recovered catchment geometry.",
+      "scope": "Public worksheet desk comparison; no proprietary execution or verified geographic polygon. Later local native EPW point-screening comparison is separate; the 44-row metrics below describe the earlier desk audit only.",
       "observations": {
         "durations_checked": 11,
         "polynomial_rounded_matches": 10,
@@ -86,7 +94,14 @@
           "optional_normalisation_factor_approx": 1.01114
         }
       },
-      "local_replay": "Read every source duration and populated ellipse row locally from the cited PDF, reproduce cumulative and incremental volume arithmetic, record full input precision and discrepancy intervals; do not hardcode the rounding boundary or presume geometry validated."
+      "local_replay": "Use the existing owner-controlled numerical fixture and scripts referenced in the local receipt; retain source precision and identity, compare the future engine, and record residuals. No reconstruction required.",
+      "local_followup": {
+        "receipt": "https://github.com/Chain-Frost/pmp-toolkit/issues/22#issuecomment-7238808916",
+        "full_fixture_retained_privately": true,
+        "authenticated_geographic_polygon_available": false,
+        "epw_comparison_scope": "point_screening_only",
+        "engine_replay_status": "not_yet_run"
+      }
     }
   ],
   "synthetic_analytical_check": {
@@ -122,10 +137,55 @@
     "status": "analytical_target_not_executed_against_toolkit"
   },
   "remaining_gates": [
-    "Original GSAM GSDM worksheet member inspection and source-rights admission.",
-    "Native EPW grid identity, point-selection/averaging, geometry and actual site comparisons.",
-    "Independent verification of curve extraction and original source anchors.",
-    "Local full numerical fixture reconstruction/retention and implementation verification under #20; no public restricted material.",
+    "Source-rights admission of original and prepared resources; no hidden DDA dataset in official worksheet.",
+    "Qualify exact native annual EPW source identity and full-value-preserving prepared encoding; existing float32 derivative is not exact.",
+    "Resolve or explicitly bound GSAM published-mean residuals; qualify native selection/coverage and any other grids independently.",
+    "Independent verification of curve extraction/original anchors, lineage of differing workbook copies, interpolation and source precision.",
+    "Future implementation replay using the existing private 21-duration/49-spatial-row fixtures; preserve Sorell rounding discrepancy and point-screening limitations.",
     "Worksheet report implementation under #17; numerical result objects must remain canonical."
-  ]
+  ],
+  "local_followup": {
+    "status": "targeted_assignment_completed_reported",
+    "receipt": "https://github.com/Chain-Frost/pmp-toolkit/issues/22#issuecomment-7238808916",
+    "pr_receipt": "https://github.com/Chain-Frost/pmp-toolkit/pull/31#issuecomment-7238809172",
+    "catalogue_revision_used": "864ab543b19b4650a7b9369797949a729da3d844",
+    "evidence_scope": "Redacted local-agent results reviewed; full private evidence not independently accessed or rerun by research agent.",
+    "official_worksheet": {
+      "format": "blank_word_and_pdf_calculation_template",
+      "printed_arithmetic": true,
+      "live_formulas_or_embedded_lookup": false,
+      "contains_reusable_dda_data": false
+    },
+    "curve_workbook": {
+      "byte_identity_with_earlier_library_copy": false,
+      "actual_local_digest_custody": "owner_local_private_packet",
+      "replay_coefficients_and_tables_match_local_workbook_content": true
+    },
+    "native_annual_epw": {
+      "held_gsam_gtsmr_ascii_byte_match": true,
+      "companion_projection": "WGS84",
+      "native_grid_positions_compared": 65362025,
+      "derivative_mask_matches": true,
+      "derivative_value_comparison": "matches_after_float32_rounding_not_exact_full_parsed_values",
+      "canonical_lossless_resource_admitted": false,
+      "gsam_control_polygons": 2,
+      "shapely_gdal_enclosed_center_sets_agree": true,
+      "published_epw_means_match": false,
+      "published_mean_residuals": "small_both_controls; boundary sensitivity did not explain; full values private",
+      "gsam_test_b_manual_map_comparison": "polygon mean-derived GSDM-equivalent MAF within manual Figure 3 centroid reading bracket; not national equivalence or applicability proof"
+    },
+    "fixtures": {
+      "populated_duration_rows_reconstructed": 21,
+      "populated_spatial_rows_reconstructed": 49,
+      "unavailable_and_empty_rows_retained": true,
+      "bom_rounded_matches": 10,
+      "bom_rounded_total": 10,
+      "sorell_rounded_matches": 10,
+      "sorell_rounded_total": 11,
+      "sorell_45_minute_discrepancy": "open",
+      "earlier_desk_spatial_rows": 44,
+      "scope_note": "Do not attribute earlier 44-row diagnostic residuals to the later 49-row reconstruction."
+    },
+    "private_numeric_fixture": "Retained by owner; use for independent qualification and future engine tests. Do not publish without #3 clearance."
+  }
 }

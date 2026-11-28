@@ -1,0 +1,131 @@
+{
+  "schema": "pmp-research-validation-catalog/1",
+  "status": "candidate_not_admitted",
+  "purpose": "Local independent validation of GSDM depths, worksheet rounding, spatial-volume accounting and reporting; not a runtime resource or qualified engine test.",
+  "rights": "Full source tables and extracted numerical series remain local pending source-rights admission in #3. This public descriptor records source locators, independently computed comparison diagnostics and a synthetic analytical check. No commercial installation, licence or copied proprietary implementation is required.",
+  "candidate_curve_workbook": {
+    "filename": "GSDM_Figure4_extracted_curves.xlsx",
+    "sha256": "eacaff57ede12914cfaaef7ee666d7b3eb552aa4120faf4e7003b8f51ad72187",
+    "provenance": "Existing user-held Figure 4 vector extraction; not the official BoM GSAM archive worksheet.",
+    "curve_count": 18,
+    "samples_per_curve": 301,
+    "polynomial_degree": 8,
+    "area_domain_km2": [
+      1,
+      1000
+    ],
+    "verification": {
+      "saved_sample_comparisons": 5418,
+      "max_abs_polynomial_vs_saved_sample_mm": 0.890129,
+      "stored_anchor_comparisons": 176,
+      "max_abs_polynomial_vs_stored_anchor_mm": 1.093965,
+      "anchor_limitation": "Stored workbook references, not a new independent transcription.",
+      "dense_area_samples_per_curve": 30001,
+      "positive_successive_steps_above_1e_minus_9_mm": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "gsdm-bom-2003-appendix2",
+      "source": {
+        "publisher": "Bureau of Meteorology",
+        "url": "https://www.bom.gov.au/water/designRainfalls/document/GSDM.pdf",
+        "edition": "June 2003",
+        "locator": "Appendix 2 worked example, Table A2.1"
+      },
+      "scope": "Depth and worksheet arithmetic with displayed manual inputs; no actual native EPW or digital polygon checked.",
+      "observations": {
+        "durations_checked": 10,
+        "polynomial_rounded_matches": 10,
+        "vector_rounded_matches": 10,
+        "max_abs_polynomial_preliminary_difference_mm": 0.971689,
+        "max_abs_vector_preliminary_difference_mm": 0.938595,
+        "manual_maf": 0.6,
+        "implied_not_sampled_epw_mm": 62.7,
+        "three_hour_epw_sensitivity_mm_per_mm": 6.08245
+      },
+      "local_replay": "Retrieve inputs and reference results from the cited appendix; retain displayed versus independently computed EAF separately; compare raw and rounded depth."
+    },
+    {
+      "id": "gsdm-css-sorell-creek-2018",
+      "source": {
+        "publisher": "Catchment Simulation Solutions",
+        "url": "https://csse.com.au/downloads/help_downloads/sorellcreek_gsdm.pdf",
+        "edition": "7 November 2018",
+        "locator": "Seven-page worked GSDM worksheet, duration summary and populated ellipse tables"
+      },
+      "scope": "Public worksheet desk comparison; no proprietary execution, internal algorithm or independently recovered catchment geometry.",
+      "observations": {
+        "durations_checked": 11,
+        "polynomial_rounded_matches": 10,
+        "vector_rounded_matches": 10,
+        "max_abs_polynomial_preliminary_difference_mm": 0.853863,
+        "max_abs_vector_preliminary_difference_mm": 0.752552,
+        "manual_maf": 0.5,
+        "implied_not_sampled_epw_mm": 52.25,
+        "three_hour_epw_sensitivity_mm_per_mm": 7.19617,
+        "rounding_boundary": {
+          "duration_minutes": 45,
+          "printed_preliminary_mm": 175,
+          "printed_adopted_mm": 170,
+          "independent_polynomial_mm_approx": 175.054,
+          "independent_vector_mm_approx": 175.058,
+          "ordinary_nearest_10_result_mm": 180,
+          "status": "review_required_source_precision_and_rounding_unknown"
+        },
+        "spatial": {
+          "populated_rows_checked": 44,
+          "printed_volume_interval_overlap_rows": 44,
+          "nominal_max_abs_enclosed_volume_difference_mm_km2": 9.63,
+          "max_abs_printed_volume_differencing_residual_mm_km2": 1,
+          "max_abs_nominal_ring_depth_residual_mm": 0.982723,
+          "max_abs_polynomial_ring_depth_difference_mm": 2.485272,
+          "max_abs_vector_ring_depth_difference_mm": 2.166482,
+          "three_hour_integrated_mean_mm_approx": 375.81,
+          "three_hour_adopted_mm": 380,
+          "optional_normalisation_factor_approx": 1.01114
+        }
+      },
+      "local_replay": "Read every source duration and populated ellipse row locally from the cited PDF, reproduce cumulative and incremental volume arithmetic, record full input precision and discrepancy intervals; do not hardcode the rounding boundary or presume geometry validated."
+    }
+  ],
+  "synthetic_analytical_check": {
+    "id": "gsdm-epw-synthetic",
+    "source": "Independent synthetic inputs; see BoM GTSMR September 2005 §2.6 and §2.3.1.",
+    "pre_moisture_adjustment_depth_mm": 627,
+    "manual_maf": 0.6,
+    "epw_denominator_mm": 104.5,
+    "expected_manual_depth_mm": 376.2,
+    "scenarios": [
+      {
+        "epw_mm": 62.7,
+        "expected_unrounded_depth_mm": 376.2,
+        "expected_difference_mm": 0
+      },
+      {
+        "epw_mm": 63.7,
+        "expected_unrounded_depth_mm": 382.2,
+        "expected_difference_mm": 6
+      },
+      {
+        "epw_mm": 57.7,
+        "expected_unrounded_depth_mm": 346.2,
+        "expected_difference_mm": -30
+      },
+      {
+        "epw_mm": 67.7,
+        "expected_unrounded_depth_mm": 406.2,
+        "expected_difference_mm": 30
+      }
+    ],
+    "tolerance_mm": 1e-9,
+    "status": "analytical_target_not_executed_against_toolkit"
+  },
+  "remaining_gates": [
+    "Original GSAM GSDM worksheet member inspection and source-rights admission.",
+    "Native EPW grid identity, point-selection/averaging, geometry and actual site comparisons.",
+    "Independent verification of curve extraction and original source anchors.",
+    "Local full numerical fixture reconstruction/retention and implementation verification under #20; no public restricted material.",
+    "Worksheet report implementation under #17; numerical result objects must remain canonical."
+  ]
+}

@@ -12,6 +12,7 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are pl
 | 04a | #24 | One-time chart digitisation, table transcription and packaged JSON | 01, 02, 04 (schema/provider contract) |
 | 04b | #25 | One-time PDF map and vector conversion to qualified GIS resources | 01–04 (schema/provider contract) |
 | 04c | #27 | National grid conversion and complete prepared runtime data pack | 01, 02, 04 (schema/provider contract) |
+| 04d | #28 | Separate canonical datapack repository, versioned release distribution | 00/01/02 coordination; 04 schema/provider contract before integration |
 | 05 | #7 | Applicability and zones | 01–04, 04b; 04c for grid-backed workflow |
 | 06 | #8 | GSDM depth engine | 01, 02, 04a |
 | 07 | #9 | DEM terrain and elevation | 03, 04 |
@@ -35,6 +36,10 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are pl
 - v0.3: admitted spatial and temporal patterns, seasonal cases, reports and gross rainfall export; climate scenario interface only until independently qualified.
 - v0.4: GSAM and transition-zone extension after source admission.
 - v1.0: independently qualified supported-calculation matrix, installation and model interoperability checks, owner release approval. Every advertised capability must pass a clean installed test with prepared resources only, no original BoM files, source conversion or network. Missing required data or methods must be visible, including transition-zone coverage gaps.
+
+## Cross-repository ownership
+
+The proposed `Chain-Frost/pmp-datapack` is the canonical data project (#28), independently versioned from Toolkit. Data conversion/qualification work packages #24/#25/#27 remain distinct; #6/#16 own runtime registry/installer and CLI. Small admitted assets in ordinary Git, large prepared assets and bundles in versioned Releases; no Git LFS initially. Agree schemas with #4/#6 before integration. Synthetic infrastructure may proceed while rights remain unresolved; release requires #3 and independent scientific qualification. No real data publication or PyPI publishing by default.
 
 ## Execution
 Start WP00 and WP01 concurrently. Freeze common typed interfaces before parallel GIS and independent GSDM/GTSMR engines. Use separate branches, small PRs, one coordinator, independent reviewers and explicit dependency checks. Work on synthetic fixtures while real source rights are unresolved. Prefer hosted Python 3.11 PR checks, full 3.11/3.14 local and integration/release checks; expand matrix when dependency evidence requires. No release publication until approved. Each issue needs exact commit, tests, supported domain and outstanding limitations before closure.

@@ -1,6 +1,6 @@
 # BoM-derived data attribution, licence and validation record
 
-Design requirement: every distributed prepared resource must clearly identify that it was extracted, digitised or converted from the specified Bureau of Meteorology (BoM) source. Original source files are preserved separately for future validation; they are not runtime dependencies. The Sustainable Use License 1.0 applies to the original PMP Toolkit software, not third-party source data.
+Design requirement: every distributed prepared resource must clearly identify that it was extracted, digitised or converted from the specified Bureau of Meteorology (BoM) source. Original source files are preserved separately for future validation; they are not runtime dependencies. The Sustainable Use License 1.0 applies to the original PMP Toolkit software and original datapack preparation tooling, not third-party source data. The separate datapack project (#28) owns canonical source records; any pinned resource bundled by Toolkit must carry the same applicable notices and provenance.
 
 ## Required human-readable notices
 

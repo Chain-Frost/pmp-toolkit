@@ -3,30 +3,37 @@
 Status: design only. Owner decision: convert ALL required BoM reference inputs once into efficient, validated numerical or spatial resources. End users must not need original BoM PDFs, XLS/XLSX, ASC, shapefiles, source archives or development extraction tools. Public distribution of prepared assets is intended, subject to item-specific source rights and independent scientific qualification. No resources are admitted yet.
 
 ## Canonical layout (proposed)
+
+The separate datapack project (#28) is the canonical data authority. The following is a proposed repository and artifact layout, subject to the shared schema/provider contract in #4/#6.
+
 ```text
-src/pmp_toolkit/data/
+pmp-datapack/
   manifest.json
   THIRD_PARTY_NOTICES.md
-  notices/                       # source-specific licence/disclaimer records
-  gsdm/
-    dda_curves.json
-    temporal_cumulative.json
-    spatial_ellipse_template.json
-    ellipse_depths.json
-    monthly_moisture.json
-  spatial/
-    gsdm_duration_zones.gpkg
-    gsdm_moisture_contours.gpkg
-    pmp_method_zones.gpkg
-    # optional qualified continuous fields (*.tif)
-# Large prepared rasters in versioned pack (or package if size permits):
-# spatial/epw_annual.tif, epw_winter.tif, daf.tif, taf.tif
-  gtsmr/
-    depth_area.json
-    temporal_standard_areas.json
-    temporal_patterns.json
-tools/prepare_reference_data/   # development-only reproducible extraction
-tests/reference_cases/
+  notices/
+  provenance/
+  schemas/
+  data/
+    gsdm/
+      dda_curves.json
+      temporal_cumulative.json
+      spatial_ellipse_template.json
+      ellipse_depths.json
+      monthly_moisture.json
+    gtsmr/
+      depth_area.json
+      temporal_standard_areas.json
+      temporal_patterns.json
+    spatial/
+      gsdm_duration_zones.gpkg
+      gsdm_moisture_contours.gpkg
+      pmp_method_zones.gpkg
+  tools/prepare_reference_data/
+  tests/
+  docs/
+# Versioned GitHub Release assets: prepared bundles, epw_annual.tif,
+# epw_winter.tif, daf.tif, taf.tif, manifest and SHA256SUMS/notices.
+# Toolkit may bundle pinned compact resources reproducibly; no duplicate authority.
 ```
 GSAM follows the same convention later. Geographic zone boundaries, moisture and topographic fields are spatial resources, not arbitrary dictionaries of grid points. GSDM Figures 2 and 3 and GTSMR Figure 1.1 are candidates for spatial preparation under WP04b (#25). Prefer official zone geometry and EPW inputs where applicable; qualify PDF-derived data separately. Do not infer national geospatial fields by crude chart tracing.
 
@@ -51,7 +58,7 @@ GSAM follows the same convention later. Geographic zone boundaries, moisture and
 2. For PDF-only maps, extract vector paths where available or render a sufficiently high-resolution image. Fit a documented georeferencing transformation using independent, well-distributed identifiable control points; reserve holdout controls, report residuals in relevant units, and record projection uncertainty. Do not assign a CRS from appearance. If the source lacks sufficient geographic controls, mark it unqualified for automatic geographic lookup.
 3. Digitise polygons and isolines with source-faithful topology/attributes. Preserve shared boundaries, genuine overlapping method/season/transition zones, holes, multipart features and uncovered areas; never force mutually exclusive polygons if the method permits overlap. Validate geometry and topology. Use a stable layer/field schema in GeoPackage; store source uncertainty, edition and provenance IDs. If a contour field is reconstructed, qualify the interpolation, resolution, valid domain, uncertainty and NoData separately before creating a GeoTIFF; do not claim it reproduces official grid values. Prefer the official EPW grid for moisture where applicable. GSDM Fig. 6 is a scaled storm geometry template, not a geographic map: use local metre coordinates and retain official dimensions; rotate/place at runtime using the qualified template, not PDF interpretation.
 4. Independently review overlay alignment against source and known geographic landmarks/controls, boundary test points and polygon intersections. Predeclare map-scale-appropriate positional and attribute tolerances; preserve the uncertainty band for automatic selection. Check GSDM intermediate zone duration interpolation separately against source guidance. Flag near-boundary, ambiguous and outside-coverage requests, and provide explicit reviewable overrides. Never present a digitised map as a precise surveyed boundary or an original BoM digital layer.
-5. Version each GIS resource with source and output hashes, layer/schema/CRS, georeferencing controls and holdouts, extraction method/tool versions, positional error, source scale, interpolation (if relevant), review and source-rights disposition. Retain reproducible scripts or documented manual digitisation/edit history. Package compact cleared resources in the wheel where practical; large rasters remain external. Use identical provider contracts for prepared resources derived from original GIS assets or PDF maps; no runtime original GIS source dependency. Public distribution of derived GIS is separately cleared under WP01; retain original notices and do not relicense the source material under SUL.
+5. Version each GIS resource with source and output hashes, layer/schema/CRS, georeferencing controls and holdouts, extraction method/tool versions, positional error, source scale, interpolation (if relevant), review and source-rights disposition. Retain reproducible scripts or documented manual digitisation/edit history. Track compact cleared resources in the datapack repository and include them in versioned prepared artifacts; optionally bundle pinned copies in the Toolkit wheel. Large rasters remain release assets. Use identical provider contracts for prepared resources derived from original GIS assets or PDF maps; no runtime original GIS source dependency. Public distribution of derived GIS is separately cleared under WP01; retain original notices and do not relicense the source material under SUL.
 
 ## National raster conversion and distribution (WP04c / #27)
 
@@ -59,7 +66,7 @@ GTSMR Appendix C identifies annual and winter EPW, DAF and TAF grids, native 0.0
 
 Convert once with reproducible development-only tooling to losslessly compressed, tiled GeoTIFF (prefer a tiled/cloud-optimised layout if verified), or another binary format if measured to be superior. Preserve every parsed source value at declared precision (float64 default unless a smaller exact encoding is demonstrated), native grid centres, orientation, extent, cell size, NoData mask and evidenced CRS. No interpolation, resampling, rounding or filling. Native-resolution window reads must use original values; any overviews are for visualisation only unless separately qualified for calculation. Independently compare the full arrays and masks, verify header/alignment, coordinate-to-cell mapping, edge/NoData cases, and original-vs-prepared catchment averages. Benchmark disk size, windowed I/O, memory and Windows/Linux installed use; document chosen format and trade-offs.
 
-Small resources should be bundled in the library; large cleared prepared resources can ship as a versioned ready-to-use data pack if measured size makes a single wheel impractical. Each pack includes manifest, resource hashes, source provenance, notices, compatible library/schema versions and installation instructions. Install from a prepared artifact, not raw BoM files; pin/check its version and checksums, fail on missing/mismatched assets. No network during calculations. External providers may point to an already prepared local resource directory for authorised restricted assets; never parse original BoM formats in calculation code. The source-preparation tools stay in the development tree. No data pack publishing until rights are established and owner approval obtained.
+Small cleared resources are tracked in ordinary Git in the separate canonical datapack repository. Large prepared rasters and downloadable bundles are distributed as versioned GitHub Release assets rather than Git history; do not enable Git LFS initially. Measure asset sizes and current provider limits, and split/group artifacts without changing numerical values if necessary. Toolkit may reproducibly bundle small resources from a pinned datapack version, never maintain independent copies. Each pack includes an independently versioned release identifier, resource/profile IDs, file names, byte sizes, SHA-256, source provenance, notices, compatible library/schema versions and installation instructions. #28 owns distribution/packaging; #6 owns runtime provider and installer. Validate a pinned manifest and checksums, use safe extraction with traversal/symlink/resource-limit controls, stage and activate atomically, reject incompatible or partial installations and retain versions for replay. Updates are explicit; no mutable latest reference during calculation. Never overwrite a released version. Install from a prepared artifact, not raw BoM files; pin/check its version and checksums, fail on missing/mismatched assets. No network during calculations. External providers may point to an already prepared local resource directory for authorised restricted assets; never parse original BoM formats in calculation code. The source-preparation tools stay in the datapack development tree. No data pack publishing until rights are established and owner approval obtained.
 
 ## Resource contract
 Use UTF-8 JSON with deterministic serialisation, stable dataset IDs, versioned schema, units, explicit axis arrays and values, domain/missing-data semantics, provenance ID and hash. Prefer ordered numeric arrays for curves and tables, explicit category keys, and stable record IDs for storm patterns. Python readers return typed, immutable validated objects or dictionaries. Avoid JSON object keys that encode floating-point coordinates and duplicate representations of the same data. No fabricated values, hidden rounding or unsupported extrapolation. Keep source precision and uncertainty distinct from calculation precision. JSON/GIS/raster metadata and the accompanying source notice register are mandatory. See [DATA_NOTICES.md](DATA_NOTICES.md). A manifest binds each resource to an approved original file hash, source page/figure/table or workbook/sheet/cell locator, extraction procedure/version, interpolation specification, uncertainty/precision, applicable rights/attribution, independent review and resource SHA-256. Record source corrections as explicit version changes, not silent replacements.

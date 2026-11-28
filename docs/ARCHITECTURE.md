@@ -14,7 +14,7 @@ The software is a standalone Python package, distribution `pmp-toolkit`, import 
 
 Use original BoM files only for development-time extraction and independent verification; do not modify them. Convert all needed inputs once: charts and tabular inputs to canonical, versioned JSON resources (typed arrays/dictionaries after loading), maps and shapefile vectors to GeoPackage, and original ASCII grids to losslessly compressed tiled GeoTIFF or an independently qualified equivalent. No runtime use of original BoM PDFs, XLS/XLSX, ASC, shapefiles, archives or extraction tooling, including as fallback. This restriction concerns BoM reference resources, not user-supplied catchment GIS or DEM formats.
 
-Package cleared compact resources under `src/pmp_toolkit/data/` and load with `importlib.resources` through a typed resource registry. If large grids exceed practical distribution size, provide a version-pinned prepared data pack with its own manifest, checksums, licence/disclaimer and installation procedure. No user conversion; once installed, calculations work offline. An explicit external provider accepts only the same prepared schemas (for separately authorised local-only data or installed packs); missing, incompatible or unadmitted resources fail explicitly. No silent approximation or original-format fallback. Complete data availability is a release gate for each advertised capability.
+The proposed separate `Chain-Frost/pmp-datapack` repository (#28) owns the canonical prepared assets, schemas, provenance, preparation and independent verification tooling. Store small cleared JSON and compact GIS assets in ordinary Git where practical; use versioned GitHub Release assets for large grids and downloadable bundles. No Git LFS initially. Toolkit owns the runtime registry, provider and installer (#6/#16), and may reproducibly bundle compact admitted resources under `src/pmp_toolkit/data/` from an exact pinned datapack version, loaded via `importlib.resources`. No manually duplicated data authority. Independently version the data pack and schema and declare compatible Toolkit versions, resource profiles, checksums and licence/disclaimer. The provider installs only prepared artifacts via explicit version pinning, safe extraction, verification and atomic activation; updates are explicit and previous versions remain available for reproducibility. No user conversion; once installed, calculations work offline. An explicit external provider accepts only the same prepared schemas (for separately authorised local-only data or installed packs); missing, incompatible or unadmitted resources fail explicitly. No silent approximation or original-format fallback. Complete data availability is a release gate for each advertised capability.
 
 Prefer official numerical and spatial assets over chart/map digitisation. Distinguish transcription, digitisation, format conversion and reconstruction in provenance; preserve source values, mask, cell alignment and documented CRS. Do not resample or downcast solely to improve storage. Flag uncertain PDF-derived boundaries; preserve overlapping zones. The GSDM storm ellipse template uses local metric coordinates rather than national georeferencing. Every prepared resource binds its source publication/edition/figure/table/file, source and output hashes, conversion method, validation, applicable copyright/licence/disclaimer and rights disposition. Expose these via CLI/API/reports. See [resource specification](DATA_RESOURCES.md).
 
@@ -32,7 +32,7 @@ src/pmp_toolkit/
   exports/        # CSV, JSON, GIS, PyRORB and TUFLOW
   reporting/      # worksheets, plots, maps
   cli.py
-tools/            # development-only extraction and verification utilities
+                  # canonical conversion tools live in the separate datapack repository
 tests/{unit,integration,regression,reference_cases,fixtures}/
 docs/
 examples/
@@ -48,7 +48,10 @@ GSAM is an independent future extension, not derived from GTSMR constants. Use i
 ## Interface proposals
 ```text
 pmp-toolkit data status
-pmp-toolkit data install --pack PREPARED_PACK --data-root PATH
+pmp-toolkit data install --version VERSION [--data-root PATH]
+pmp-toolkit data install --pack PREPARED_PACK [--data-root PATH]
+pmp-toolkit data verify
+pmp-toolkit data update --version VERSION
 pmp-toolkit data sources [--dataset ID]
 pmp-toolkit inspect --catchment FILE --layer LAYER
 pmp-toolkit calculate --latitude LAT --longitude LON --area-km2 A --mode screening

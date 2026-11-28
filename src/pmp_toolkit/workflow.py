@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pmp_toolkit.core.models import (
     Applicability,
+    Availability,
     AssessmentRequest,
     CalculationStatus,
     DepthEstimate,
@@ -83,6 +84,7 @@ class CandidateRun:
     toolkit_version: str
     applicability: Applicability
     calculation: CalculationStatus
+    availability: Availability
     diagnostics: tuple[Diagnostic, ...]
     gsdm: tuple[engine.GsdmDepth, ...] = ()
     gtsmr: tropical.RegistryCalculation | None = None
@@ -91,7 +93,7 @@ class CandidateRun:
     @property
     def depths(self) -> tuple[DepthEstimate, ...]:
         if self.gtsmr is not None:
-            return self.tropical.preliminary.depths
+            return self.gtsmr.preliminary.depths
         return tuple(candidate.depth for candidate in self.gsdm)
 
 
@@ -136,6 +138,7 @@ def _resolve(
     try:
         import pyproj
         import shapely
+        from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
         from pyproj.exceptions import ProjError
         from shapely.errors import GEOSException
 
@@ -170,7 +173,7 @@ def _resolve(
         )
         native = validate_polygon(shapely.transform(resolved.geometry, transformer.transform, interleaved=False))
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
-    except (ProjError, GEOSException) as error:
+    except (ProjError, GEOSException, DataLayerError, DataSourceError, FeatureError, GeometryError, Warning) as error:
         raise ValueError(f"Invalid spatial input or transformation: {error}") from error
 
 
@@ -325,9 +328,10 @@ def calculate_candidate(
     else:
         gt, diagnostics = _gtsmr(request, season, options, registries, receipt, wkt)
     has_depths = bool(gs) or gt is not None
-    calculation = (
-        CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED
-    ) if has_depths else CalculationStatus.BLOCKED
+    if has_depths:
+        calculation = CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED
+    else:
+        calculation = CalculationStatus.BLOCKED
     return CandidateRun(
         request=replace(request, packs=registries.packs),
         options=options,
@@ -336,8 +340,11 @@ def calculate_candidate(
         toolkit_version=version("pmp-toolkit"),
         applicability=Applicability.UNCERTAIN if receipt.mode == "screening" else Applicability.NOT_ASSESSED,
         calculation=calculation,
+        availability=Availability.READY if has_depths else Availability.NOT_ASSESSED,
         diagnostics=(
-            Diagnostic("candidate_only", Severity.WARNING, "Geographic applicability and scientific admission not assessed"),
+            Diagnostic(
+                "candidate_only", Severity.WARNING, "Geographic applicability and scientific admission not assessed"
+            ),
             *diagnostics,
         ),
         gsdm=gs,

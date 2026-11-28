@@ -1,0 +1,122 @@
+"""Preliminary workflow integration and per-request CLI failure isolation."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pmp_toolkit.cli import main
+from pmp_toolkit.core.codec import request_to_json
+from pmp_toolkit.core.models import (
+    Applicability,
+    AssessmentRequest,
+    CalculationStatus,
+    ManualCatchment,
+    ManualOverride,
+    Method,
+    ParameterValue,
+    PointAreaCatchment,
+    ReviewStatus,
+    Season,
+    SeasonKind,
+)
+from pmp_toolkit.data.contract import TrustedIndex, file_digest
+from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
+from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm
+
+
+@pytest.fixture
+def prepared(tmp_path: Path) -> tuple[TrustedIndex, Registry]:
+    staged = tmp_path / "staged"
+    stage_synthetic_gsdm(staged, "0.1.0-synthetic.1")
+    index, archive = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, archive, root)
+    return trusted, Registry(root, trusted, allow_synthetic=True)
+
+
+def _override(name: str, value: float, unit: str = "dimensionless") -> ManualOverride:
+    return ManualOverride(ParameterValue(name, value, unit, "invented"), "invented", Method.GSDM)
+
+
+def _request(durations: tuple[int, ...] = (3600,)) -> AssessmentRequest:
+    return AssessmentRequest(
+        ManualCatchment(1),
+        methods=(Method.GSDM,),
+        seasons=(Season(SeasonKind.ANNUAL),),
+        durations_s=durations,
+        overrides=(
+            _override("maximum_duration_s", 10800, "s"),
+            _override("eaf", 1),
+            _override("maf", 1),
+        ),
+    )
+
+
+def test_gsdm_candidate_partial(prepared: tuple[TrustedIndex, Registry]) -> None:
+    _, registry = prepared
+    run = calculate_candidate(
+        _request((3600, 14400)), RegistrySet((registry,)), CandidateOptions(FactorRoute.MANUAL, "invented")
+    )
+    assert run.calculation is CalculationStatus.PARTIAL
+    assert run.applicability is Applicability.NOT_ASSESSED
+    assert run.review is ReviewStatus.REVIEW_REQUIRED
+    assert run.request.packs == (registry.pack,)
+    assert run.depths[0].adjusted_mm == 240
+    assert run.depths[0].adopted_mm is None
+    assert run.gsdm[0].resources == (registry.reference("gsdm.dda"),)
+    assert run.diagnostics[-1].code == "duration_blocked"
+
+
+def test_point_epw_screening(prepared: tuple[TrustedIndex, Registry]) -> None:
+    _, registry = prepared
+    request = _request()
+    screening = AssessmentRequest(
+        PointAreaCatchment(140, -30, "EPSG:4283", 1),
+        methods=request.methods,
+        seasons=request.seasons,
+        durations_s=request.durations_s,
+        overrides=(*request.overrides[:2], _override("epw_mm", 104.5, "mm")),
+    )
+    run = calculate_candidate(screening, RegistrySet((registry,)), CandidateOptions(FactorRoute.POINT_EPW, "invented"))
+    assert run.catchment.mode == "screening"
+    assert run.applicability is Applicability.UNCERTAIN
+    assert run.depths[0].adjusted_mm == 240
+    assert run.gsdm[0].inputs.moisture.native_mean is None
+    with pytest.raises(ValueError, match="cannot use point-area"):
+        calculate_candidate(screening, RegistrySet((registry,)), CandidateOptions(FactorRoute.NATIVE, "invented"))
+
+
+def test_batch_isolation(
+    tmp_path: Path, prepared: tuple[TrustedIndex, Registry], capsys: pytest.CaptureFixture[str]
+) -> None:
+    trusted, registry = prepared
+    batch = tmp_path / "requests.jsonl"
+    batch.write_text(
+        "\n".join((request_to_json(_request()), "invalid JSON", request_to_json(_request((14400,))))),
+        encoding="utf-8",
+    )
+    args = [
+        "--data-root",
+        str(registry.root),
+        "--index",
+        str(trusted.path),
+        trusted.sha256,
+        "--allow-synthetic",
+        "--route",
+        "manual",
+        "--area-evidence",
+        "invented",
+    ]
+    assert main(["batch", str(batch), *args]) == 8
+    output = json.loads(capsys.readouterr().out)
+    first, second, third = output["rows"]
+    assert first["candidate"]["depths"][0]["adjusted_mm"] == 240
+    assert second["status"] == "invalid_input"
+    assert third["candidate"]["run"]["calculation"] == "blocked"
+    assert third["candidate"]["depths"] == []
+    assert main(["batch", str(batch), *args]) == 8
+    assert json.loads(capsys.readouterr().out) == output

@@ -12,7 +12,17 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from pmp_toolkit.core.models import SeasonKind
+from pmp_toolkit.core.models import (
+    AssessmentRequest,
+    CalculationStatus,
+    GeometryCatchment,
+    ManualCatchment,
+    ManualOverride,
+    Method,
+    ParameterValue,
+    Season,
+    SeasonKind,
+)
 from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
@@ -32,7 +42,8 @@ from pmp_toolkit.methods.gtsmr import (
     resource_id,
     standard_durations,
 )
-from scripts.synthetic_pack import make_pack, stage_synthetic
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
+from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
 
@@ -223,3 +234,66 @@ def test_gda94_split_profile_replay(tmp_path: Path, interpolation: AreaInterpola
             assert midpoint.preliminary.depths[0].preliminary_rounded_mm == 80
     with pytest.raises(PackError, match="CRS"):
         calculate_from_registry(registries, TableKind.COASTAL_ANNUAL, 1, wkt=POLYGON, crs="EPSG:4326")
+
+
+def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
+    root = tmp_path / "installed"
+    _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
+    _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
+    registries = RegistrySet((numeric, spatial))
+    # Stay clear of the outer raster boundary after the library CRS round trip.
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    request = AssessmentRequest(
+        geometry, methods=(Method.GTSMR,), seasons=(Season(SeasonKind.ANNUAL),), durations_s=(43200, 86400)
+    )
+    native = calculate_candidate(request, registries, CandidateOptions(FactorRoute.NATIVE, "invented", "coastal"))
+    assert native.calculation is CalculationStatus.PARTIAL
+    assert native.gtsmr is not None
+    assert native.catchment.geometry_sha256 is not None
+    assert tuple(grid.centre_count for grid in native.gtsmr.grid_means) == (4, 4, 4)
+    assert native.depths[0].duration_s == 86400
+    assert native.depths[0].adopted_mm is None
+
+    manual = AssessmentRequest(
+        ManualCatchment(native.catchment.area_km2),
+        methods=request.methods,
+        seasons=request.seasons,
+        durations_s=(86400,),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, value, unit, "invented"), "invented", Method.GTSMR)
+            for name, value, unit in (("epw_mm", 60, "mm"), ("daf", 0.8, "dimensionless"), ("taf", 1.25, "dimensionless"))
+        ),
+    )
+    replay = calculate_candidate(manual, registries, CandidateOptions(FactorRoute.MANUAL, "invented", "coastal"))
+    assert replay.depths == native.depths
+    assert replay.gtsmr is not None
+    assert replay.gtsmr.grid_means == ()
+
+    gsdm_work = tmp_path / "gsdm"
+    gsdm_work.mkdir()
+    stage_synthetic_gsdm(gsdm_work / "staged", "0.1.0-synthetic.1")
+    index, archive = make_pack(gsdm_work / "staged", gsdm_work)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(trusted, archive, root)
+    gsdm = Registry(root, trusted, allow_synthetic=True)
+    gsdm_request = AssessmentRequest(
+        geometry,
+        methods=(Method.GSDM,),
+        seasons=request.seasons,
+        durations_s=(3600,),
+        overrides=(
+            ManualOverride(ParameterValue("maximum_duration_s", 3600, "s", "invented"), "invented"),
+            ManualOverride(ParameterValue("eaf", 1, "dimensionless", "invented"), "invented"),
+        ),
+    )
+    result = calculate_candidate(
+        gsdm_request, RegistrySet((gsdm, spatial)), CandidateOptions(FactorRoute.NATIVE, "invented")
+    )
+    assert result.calculation is CalculationStatus.COMPUTED
+    mean = result.gsdm[0].inputs.moisture.native_mean
+    assert mean is not None
+    assert mean.centre_count == 4 and mean.mean == 60
+    assert result.gsdm[0].raw_maf == 60 / 104.5

@@ -121,9 +121,7 @@ def _required(overrides: dict[str, ManualOverride], name: str) -> ManualOverride
     return overrides[name]
 
 
-def _resolve(
-    request: AssessmentRequest, options: CandidateOptions, base: Path
-) -> tuple[CatchmentReceipt, str | None]:
+def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) -> tuple[CatchmentReceipt, str | None]:
     catchment = request.catchment
     if isinstance(catchment, ManualCatchment):
         if options.route is not FactorRoute.MANUAL:
@@ -222,9 +220,7 @@ def _gsdm(
     else:
         if wkt is None:
             raise ValueError("Native EPW requires polygon geometry")
-        moisture = engine.annual_moisture(
-            registries.resolve(engine.ANNUAL_EPW_ID), wkt=wkt, crs=engine.NATIVE_GRID_CRS
-        )
+        moisture = engine.annual_moisture(registries.resolve(engine.ANNUAL_EPW_ID), wkt=wkt, crs=engine.NATIVE_GRID_CRS)
     table = dda.load_dda(registries.resolve(dda.RESOURCE_ID))
     durations = request.durations_s or tuple(duration for duration in dda.DURATIONS_S if duration <= maximum)
     depths: list[engine.GsdmDepth] = []

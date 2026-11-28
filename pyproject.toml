@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pmp-toolkit"
-version = "0.0.0.dev0"
+version = "0.1.0.dev1"
 description = "Foundation for an Australian probable maximum precipitation assessment toolkit"
 readme = "README.md"
 requires-python = ">=3.11"

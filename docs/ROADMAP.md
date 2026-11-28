@@ -10,13 +10,14 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). All issues are pl
 | 03 | #5 | GIS and input adapters | 02 |
 | 04 | #6 | Resource registry, external geospatial data and raster extraction | 01, 02 |
 | 04a | #24 | One-time chart digitisation, table transcription and packaged JSON | 01, 02, 04 (schema/provider contract) |
-| 05 | #7 | Applicability and zones | 01–04 |
+| 04b | #25 | One-time PDF map conversion and qualified GIS resources | 01–04 (schema/provider contract) |
+| 05 | #7 | Applicability and zones | 01–04, 04b |
 | 06 | #8 | GSDM depth engine | 01, 02, 04a |
 | 07 | #9 | DEM terrain and elevation | 03, 04 |
 | 08 | #10 | GTSMR depth engine | 01, 02, 04, 04a |
 | 09 | #11 | Candidate envelope and 12-hour estimates | 06, 08 |
 | 10 | #12 | Temporal patterns | 01, 02, 04a, 06, 08, 09 |
-| 11 | #13 | GSDM spatial distribution | 01, 03, 04a, 06 |
+| 11 | #13 | GSDM spatial distribution | 01, 03, 04a, 04b, 06 |
 | 12 | #14 | GTSMR spatial distribution | 03, 04, 08 |
 | 13 | #15 | Seasonal estimates and climate interface | 01, 04a, 06, 08, 09 |
 | 14 | #16 | API, CLI and batch | 02–12 as relevant |

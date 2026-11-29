@@ -38,12 +38,14 @@ class ZoneRule:
     boundary_uncertainty_m: float
     resource: ResourceReference
     duration_constraint: DurationConstraint | None = None
+    area_bounds_require_coverage: bool = False
 
     def __post_init__(self) -> None:
         _require_type(self.method, Method, "zone method")
         _require_type(self.season, Season, "zone season")
         _require_type(self.resource, ResourceReference, "zone resource")
         _require_type(self.durations_s, tuple, "zone durations")
+        _require_type(self.area_bounds_require_coverage, bool, "coverage-dependent area bounds")
         if not self.zone_id.strip():
             raise ValueError("zone ID must be nonblank")
         to_area_polygon(self.region, AREA_CRS)
@@ -115,7 +117,8 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
             coverage,
         )
 
-    if not rule.min_area_km2 <= catchment.area_km2 <= rule.max_area_km2:
+    outside_area = not rule.min_area_km2 <= catchment.area_km2 <= rule.max_area_km2
+    if outside_area and not rule.area_bounds_require_coverage:
         return decision(Applicability.NOT_APPLICABLE, "outside_qualified_area_range")
     polygon = catchment.geometry
     if polygon is None:
@@ -134,6 +137,8 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
         return decision(Applicability.UNCERTAIN, "approximate_footprint", overlap, coverage)
     if coverage != 1.0:
         return decision(Applicability.UNCERTAIN, "incomplete_source_coverage", overlap, coverage)
+    if outside_area:
+        return decision(Applicability.NOT_APPLICABLE, "outside_qualified_area_range", overlap, coverage)
     if overlap not in (0.0, 1.0):
         return decision(Applicability.UNCERTAIN, "partial_zone_overlap", overlap, coverage)
     if _near_boundary(polygon, rule):

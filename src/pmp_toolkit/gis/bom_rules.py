@@ -590,6 +590,7 @@ def _method_rules(
                     domain.max_area_km2,
                     qualification.zone_uncertainty_m,
                     resource,
+                    area_bounds_require_coverage=True,
                 )
             )
     return tuple(rules)

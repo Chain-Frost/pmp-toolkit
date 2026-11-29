@@ -257,6 +257,16 @@ def test_partial_external_qualification(
     assert _status(rules, 142.4, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 143.4, -31, 86_400, Method.GSAM)["coastal"] is Applicability.UNCERTAIN
     assert _status(rules, 142.4, -29.5, 259_200, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    inland = resolve_catchment(_site(143.3, -31.3, 0.5))
+    assert inland.area_km2 > 1000
+    (unknown,) = evaluate_applicability(inland, Method.GSAM, ANNUAL, 259_200, rules.rules)
+    assert unknown.applicability is Applicability.UNCERTAIN
+    assert unknown.reason == "incomplete_source_coverage"
+    coastal_site = resolve_catchment(_site(142.3, -31.3, 0.5))
+    assert coastal_site.area_km2 > 1000
+    (excluded,) = evaluate_applicability(coastal_site, Method.GSAM, ANNUAL, 259_200, rules.rules)
+    assert excluded.applicability is Applicability.NOT_APPLICABLE
+    assert excluded.reason == "outside_qualified_area_range"
     with pytest.raises(ValueError, match="Overlapping external"):
         _load(registries, {**document, "external_domains": [coastal, coastal]})
     with pytest.raises(ValueError, match="ordinary 2005 guidebook"):

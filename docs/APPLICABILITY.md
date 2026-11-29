@@ -94,7 +94,8 @@ summer or winter), `durations_s` (unique positive integer seconds),
 Use only supported source axes; no implicit interpolation of external methods.
 Separate records for a role and season may define different area bounds for
 disjoint duration sets; overlapping durations are refused. Missing peer
-GSAM domains do not establish geographic exclusion. For any area or
+GSAM domains do not establish geographic exclusion; external area bounds
+only establish exclusion after confirming full qualified coverage. For any area or
 duration needing special BoM material, do not qualify the ordinary record
 as if that material were available.
 

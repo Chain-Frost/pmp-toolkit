@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
+from pmp_toolkit.rainfall.temporal import RainfallSeries
 
 if TYPE_CHECKING:
     from docx.document import Document as WordDocument
@@ -54,6 +55,31 @@ class ReportData:
     def depth_rows(self) -> tuple[ReportDepthRow, ...]:
         """Depth stages with explicit units and missing values, not rounded display strings."""
         return tuple(row for section in self.sections for row in section.rows)
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalReportData:
+    """Canonical temporal series and its independently exportable audit records."""
+
+    event_reference: str
+    depth_reference: str
+    series: RainfallSeries
+    manifest_json: str
+    intervals_csv: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReportFigure:
+    """A caller-generated PNG figure, with an explicit caption."""
+
+    caption: str
+    png: bytes
+
+    def __post_init__(self) -> None:
+        if not self.caption.strip():
+            raise ValueError("Figure caption must be nonblank")
+        if not self.png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Report figure must be a PNG image")
 
 
 _COLUMNS = ("record_id", "calculation", "review", "duration_s", "stage", "component", "depth_mm")
@@ -110,6 +136,40 @@ def _csv(sections: tuple[ReportSection, ...]) -> str:
     return stream.getvalue()
 
 
+def temporal_report_data(
+    series: RainfallSeries, *, event_reference: str, depth_reference: str
+) -> TemporalReportData:
+    """Preserve prepared rainfall intervals without resampling, scaling or inferring adoption.
+
+    References are supplied by the caller and do not themselves qualify the
+    link to a method calculation or establish a historical/scenario depth stage.
+    """
+    if not event_reference.strip() or not depth_reference.strip():
+        raise ValueError("Event and selected gross depth references must be nonblank")
+    if not series.intervals:
+        raise ValueError("Temporal series has no intervals")
+    manifest = json.dumps(
+        {
+            "schema_version": 1,
+            "kind": "temporal_report",
+            "event_reference": event_reference,
+            "depth_reference": depth_reference,
+            "series": asdict(series),
+        },
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(("start_seconds", "end_seconds", "fraction", "depth_mm", "cumulative_depth_mm"))
+    writer.writerows(
+        (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
+        for row in series.intervals
+    )
+    return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", stream.getvalue())
+
+
 def _cell(value: object) -> str:
     return "Not recorded" if value is None else str(value)
 
@@ -156,11 +216,16 @@ def _word_table(
             run.bold = index == 0
 
 
-def render_docx(report: ReportData) -> bytes:
+def render_docx(
+    report: ReportData,
+    *,
+    temporal: tuple[TemporalReportData, ...] = (),
+    figures: tuple[ReportFigure, ...] = (),
+) -> bytes:
     """Generate an editable A4 Word worksheet from the canonical report projection."""
     try:
         from docx import Document
-        from docx.shared import Mm, Pt
+        from docx.shared import Emu, Mm, Pt
         from docx.styles.style import ParagraphStyle
     except ImportError as error:
         raise RuntimeError("Install pmp-toolkit[reports] to generate Word documents") from error
@@ -200,6 +265,40 @@ def render_docx(report: ReportData) -> bytes:
         _word_table(document, ("Duration (s)", "Stage", "Component", "Depth (mm)"), rows, (28, 52, 48, 52))
         document.add_heading("Method and provenance evidence", 2)
         _word_table(document, ("Field", "Recorded value"), _fields(section.evidence), (72, 108))
+    for appendix in temporal:
+        series = appendix.series
+        document.add_heading(f"Temporal rainfall: {appendix.event_reference}", 1)
+        document.add_paragraph(
+            "Gross rainfall only. The selected depth reference is caller-supplied; "
+            "this appendix does not establish adoption or verify a link to another report section."
+        )
+        evidence = {
+            "event_reference": appendix.event_reference,
+            "depth_reference": appendix.depth_reference,
+            "gross_depth_mm": series.gross_depth_mm,
+            "selection": asdict(series.selection),
+        }
+        _word_table(document, ("Field", "Recorded value"), _fields(evidence), (72, 108))
+        document.add_heading("Rainfall intervals", 2)
+        interval_rows: list[tuple[object, ...]] = [
+            (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
+            for row in series.intervals
+        ]
+        _word_table(
+            document,
+            ("Start (s)", "End (s)", "Fraction", "Depth (mm)", "Cumulative (mm)"),
+            interval_rows,
+            (28, 28, 40, 42, 42),
+        )
+    if figures:
+        document.add_heading("Figures", 1)
+        for figure in figures:
+            caption = document.add_paragraph(figure.caption)
+            caption.paragraph_format.keep_with_next = True
+            picture = document.add_picture(io.BytesIO(figure.png), width=Mm(170))
+            if picture.height > Mm(205):
+                picture.width = Emu(round(picture.width * Mm(205) / picture.height))
+                picture.height = Mm(205)
     stream = io.BytesIO()
     document.save(stream)
     return stream.getvalue()

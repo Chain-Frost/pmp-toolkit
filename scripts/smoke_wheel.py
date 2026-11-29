@@ -26,6 +26,7 @@ PACKAGE_FILES = {
     "core/models.py",
     "core/codec.py",
     "reporting.py",
+    "plotting.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",
@@ -101,6 +102,8 @@ def main() -> None:
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
                 "from pmp_toolkit.reporting import assessment_report_data; "
+                "from pmp_toolkit.plotting import depth_duration_figure; "
+                "assert callable(depth_duration_figure); "
                 "report = assessment_report_data(result); "
                 "assert not report.depth_rows; "
                 "from pmp_toolkit.data.contract import SCHEMAS, read_json; "

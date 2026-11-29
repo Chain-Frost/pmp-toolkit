@@ -4,7 +4,9 @@ import csv
 import io
 import json
 import shutil
+from collections.abc import Iterable
 from dataclasses import asdict
+from math import isnan
 from pathlib import Path
 from typing import cast
 
@@ -32,8 +34,17 @@ from pmp_toolkit.core.models import (
     SeasonKind,
     Severity,
 )
+from pmp_toolkit.plotting import depth_duration_figure
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
-from pmp_toolkit.reporting import assessment_report_data, envelope_report_data, export_pdf, render_docx
+from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
+from pmp_toolkit.reporting import (
+    ReportFigure,
+    assessment_report_data,
+    envelope_report_data,
+    export_pdf,
+    render_docx,
+    temporal_report_data,
+)
 
 
 def _assessment() -> AssessmentResult:
@@ -193,3 +204,73 @@ def test_envelope_preserves_candidate_rounded_adopted_and_scenario() -> None:
     assert "Climate scenario (not adopted)" in _docx_text(render_docx(bundle))
     record = _manifest(bundle.manifest_json)["record"]
     assert record == json.loads(json.dumps({"historical_kind": "adopted", "envelope": asdict(scenario)}))
+
+
+def test_temporal_appendix_retains_native_interval_values() -> None:
+    pattern = TemporalPattern(
+        "p1", "gsdm", None, None, "synthetic source", (0, 0.25, 0.5, 0.75, 1), (0, 0.25, 0.25, 0.75, 1)
+    )
+    selection = SelectedPattern(Method.GSDM, None, None, 1200, 3, pattern)
+    for step in (300, 500):
+        series = rainfall_series(selection, 100, step)
+        appendix = temporal_report_data(series, event_reference="test event", depth_reference="selected depth")
+        assert appendix.series is series
+        assert appendix == temporal_report_data(series, event_reference="test event", depth_reference="selected depth")
+        manifest = _manifest(appendix.manifest_json)
+        assert manifest["series"] == json.loads(json.dumps(asdict(series)))
+        rows = _csv(appendix.intervals_csv)
+        assert [
+            (
+                int(row["start_seconds"]),
+                int(row["end_seconds"]),
+                float(row["fraction"]),
+                float(row["depth_mm"]),
+                float(row["cumulative_depth_mm"]),
+            )
+            for row in rows
+        ] == [
+            (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
+            for row in series.intervals
+        ]
+        contents = render_docx(assessment_report_data(_assessment()), temporal=(appendix,))
+        document = Document(io.BytesIO(contents))
+        last = document.tables[-1]
+        assert [[cell.text for cell in row.cells] for row in last.rows[1:]] == [
+            [
+                str(row.start_seconds),
+                str(row.end_seconds),
+                str(row.fraction),
+                str(row.depth_mm),
+                str(row.cumulative_depth_mm),
+            ]
+            for row in series.intervals
+        ]
+        assert "selected depth" in _docx_text(contents)
+        assert "does not establish adoption" in _docx_text(contents)
+    with pytest.raises(ValueError, match="nonblank"):
+        temporal_report_data(series, event_reference="", depth_reference="selected depth")
+
+
+def test_default_figure_preserves_gap_and_allows_customisation() -> None:
+    report = assessment_report_data(_assessment())
+    figure = depth_duration_figure(report, record_id="synthetic<&>", stage="adjusted")
+    axes = figure.axes[0]
+    line = axes.lines[0]
+    assert list(cast(Iterable[float], line.get_xdata())) == [1, 2]
+    depths = list(cast(Iterable[float], line.get_ydata()))
+    assert depths[0] == _assessment().cases[0].depths[0].adjusted_mm
+    assert isnan(depths[1])
+    axes.set_title("Custom engineering figure")
+    svg = io.BytesIO()
+    figure.savefig(svg, format="svg")
+    assert b"<svg" in svg.getvalue()
+    png = io.BytesIO()
+    figure.savefig(png, format="png")
+    contents = render_docx(report, figures=(ReportFigure("Selected case depth-duration", png.getvalue()),))
+    document = Document(io.BytesIO(contents))
+    assert len(document.inline_shapes) == 1
+    assert "Selected case depth-duration" in _docx_text(contents)
+    with pytest.raises(ValueError, match="No recorded values"):
+        depth_duration_figure(report, record_id="synthetic<&>", stage="adopted")
+    with pytest.raises(ValueError, match="PNG"):
+        ReportFigure("invalid", b"not a PNG")

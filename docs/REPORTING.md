@@ -56,6 +56,48 @@ Machine outputs preserve full round-trip float precision. `envelope_report_data`
 supports candidate, adopted and climate-scenario envelopes, with historical
 and scenario values kept separate.
 
+## Optional default plots and temporal appendix
+
+The optional `plots` extra installs Matplotlib. A default figure is available
+for an explicitly selected case, stage and (for raw components) component.
+It retains gaps where estimates are absent, and returns a normal Matplotlib
+Figure so callers can change its axes, annotations and layout or export SVG.
+
+```python
+from io import BytesIO
+
+from pmp_toolkit.plotting import depth_duration_figure
+from pmp_toolkit.reporting import ReportFigure
+
+fig = depth_duration_figure(report, record_id="selected-case", stage="preliminary_rounded")
+fig.savefig("depth-duration.svg")
+image = BytesIO()
+fig.savefig(image, format="png")
+figure = ReportFigure("Preliminary rainfall depth-duration", image.getvalue())
+```
+
+Users may instead create their own figures and pass PNG bytes through the same
+ReportFigure interface. The plotting extra is separate from the reports extra.
+
+A canonical RainfallSeries from the temporal calculation engine can be
+projected separately with `temporal_report_data`. It preserves the exact
+pattern selection/resource, gross depth, native and selected duration,
+time edges, fractions, interval and cumulative depths, including dry and
+shortened final intervals. Its independent manifest and interval CSV can be
+saved alongside the assessment outputs. Event and depth references must be
+explicit and are not a verification of the relationship to the parent
+assessment, an adoption decision or a historical/scenario classification.
+The original series remains available for custom plotting.
+
+```python
+from pmp_toolkit.reporting import temporal_report_data
+
+appendix = temporal_report_data(series, event_reference="storm-1", depth_reference="candidate depth receipt")
+Path("storm-1.json").write_text(appendix.manifest_json, encoding="utf-8")
+with Path("storm-1.csv").open("w", encoding="utf-8", newline="") as output:
+    output.write(appendix.intervals_csv)
+```
+
 ## Editable Word report and PDF
 
 Install the optional report extra (`pip install 'pmp-toolkit[reports]'`).
@@ -66,7 +108,7 @@ export the same Word document to PDF in an installed word processor.
 from pmp_toolkit.reporting import export_pdf, render_docx
 
 word_path = Path("assessment.docx")
-word_path.write_bytes(render_docx(report))
+word_path.write_bytes(render_docx(report, temporal=(appendix,), figures=(figure,)))
 export_pdf(word_path, Path("assessment.pdf"))
 ```
 
@@ -93,8 +135,8 @@ coverage, method-specific raw/used factors, diagnostics, pinned resources
 and exact candidate status. Bind source cases and envelope through that
 receipt rather than guessing from durations.
 
-Further WP15 work: optional default figures and caller-controlled figures,
-spatial and temporal appendices (#13/#14/#41), climate worksheet (#15),
+Further WP15 work: bind temporal appendices to workflow receipts, add spatial
+appendices (#13/#14), climate worksheet (#15),
 diagnostic maps and GIS exports. Keep the public scientific data objects
 accessible without Word/PDF or Matplotlib. Verify actual DOCX reopening,
 PDF export and page layout on representative synthetic cases and permitted

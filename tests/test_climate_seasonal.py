@@ -1,8 +1,19 @@
+from dataclasses import replace
 from typing import cast
 
 import pytest
 
-from pmp_toolkit.core.models import DepthEstimate, Method, Season, SeasonKind
+from pmp_toolkit.core.models import DepthEstimate, Method, PackReference, RawDepth, ResourceReference, Season, SeasonKind
+from pmp_toolkit.data.raster import NativePointMean
+from pmp_toolkit.methods.gsdm.engine import (
+    ANNUAL_EPW_ID,
+    WINTER_EPW_ID,
+    Elevation,
+    GsdmInput,
+    Moisture,
+    MoistureRoute,
+    calculate_manual,
+)
 from pmp_toolkit.rainfall.climate import (
     RATE_NODES_S,
     DepthStage,
@@ -25,8 +36,13 @@ BASELINE = Period(1961, 1990)
 
 def historical(duration: int = 86400, depth: float = 300, method: Method = Method.GTSMR) -> HistoricalDepth:
     return HistoricalDepth(
-        "test", method, Season(SeasonKind.ANNUAL), DepthEstimate(duration, adjusted_mm=depth),
-        DepthStage.ADJUSTED, BASELINE, EVIDENCE,
+        "test",
+        method,
+        Season(SeasonKind.ANNUAL),
+        DepthEstimate(duration, adjusted_mm=depth),
+        DepthStage.ADJUSTED,
+        BASELINE,
+        EVIDENCE,
     )
 
 
@@ -58,9 +74,7 @@ def test_gate_and_double_application() -> None:
         calculate_scenario(original, warming(), rates(), RateChoice.CENTRAL)
     result = calculate_scenario(original, warming(), rates(), RateChoice.CENTRAL, development_only=True)
     with pytest.raises(ValueError, match="unscaled historical"):
-        calculate_scenario(
-            cast(HistoricalDepth, result), warming(), rates(), RateChoice.CENTRAL, development_only=True
-        )
+        calculate_scenario(cast(HistoricalDepth, result), warming(), rates(), RateChoice.CENTRAL, development_only=True)
 
 
 def test_baseline_and_rate_selection() -> None:
@@ -102,8 +116,14 @@ def test_storm_and_envelope() -> None:
 def test_monthly_domain_and_retention() -> None:
     annual = historical(3600, method=Method.GSDM)
     result = gsdm_monthly_depth(
-        annual, month=7, area_km2=500, northernmost_latitude_deg=-31,
-        eligibility_reference="synthetic", moisture_percent=60, factor_evidence=EVIDENCE, development_only=True,
+        annual,
+        month=7,
+        area_km2=500,
+        northernmost_latitude_deg=-31,
+        eligibility_reference="synthetic",
+        moisture_percent=60,
+        factor_evidence=EVIDENCE,
+        development_only=True,
     )
     assert result.depth_mm == 180
     assert result.annual is annual
@@ -111,7 +131,63 @@ def test_monthly_domain_and_retention() -> None:
     for month, area, latitude in ((3, 500, -31), (7, 501, -31), (7, 500, -30)):
         with pytest.raises(ValueError):
             gsdm_monthly_depth(
-                annual, month=month, area_km2=area, northernmost_latitude_deg=latitude,
-                eligibility_reference="synthetic", moisture_percent=60, factor_evidence=EVIDENCE,
+                annual,
+                month=month,
+                area_km2=area,
+                northernmost_latitude_deg=latitude,
+                eligibility_reference="synthetic",
+                moisture_percent=60,
+                factor_evidence=EVIDENCE,
                 development_only=True,
             )
+
+
+def test_winter_epw_route_and_boundaries() -> None:
+    resource = ResourceReference(
+        PackReference("test", "spatial", "1" * 64),
+        WINTER_EPW_ID,
+        "test",
+        "bom.native-grid-v1",
+        "2" * 64,
+        ("source",),
+        ("notice.md",),
+    )
+    mean = NativePointMean(
+        resource=resource,
+        crs="EPSG:4283",
+        centre_count=1,
+        valid_count=1,
+        nodata_count=0,
+        invalid_count=0,
+        mean=52.25,
+        geometry_wkb_sha256="3" * 64,
+        catchment_bounds=(115, -33, 116, -32),
+        raster_bounds=(114, -34, 117, -31),
+        raster_shape=(3, 3),
+        affine=(1, 0, 114, 0, -1, -31),
+        dtype="float64",
+        nodata=None,
+        mask_flags=("all_valid",),
+    )
+    moisture = Moisture.from_winter_mean(mean, eligibility_reference="invented eligible polygon")
+    assert moisture.route is MoistureRoute.WINTER_NATIVE
+    assert moisture.raw_factor == 0.5
+    inputs = GsdmInput(500, 3600, 10800, "test", "test", moisture, Elevation(1, "test"))
+    candidate = calculate_manual(inputs, (RawDepth("combined", 200),), evidence="invented")
+    assert candidate.depth.adjusted_mm == 100
+    assert candidate.resources == (resource,)
+    for area in (0, 500.1):
+        with pytest.raises(ValueError):
+            replace(inputs, area_km2=area)
+    for invalid in (
+        replace(mean, resource=replace(resource, resource_id=ANNUAL_EPW_ID)),
+        replace(mean, catchment_bounds=(115, -33, 116, -30)),
+        replace(mean, dtype="float32"),
+        replace(mean, nodata_count=1),
+    ):
+        with pytest.raises(ValueError):
+            Moisture.from_winter_mean(invalid, eligibility_reference="test")
+    with pytest.raises(ValueError):
+        Moisture.from_annual_mean(mean)
+    with pytest.raises(ValueError):
+        Moisture.from_winter_mean(mean, eligibility_reference="")

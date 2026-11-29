@@ -22,6 +22,7 @@ from .dda import (
 )
 
 ANNUAL_EPW_ID = "bom.epw.annual"
+WINTER_EPW_ID = "bom.gtsmr.epw.winter"
 NATIVE_GRID_SCHEMA = "bom.native-grid-v1"
 NATIVE_GRID_CRS = "EPSG:4283"
 GSDM_EPW_DIVISOR_MM = 104.5
@@ -48,6 +49,7 @@ class FactorPolicy(StrEnum):
 class MoistureRoute(StrEnum):
     MANUAL = "manual_figure3"
     ANNUAL_NATIVE = "annual_native_epw"
+    WINTER_NATIVE = "winter_native_epw"
     POINT_SCREENING = "point_epw_screening"
 
 
@@ -94,23 +96,29 @@ class Moisture:
     route: MoistureRoute = MoistureRoute.MANUAL
     epw_mm: float | None = None
     native_mean: NativePointMean | None = None
+    winter_eligibility_reference: str | None = None
 
     def __post_init__(self) -> None:
         _evidence(self.evidence)
         positive_number(self.raw_factor, "MAF")
         if type(self.route) is not MoistureRoute:
             raise GsdmError("Unsupported moisture route")
+        if self.route is MoistureRoute.WINTER_NATIVE:
+            _evidence(self.winter_eligibility_reference)
+        elif self.winter_eligibility_reference is not None:
+            raise GsdmError("Winter eligibility is only valid with winter native EPW")
         if self.route is MoistureRoute.MANUAL:
             if self.epw_mm is not None or self.native_mean is not None:
                 raise GsdmError("Manual MAF cannot also declare EPW")
             return
         if self.epw_mm is None or self.raw_factor != positive_number(self.epw_mm, "EPW") / GSDM_EPW_DIVISOR_MM:
             raise GsdmError("GSDM MAF must use EPW / 104.5 mm")
-        if self.route is MoistureRoute.ANNUAL_NATIVE:
+        if self.route in (MoistureRoute.ANNUAL_NATIVE, MoistureRoute.WINTER_NATIVE):
             mean = self.native_mean
+            expected = WINTER_EPW_ID if self.route is MoistureRoute.WINTER_NATIVE else ANNUAL_EPW_ID
             if (
                 mean is None
-                or mean.resource.resource_id != ANNUAL_EPW_ID
+                or mean.resource.resource_id != expected
                 or mean.resource.resource_schema != NATIVE_GRID_SCHEMA
                 or mean.crs != NATIVE_GRID_CRS
                 or mean.dtype != "float64"
@@ -122,7 +130,9 @@ class Moisture:
                 or mean.aggregation != "arithmetic mean of enclosed native grid centres"
                 or mean.coverage != "complete extent and selected-cell coverage"
             ):
-                raise GsdmError("Annual native EPW requires the complete qualified grid-centre mean")
+                raise GsdmError("Native EPW requires the complete season-specific grid-centre mean")
+            if self.route is MoistureRoute.WINTER_NATIVE and not -90 <= mean.catchment_bounds[3] < -30:
+                raise GsdmError("Winter GSDM requires a catchment entirely south of 30 degrees south")
         elif self.native_mean is not None:
             raise GsdmError("Point screening cannot declare polygon averaging")
 
@@ -134,6 +144,18 @@ class Moisture:
             MoistureRoute.ANNUAL_NATIVE,
             mean.mean,
             mean,
+        )
+
+    @classmethod
+    def from_winter_mean(cls, mean: NativePointMean, *, eligibility_reference: str) -> "Moisture":
+        """Explicit winter EPW route; not the GTSMR winter divisor or Figure 7."""
+        return cls(
+            mean.mean / GSDM_EPW_DIVISOR_MM,
+            "GTSMR September 2005 §2.6; winter native grid-centre mean",
+            MoistureRoute.WINTER_NATIVE,
+            mean.mean,
+            mean,
+            eligibility_reference,
         )
 
     @classmethod
@@ -152,6 +174,16 @@ def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
     if item["units"] != "mm" or item.get("crs") != NATIVE_GRID_CRS:
         raise GsdmError(f"Annual EPW resource must declare mm and adopted {NATIVE_GRID_CRS}")
     return Moisture.from_annual_mean(native_point_mean(registry, ANNUAL_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs))
+
+
+def winter_moisture(registry: Registry, *, wkt: str, crs: str, eligibility_reference: str) -> Moisture:
+    """Explicit winter-only resource, with independently established eligibility."""
+    _evidence(eligibility_reference)
+    item = registry.metadata(WINTER_EPW_ID)
+    if item["units"] != "mm" or item.get("crs") != NATIVE_GRID_CRS:
+        raise GsdmError(f"Winter EPW resource must declare mm and adopted {NATIVE_GRID_CRS}")
+    mean = native_point_mean(registry, WINTER_EPW_ID, NATIVE_GRID_SCHEMA, wkt=wkt, crs=crs)
+    return Moisture.from_winter_mean(mean, eligibility_reference=eligibility_reference)
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,8 +208,10 @@ class GsdmInput:
             raise GsdmError("Requested duration exceeds the supplied applicability limit")
         if type(self.moisture) is not Moisture or type(self.elevation) is not Elevation:
             raise GsdmError("Explicit moisture and elevation inputs are required")
-        if self.area_km2 == 0 and self.moisture.route is MoistureRoute.ANNUAL_NATIVE:
+        if self.area_km2 == 0 and self.moisture.route in (MoistureRoute.ANNUAL_NATIVE, MoistureRoute.WINTER_NATIVE):
             raise GsdmError("Zero-area point estimates cannot use polygon EPW averaging")
+        if self.moisture.route is MoistureRoute.WINTER_NATIVE and self.area_km2 > 500:
+            raise GsdmError("Winter GSDM area must not exceed 500 km²")
         if self.terrain is not None and type(self.terrain) is not TerrainFractions:
             raise GsdmError("Invalid terrain fractions")
         if self.duration_s > 3600 and self.terrain is None:

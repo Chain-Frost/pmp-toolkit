@@ -53,9 +53,14 @@ annual record and the separate unrounded monthly result.
 
 GTSMR already implements the SW WA winter raw table, EPW divisor 82.30 mm,
 and season-specific grid identity; no change to baseline engines here.
-GSDM winter EPW / 104.5 mm is a distinct source-supported route to qualify
-using the actual winter native resource and eligibility (GTSMR September 2005
-§2.6). It must not be combined with Figure 7. Native winter admission, resource
-identity, boundary verification and that adapter are outstanding. Figure 7
+GSDM winter EPW / 104.5 mm is a distinct source-supported route (GTSMR
+September 2005 §2.6). The explicit winter_moisture adapter selects only the
+winter grid and preserves its native mean, resource and eligibility reference.
+GsdmInput enforces the 500 km² cap and refuses zero-area polygon averaging;
+the winter mean must represent a whole catchment south of 30°S, using the
+existing Float64 complete-coverage native-grid contract. Callers must verify
+area and geographic/duration eligibility against the same geometry; the annual
+workflow remains annual-only. Do not combine the winter route with Figure 7.
+Native winter admission, boundary verification and actual replay remain open. Figure 7
 staged private factors require #24/#3 review and installed replay; do not copy
 them into public Git. No engineering release or acceptance is claimed.

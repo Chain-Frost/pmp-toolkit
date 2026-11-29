@@ -79,7 +79,7 @@ class HistoricalDepth:
         _instance(self.stage, DepthStage, "depth stage")
         _instance(self.baseline, Period, "historical baseline")
         _instance(self.evidence, Evidence, "historical evidence")
-        self.depth_mm
+        _ = self.depth_mm
 
     @property
     def depth_mm(self) -> float:
@@ -186,7 +186,7 @@ class Warming:
 class ScenarioDepth:
     historical: HistoricalDepth
     warming: Warming
-    rate_evidence: Evidence
+    rates: RateTable
     rate_row: RateRow
     rate_choice: RateChoice
     incremental_warming_c: float
@@ -227,7 +227,7 @@ def calculate_scenario(
     depth = historical.depth_mm * multiplier
     _number(multiplier, "climate factor")
     _number(depth, "scenario depth", nonnegative=True)
-    return ScenarioDepth(historical, warming, rates.evidence, row, choice, delta, multiplier, depth, development_only)
+    return ScenarioDepth(historical, warming, rates, row, choice, delta, multiplier, depth, development_only)
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +321,7 @@ def envelope_crossings(scenarios: tuple[ScenarioDepth, ...]) -> tuple[tuple[int,
             or item.historical.baseline != first.historical.baseline
             or item.warming != first.warming
             or item.rate_choice != first.rate_choice
-            or item.rate_evidence != first.rate_evidence
+            or item.rates != first.rates
             or item.development_only != first.development_only
         ):
             raise ValueError("Envelope must compare one historical case and scenario")

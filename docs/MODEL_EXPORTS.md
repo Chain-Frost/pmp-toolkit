@@ -86,7 +86,10 @@ from pathlib import Path
 from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_rorb_stm
 
 storm = GrossStorm(
-    "event-1", "historical", "selected depth receipt", (0, 450, 900),
+    "event-1",
+    "historical",
+    "selected depth receipt",
+    (0, 450, 900),
     (SubareaRainfall("A", 1.0, 5.0, (2.0, 3.0)),),
 )
 exported = render_rorb_stm(storm, ("A",), 200, title="Example PMP storm")

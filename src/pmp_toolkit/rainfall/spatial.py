@@ -4,6 +4,15 @@ from dataclasses import dataclass
 from math import isfinite
 
 
+def _finite_number(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return isfinite(value)
+    except OverflowError:
+        return False
+
+
 @dataclass(frozen=True, slots=True)
 class SubareaGrossDepth:
     """Physical volume in mm km² before this spatial receipt's optional scaling.
@@ -23,7 +32,7 @@ class SubareaGrossDepth:
         if not self.identifier.strip() or not self.geometry_sha256:
             raise ValueError("subarea requires an identifier and geometry identity")
         values = (self.area_km2, self.raw_volume_mm_km2, self.normalisation_factor, self.climate_factor)
-        if not all(isfinite(value) for value in values):
+        if not all(_finite_number(value) for value in values):
             raise ValueError("subarea values must be finite")
         if self.area_km2 <= 0 or self.raw_volume_mm_km2 < 0:
             raise ValueError("subarea requires positive area and nonnegative volume")

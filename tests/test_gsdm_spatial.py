@@ -25,6 +25,7 @@ from pmp_toolkit.methods.gsdm.spatial import (
     derive_ring_depths,
     fit_template,
 )
+from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
@@ -212,3 +213,12 @@ def test_nonuniform_partition_exact_cell_volumes(dda: LoadedDda) -> None:
     assert outer.area_km2 == pytest.approx(3.5)
     assert outer.raw_volume_mm_km2 == pytest.approx(result.raw_volume_mm_km2 - 240)
     assert outer.raw_depth_mm < inner.raw_depth_mm
+
+
+@pytest.mark.parametrize("index", [0, 1, 2, 3])
+@pytest.mark.parametrize("bad", [False, True, float("nan"), float("inf"), 10**400])
+def test_shared_receipt_rejects_invalid_numeric_fields(index: int, bad: float) -> None:
+    values = [1.0, 100.0, 1.0, 1.0]
+    values[index] = bad
+    with pytest.raises(ValueError, match="finite"):
+        SubareaGrossDepth("cell", "synthetic geometry", values[0], values[1], values[2], values[3])

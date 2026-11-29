@@ -130,7 +130,7 @@ class Moisture:
                 or mean.aggregation != "arithmetic mean of enclosed native grid centres"
                 or mean.coverage != "complete extent and selected-cell coverage"
             ):
-                raise GsdmError("Native EPW requires the complete season-specific grid-centre mean")
+                raise GsdmError("Native EPW requires the complete qualified season-specific grid-centre mean")
             if self.route is MoistureRoute.WINTER_NATIVE and not -90 <= mean.catchment_bounds[3] < -30:
                 raise GsdmError("Winter GSDM requires a catchment entirely south of 30 degrees south")
         elif self.native_mean is not None:

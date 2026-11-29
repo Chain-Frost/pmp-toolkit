@@ -22,6 +22,7 @@ PACKAGE_FILES = {
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/temporal.py",
+    "rainfall/gtsmr_spatial.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -113,6 +114,10 @@ def main() -> None:
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
                 "assert envelope.depths[0].candidate_mm == 100; "
+                "from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, TAFSubarea, distribute_taf; "
+                "spatial = distribute_taf(SelectedGrossDepth(86400, 100, 'synthetic'), 3, 1.25, "
+                "(TAFSubarea('a', 1, 1), TAFSubarea('b', 2, 1.5)), normalization_reference='synthetic'); "
+                "assert spatial.target_volume_m3 == 300000 and spatial.normalized_volume_m3 == 300000; "
                 "print(installed_version)",
             ],
             cwd=workdir,

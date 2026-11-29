@@ -1,0 +1,291 @@
+"""GTSMR section 3 native TAF distribution and separate physical-volume accounting."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import fsum, isclose, isfinite
+from typing import TYPE_CHECKING
+
+from pmp_toolkit.data.raster import NativePointMean, native_point_mean
+from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.methods.gtsmr import GRID_SCHEMA, TAF_ID
+
+if TYPE_CHECKING:
+    from pmp_toolkit.gis.catchments import ResolvedCatchment
+
+# Floating-point area and volume closure, not a geometric gap tolerance.
+_CLOSURE_RTOL = 1e-12
+
+
+def _number(value: object, name: str, *, allow_zero: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be numeric")
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} exceeds binary64 range") from exc
+    if not isfinite(result) or result < 0 or (result == 0 and not allow_zero):
+        raise ValueError(f"{name} must be finite and {'nonnegative' if allow_zero else 'positive'}")
+    return result
+
+
+def _text(value: object, name: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be nonblank text")
+
+
+def _taf(value: object) -> float:
+    result = _number(value, "TAF mean")
+    if not 1 <= result <= 2:
+        raise ValueError("TAF mean must be in [1, 2]")
+    return result
+
+
+def _sum(values: tuple[float, ...], name: str) -> float:
+    try:
+        result = fsum(values)
+    except OverflowError as exc:
+        raise ValueError(f"{name} exceeds binary64 range") from exc
+    return _number(result, name, allow_zero=True)
+
+
+def _scale(value: float, factor: float, name: str) -> float:
+    result = _number(value * factor, name, allow_zero=True)
+    if value > 0 and factor > 0 and result == 0:
+        raise ValueError(f"{name} underflows binary64 range")
+    return result
+
+
+def _volume(area_km2: float, depth_mm: float) -> float:
+    return _scale(_scale(depth_mm, area_km2, "rainfall volume"), 1000.0, "rainfall volume")
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedGrossDepth:
+    """Explicit upstream depth, already scaled if a climate scenario was selected."""
+
+    duration_s: int
+    gross_depth_mm: float
+    depth_reference: str
+    scenario_reference: str | None = None
+
+    def __post_init__(self) -> None:
+        if type(self.duration_s) is not int or self.duration_s <= 0:
+            raise ValueError("duration_s must be a positive integer")
+        _number(self.gross_depth_mm, "gross depth", allow_zero=True)
+        _text(self.depth_reference, "depth reference")
+        if self.scenario_reference is not None:
+            _text(self.scenario_reference, "scenario reference")
+
+
+@dataclass(frozen=True, slots=True)
+class TAFSubarea:
+    identifier: str
+    area_km2: float
+    taf_mean: float
+
+    def __post_init__(self) -> None:
+        _text(self.identifier, "subarea identifier")
+        _number(self.area_km2, "subarea area")
+        _taf(self.taf_mean)
+
+
+@dataclass(frozen=True, slots=True)
+class SubareaGrossDepth:
+    identifier: str
+    area_km2: float
+    taf_mean: float
+    raw_multiplier: float
+    raw_depth_mm: float
+    raw_volume_m3: float
+    normalized_depth_mm: float | None
+    normalized_volume_m3: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class GTSMRSpatialResult:
+    selected_depth: SelectedGrossDepth
+    catchment_area_km2: float
+    catchment_taf_mean: float
+    subareas: tuple[SubareaGrossDepth, ...]
+    target_volume_m3: float
+    raw_volume_m3: float
+    raw_volume_imbalance_m3: float
+    normalization_reference: str | None
+    normalization_factor: float | None
+    normalized_volume_m3: float | None
+
+
+def distribute_taf(
+    selected_depth: SelectedGrossDepth,
+    catchment_area_km2: float,
+    catchment_taf_mean: float,
+    subareas: tuple[TAFSubarea, ...],
+    *,
+    normalization_reference: str | None = None,
+) -> GTSMRSpatialResult:
+    """Pure arithmetic; input means, physical areas and partition require independent evidence.
+
+    Preserve source-native depth ratios even when physical volume does not close.
+    A nonblank normalization reference explicitly opts into a separate candidate
+    conserving the selected catchment volume. It does not qualify that policy.
+    """
+    area = _number(catchment_area_km2, "catchment area")
+    mean = _taf(catchment_taf_mean)
+    if not subareas or len({item.identifier for item in subareas}) != len(subareas):
+        raise ValueError("subarea identifiers must be nonempty and unique")
+    if not isclose(_sum(tuple(item.area_km2 for item in subareas), "partition area"), area, rel_tol=_CLOSURE_RTOL):
+        raise ValueError("physical subarea areas do not close to catchment area")
+    depth = selected_depth.gross_depth_mm
+    ratios = tuple(item.taf_mean / mean for item in subareas)
+    target = _volume(area, depth)
+    factor = None
+    if normalization_reference is not None:
+        _text(normalization_reference, "normalization reference")
+        weighted = _sum(
+            tuple(_scale(item.area_km2, ratio, "weighted area") for item, ratio in zip(subareas, ratios, strict=True)),
+            "weighted area",
+        )
+        factor = _number(area / weighted, "normalization factor")
+    rows: list[SubareaGrossDepth] = []
+    for item, ratio in zip(subareas, ratios, strict=True):
+        raw = _scale(depth, ratio, "raw depth")
+        normalized = None if factor is None else _scale(raw, factor, "normalized depth")
+        rows.append(
+            SubareaGrossDepth(
+                item.identifier,
+                item.area_km2,
+                item.taf_mean,
+                ratio,
+                raw,
+                _volume(item.area_km2, raw),
+                normalized,
+                None if normalized is None else _volume(item.area_km2, normalized),
+            )
+        )
+    raw_volume = _sum(tuple(row.raw_volume_m3 for row in rows), "raw volume")
+    normalized_volume = None
+    if factor is not None:
+        normalized_volume = _sum(
+            tuple(row.normalized_volume_m3 for row in rows if row.normalized_volume_m3 is not None),
+            "normalized volume",
+        )
+        if not isclose(normalized_volume, target, rel_tol=_CLOSURE_RTOL):
+            raise ValueError("normalized physical volume does not close")
+    return GTSMRSpatialResult(
+        selected_depth,
+        area,
+        mean,
+        tuple(rows),
+        target,
+        raw_volume,
+        raw_volume - target,
+        normalization_reference,
+        factor,
+        normalized_volume,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class NativeTAFReceipt:
+    geometry: ResolvedCatchment
+    native_mean: NativePointMean
+
+
+@dataclass(frozen=True, slots=True)
+class NativeTAFDistribution:
+    distribution: GTSMRSpatialResult
+    catchment: NativeTAFReceipt
+    subareas: tuple[tuple[str, NativeTAFReceipt], ...]
+    shared_boundary_centre_excess: int
+
+
+# Shapely's WKT parser lacks complete type information.
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
+def distribute_from_registry(
+    registries: RegistrySet,
+    selected_depth: SelectedGrossDepth,
+    *,
+    catchment_wkt: str,
+    subareas: tuple[tuple[str, str], ...],
+    crs: str,
+    normalization_reference: str | None = None,
+    expected_catchment_taf: NativePointMean | None = None,
+) -> NativeTAFDistribution:
+    """Use exact native-CRS polygon inputs and existing equal-area geometry receipts.
+
+    The source partition and transformed partition must both be exact; supply
+    common boundary vertices in the source when required by edge segmentization.
+    No point fallback, repair, resampling, depth calculation or scenario scaling.
+    """
+    try:
+        import shapely
+
+        from pmp_toolkit.gis.catchments import (
+            resolve_geometry,
+            validate_partition,
+            validate_polygon,
+            validate_polygon_partition,
+        )
+    except ImportError as exc:
+        raise ValueError("Install pmp-toolkit[gis] to distribute native TAF") from exc
+
+    parent_polygon = validate_polygon(shapely.from_wkt(catchment_wkt))
+    child_polygons = tuple((identifier, validate_polygon(shapely.from_wkt(wkt))) for identifier, wkt in subareas)
+    validate_polygon_partition(parent_polygon, child_polygons)
+    parent = resolve_geometry(parent_polygon, crs)
+    children = tuple((identifier, resolve_geometry(polygon, crs)) for identifier, polygon in child_polygons)
+    validate_partition(parent, children)
+
+    registry = registries.resolve(TAF_ID)
+    if registry.metadata(TAF_ID)["units"] != "dimensionless":
+        raise ValueError("Unexpected units for GTSMR TAF")
+
+    def sample(wkt: str) -> NativePointMean:
+        receipt = native_point_mean(registry, TAF_ID, GRID_SCHEMA, wkt=wkt, crs=crs)
+        if receipt.dtype != "float64":
+            raise ValueError("GTSMR requires the source-precision Float64 native grid")
+        _taf(receipt.mean)
+        return receipt
+
+    catchment_mean = sample(catchment_wkt)
+    if expected_catchment_taf is not None and (
+        expected_catchment_taf.resource != catchment_mean.resource
+        or expected_catchment_taf.crs != catchment_mean.crs
+        or expected_catchment_taf.geometry_wkb_sha256 != catchment_mean.geometry_wkb_sha256
+        or expected_catchment_taf.centre_count != catchment_mean.centre_count
+        or expected_catchment_taf.valid_count != catchment_mean.valid_count
+        or expected_catchment_taf.mean != catchment_mean.mean
+        or expected_catchment_taf.affine != catchment_mean.affine
+        or expected_catchment_taf.raster_shape != catchment_mean.raster_shape
+    ):
+        raise ValueError("Selected catchment TAF receipt does not match the native replay")
+    child_receipts: list[tuple[str, NativeTAFReceipt]] = []
+    factors: list[TAFSubarea] = []
+    for (identifier, wkt), (_, child) in zip(subareas, children, strict=True):
+        receipt = sample(wkt)
+        if (
+            receipt.resource != catchment_mean.resource
+            or receipt.crs != catchment_mean.crs
+            or receipt.affine != catchment_mean.affine
+            or receipt.raster_shape != catchment_mean.raster_shape
+        ):
+            raise ValueError("GTSMR spatial factors do not share the same native TAF grid")
+        child_receipts.append((identifier, NativeTAFReceipt(child, receipt)))
+        factors.append(TAFSubarea(identifier, child.area_km2, receipt.mean))
+    excess = sum(item.native_mean.centre_count for _, item in child_receipts) - catchment_mean.centre_count
+    if excess < 0:
+        raise ValueError("Subareas do not cover every selected catchment grid centre")
+    result = distribute_taf(
+        selected_depth,
+        parent.area_km2,
+        catchment_mean.mean,
+        tuple(factors),
+        normalization_reference=normalization_reference,
+    )
+    return NativeTAFDistribution(
+        result,
+        NativeTAFReceipt(parent, catchment_mean),
+        tuple(child_receipts),
+        excess,
+    )

@@ -331,18 +331,37 @@ def validate_partition(
     """Require unique IDs, covered non-overlapping interiors and optionally full coverage."""
     if parent.screening or parent.geometry is None or not children:
         raise ValueError("a partition requires a real parent polygon and at least one child")
+    polygons: list[tuple[str, Polygonal]] = []
+    for identifier, child in children:
+        if child.screening or child.geometry is None:
+            raise ValueError("each real child polygon must be covered by the parent")
+        polygons.append((identifier, child.geometry))
+    validate_polygon_partition(parent.geometry, tuple(polygons), complete=complete)
+
+
+def validate_polygon_partition(
+    parent: Polygonal,
+    children: tuple[tuple[str, Polygonal], ...],
+    *,
+    complete: bool = True,
+) -> None:
+    """Validate a partition in one explicit common coordinate space."""
+    parent = validate_polygon(parent)
+    if not children:
+        raise ValueError("a partition requires a real parent polygon and at least one child")
     ids: set[str] = set()
     polygons: list[Polygonal] = []
     for identifier, child in children:
         if not identifier.strip() or identifier in ids:
             raise ValueError("partition identifiers must be unique and nonblank")
         ids.add(identifier)
-        if child.screening or child.geometry is None or not parent.geometry.covers(child.geometry):
+        child = validate_polygon(child)
+        if not parent.covers(child):
             raise ValueError("each real child polygon must be covered by the parent")
-        if any(existing.intersection(child.geometry).area > 0 for existing in polygons):
+        if any(existing.intersection(child).area > 0 for existing in polygons):
             raise ValueError("partition child interiors overlap")
-        polygons.append(child.geometry)
-    if complete and not parent.geometry.equals(shapely.union_all(polygons)):
+        polygons.append(child)
+    if complete and not parent.equals(shapely.union_all(polygons)):
         raise ValueError("partition does not cover the parent exactly")
 
 

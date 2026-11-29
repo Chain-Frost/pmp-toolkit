@@ -1,0 +1,603 @@
+"""Load explicitly qualified BoM applicability from the two native prepared layers."""
+
+# GIS library type information is incomplete, as in the shared GIS foundation.
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
+# pyright: reportUnknownVariableType=false
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from functools import partial
+from hashlib import sha256
+from math import hypot, isfinite
+from pathlib import Path
+from typing import cast
+
+import shapely
+from pyproj import CRS, Transformer
+from shapely.geometry import GeometryCollection, LineString, MultiLineString, MultiPolygon, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import polygonize_full, transform
+
+from pmp_toolkit.core.models import Applicability, AssessmentRequest, Availability, Method, ResourceReference, Season
+from pmp_toolkit.core.models import SeasonKind
+from pmp_toolkit.data.contract import (
+    AmbiguousResource,
+    IncompatibleResource,
+    MissingResource,
+    NotAdmitted,
+    read_json,
+)
+from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.data.vector import VectorLayer, read_vector
+from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, to_area_polygon, validate_polygon
+from pmp_toolkit.methods import gtsmr
+from pmp_toolkit.methods.gsdm import dda
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRun, assess_with_rules
+
+ZONE_ID = "bom.pmp.method-zones"
+ZONE_SCHEMA = "bom.pmp.method-zones-v1"
+LIMIT_ID = "bom.gsdm.duration-limits"
+LIMIT_SCHEMA = "bom.gsdm.duration-limits-v1"
+SOURCE_CRS = "EPSG:4283"
+THREE_HOURS = 10_800
+SIX_HOURS = 21_600
+DISTANCE_POLICY = "albers-nearest-adjacent-lines-whole-catchment-bounds-v1"
+ANNUAL = Season(SeasonKind.ANNUAL)
+SUMMER = Season(SeasonKind.SUMMER)
+WINTER = Season(SeasonKind.WINTER)
+
+
+class ZoneRole(StrEnum):
+    COASTAL = "gtsmr-coastal"
+    INLAND = "gtsmr-inland"
+    SWWA = "swwa-winter"
+    GSAM_COASTAL = "gsam-coastal"
+    GSAM_INLAND = "gsam-inland"
+    COASTAL_TRANSITION = "coastal-transition"
+    WA_TRANSITION = "wa-transition"
+    WCTAS = "wctas"
+    UNCLASSIFIED = "unclassified"
+
+
+class DurationBand(StrEnum):
+    THREE = "three"
+    INTERMEDIATE = "intermediate"
+    SIX = "six"
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureBinding:
+    fid: int
+    label: str
+    area: int | float
+    role: ZoneRole
+
+
+@dataclass(frozen=True, slots=True)
+class FaceControl:
+    longitude: float
+    latitude: float
+    band: DurationBand
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalDomain:
+    role: ZoneRole
+    season: Season
+    durations_s: tuple[int, ...]
+    min_area_km2: float
+    max_area_km2: float
+    evidence: str
+
+
+@dataclass(frozen=True, slots=True)
+class Qualification:
+    reference: str
+    manifest_sha256: str
+    geopackage_sha256: str
+    features: tuple[FeatureBinding, ...]
+    zone_uncertainty_m: float
+    duration_uncertainty_m: float
+    wa_tropical_zone: str | None
+    inland_precedence: bool
+    controls: tuple[FaceControl, ...]
+    distance_policy: str | None
+    external_domains: tuple[ExternalDomain, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AustralianRules:
+    rules: tuple[ZoneRule, ...]
+    resources: tuple[ResourceReference, ResourceReference]
+    qualification_reference: str
+
+
+def _object(value: object, fields: set[str]) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("Expected an applicability qualification object")
+    result = cast(dict[str, object], value)
+    if set(result) != fields:
+        raise ValueError(f"Unexpected or missing qualification fields: {set(result) ^ fields}")
+    return result
+
+
+def _array(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError("Expected a qualification array")
+    return cast(list[object], value)
+
+
+def _text(value: object, *, blank: bool = False) -> str:
+    if not isinstance(value, str) or (not blank and not value.strip()):
+        raise ValueError("Expected qualification text")
+    return value
+
+
+def _integer(value: object) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError("Expected an integer qualification value")
+    return value
+
+
+def _number(value: object) -> int | float:
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not isfinite(value):
+        raise ValueError("Expected a finite numeric qualification value")
+    return value
+
+
+def _feature(value: object) -> FeatureBinding:
+    item = _object(value, {"fid", "label", "area", "role"})
+    return FeatureBinding(
+        _integer(item["fid"]), _text(item["label"], blank=True), _number(item["area"]), ZoneRole(_text(item["role"]))
+    )
+
+
+def _control(value: object) -> FaceControl:
+    item = _object(value, {"longitude", "latitude", "band"})
+    x, y = _number(item["longitude"]), _number(item["latitude"])
+    if not -180 <= x <= 180 or not -90 <= y <= 90:
+        raise ValueError("Duration control outside geographic coordinate bounds")
+    return FaceControl(x, y, DurationBand(_text(item["band"])))
+
+
+def _external(value: object) -> ExternalDomain:
+    item = _object(value, {"role", "season", "durations_s", "min_area_km2", "max_area_km2", "evidence"})
+    role = ZoneRole(_text(item["role"]))
+    if role not in (ZoneRole.GSAM_COASTAL, ZoneRole.GSAM_INLAND, ZoneRole.WCTAS):
+        raise ValueError("External domain must identify GSAM or WCTas")
+    durations = tuple(_integer(d) for d in _array(item["durations_s"]))
+    low, high = _number(item["min_area_km2"]), _number(item["max_area_km2"])
+    if not durations or len(set(durations)) != len(durations) or not 0 <= low <= high:
+        raise ValueError("Invalid external applicability domain")
+    if role is ZoneRole.WCTAS:
+        if any(not 86_400 <= d <= 259_200 for d in durations):
+            raise ValueError("WCTas duration outside the documented 24–72 h range")
+    elif not 5 <= low <= high <= 100_000 or any(not 43_200 <= d <= 432_000 for d in durations):
+        raise ValueError("GSAM domain outside the HRS4 area/duration limits")
+    return ExternalDomain(
+        role, Season(SeasonKind(_text(item["season"]))), durations, low, high, _text(item["evidence"])
+    )
+
+
+def _qualification(data: bytes, expected_sha256: str) -> Qualification:
+    if sha256(data).hexdigest() != expected_sha256:
+        raise NotAdmitted("Applicability qualification does not match its independently supplied SHA-256")
+    item = _object(
+        read_json(data),
+        {
+            "schema_version",
+            "review",
+            "vector_manifest_sha256",
+            "geopackage_sha256",
+            "features",
+            "zone_uncertainty_m",
+            "duration_uncertainty_m",
+            "wa_tropical_zone",
+            "inland_precedence",
+            "gsdm_controls",
+            "gsdm_distance_policy",
+            "external_domains",
+        },
+    )
+    if _integer(item["schema_version"]) != 1:
+        raise IncompatibleResource("Unsupported applicability qualification version")
+    features = tuple(_feature(value) for value in _array(item["features"]))
+    if len(features) != 8 or len({feature.fid for feature in features}) != 8:
+        raise ValueError("The reviewed native edition requires eight distinct feature IDs")
+    if len({feature.role for feature in features}) != 8:
+        raise ValueError("Each native feature requires a distinct reviewed role")
+    required = set(ZoneRole) - {ZoneRole.WCTAS, ZoneRole.UNCLASSIFIED}
+    if not required <= {feature.role for feature in features}:
+        raise ValueError("Missing primary method or transition role")
+    uncertainty = _number(item["zone_uncertainty_m"]), _number(item["duration_uncertainty_m"])
+    if min(uncertainty) < 0:
+        raise ValueError("Boundary uncertainties must be nonnegative")
+    wa = None if item["wa_tropical_zone"] is None else _text(item["wa_tropical_zone"])
+    if wa not in (None, "coastal", "inland"):
+        raise ValueError("WA transition requires an explicit reviewed tropical zone or null")
+    precedence = item["inland_precedence"]
+    if not isinstance(precedence, bool):
+        raise ValueError("Inland precedence must be an explicit reviewed boolean")
+    controls = tuple(_control(value) for value in _array(item["gsdm_controls"]))
+    policy = None if item["gsdm_distance_policy"] is None else _text(item["gsdm_distance_policy"])
+    if policy not in (None, DISTANCE_POLICY) or (policy is not None and not controls):
+        raise ValueError("Unrecognised or unsupported GSDM distance policy")
+    external = tuple(_external(value) for value in _array(item["external_domains"]))
+    if len({(value.role, value.season) for value in external}) != len(external):
+        raise ValueError("Duplicate external applicability domains")
+    return Qualification(
+        _text(item["review"]),
+        _text(item["vector_manifest_sha256"]),
+        _text(item["geopackage_sha256"]),
+        features,
+        *uncertainty,
+        wa,
+        precedence,
+        controls,
+        policy,
+        external,
+    )
+
+
+def _polygons(geometry: BaseGeometry) -> tuple[Polygonal, ...]:
+    """Extract the area-bearing components of an explicit overlay, never repair geometry."""
+    if geometry.is_empty:
+        return ()
+    if isinstance(geometry, (Polygon, MultiPolygon)):
+        return (validate_polygon(geometry),)
+    if isinstance(geometry, GeometryCollection):
+        return tuple(part for child in geometry.geoms for part in _polygons(child))
+    return ()
+
+
+def _union(polygons: tuple[Polygonal, ...]) -> Polygonal:
+    if not polygons:
+        raise IncompatibleResource("No qualified polygon coverage")
+    return validate_polygon(shapely.union_all(polygons))
+
+
+def _line(geometry: BaseGeometry) -> LineString | MultiLineString:
+    if not isinstance(geometry, (LineString, MultiLineString)) or geometry.is_empty or not geometry.is_valid:
+        raise IncompatibleResource("Expected valid native duration-limit linework")
+    return geometry
+
+
+def _project_line(geometry: BaseGeometry) -> LineString | MultiLineString:
+    # Same source-edge resolution and PROJ operation policy as the shared polygon path.
+    transformer = Transformer.from_crs(CRS.from_epsg(4283), AREA_CRS, always_xy=True, allow_ballpark=False)
+    return _line(transform(partial(transformer.transform, errcheck=True), shapely.segmentize(_line(geometry), 0.01)))
+
+
+def _bound_layers(
+    zones: VectorLayer, limits: VectorLayer, qualification: Qualification
+) -> tuple[dict[ZoneRole, Polygonal], dict[str, LineString | MultiLineString]]:
+    if (zones.layer, limits.layer) != ("pmp_zones", "gsdm_limits"):
+        raise IncompatibleResource("Unexpected canonical BoM vector layer names")
+    if any(CRS.from_user_input(layer.crs) != CRS.from_epsg(4283) for layer in (zones, limits)):
+        raise IncompatibleResource("BoM applicability requires the adopted GDA94 source assignment")
+    for layer in (zones, limits):
+        if (
+            layer.resource.pack.manifest_sha256 != qualification.manifest_sha256
+            or layer.resource.sha256 != qualification.geopackage_sha256
+        ):
+            raise NotAdmitted("The qualified vector snapshot differs from the selected installed resource")
+    if zones.resource.pack != limits.resource.pack:
+        raise IncompatibleResource("Both canonical layers must belong to the same qualified profile")
+    if zones.fields != ("PMP_ZONE", "Area") or limits.fields != ("GSDM_Limit",):
+        raise IncompatibleResource("Unexpected BoM vector attribute contract")
+    by_fid = {feature.fid: feature for feature in zones.features}
+    if set(by_fid) != {binding.fid for binding in qualification.features}:
+        raise IncompatibleResource("Method-zone feature IDs differ from the reviewed inventory")
+    polygons: dict[ZoneRole, Polygonal] = {}
+    for binding in qualification.features:
+        feature = by_fid[binding.fid]
+        expected = (binding.label, binding.area)
+        if feature.attributes != expected or any(
+            type(a) is not type(b) for a, b in zip(feature.attributes, expected, strict=True)
+        ):
+            raise IncompatibleResource(f"Raw attributes differ from qualified method-zone feature {binding.fid}")
+        polygons[binding.role] = validate_polygon(shapely.from_wkb(feature.wkb))
+    linework: dict[str, LineString | MultiLineString] = {}
+    for feature in limits.features:
+        (label,) = feature.attributes
+        if not isinstance(label, str) or label in linework:
+            raise IncompatibleResource("Invalid or duplicate GSDM limit label")
+        linework[label] = _line(shapely.from_wkb(feature.wkb))
+    if set(linework) != {"3 hour Limit Line", "6 hour Limit Line", "30° South Limit Line"}:
+        raise IncompatibleResource("Unexpected native GSDM duration-limit labels")
+    return polygons, linework
+
+
+@dataclass(frozen=True, slots=True)
+class IntermediateFace:
+    region: Polygonal
+    three: LineString | MultiLineString
+    six: LineString | MultiLineString
+
+
+@dataclass(frozen=True, slots=True)
+class GsdmDurationConstraint:
+    """Reviewed distance interpretation; bounds apply to the whole resolved catchment."""
+
+    six_hour_region: Polygonal
+    intermediate: tuple[IntermediateFace, ...]
+    interpolate: bool
+
+    def evaluate(
+        self, polygon: Polygonal, duration_s: int, uncertainty_m: float
+    ) -> tuple[Applicability, str]:
+        if self.six_hour_region.covers(polygon):
+            if polygon.distance(self.six_hour_region.boundary) <= uncertainty_m:
+                return Applicability.UNCERTAIN, "gsdm_six_hour_boundary"
+            return Applicability.APPLICABLE, "qualified_six_hour_region"
+        matches = [face for face in self.intermediate if face.region.covers(polygon)]
+        if len(matches) != 1 or polygon.distance(matches[0].region.boundary) <= uncertainty_m:
+            return Applicability.UNCERTAIN, "gsdm_duration_band_overlap_or_boundary"
+        if not self.interpolate:
+            return Applicability.UNCERTAIN, "gsdm_intermediate_distance_policy_unqualified"
+        face = matches[0]
+        west, south, east, north = polygon.bounds
+        diameter_bound = hypot(east - west, north - south)
+        d3, d6 = polygon.distance(face.three), polygon.distance(face.six)
+        low3, low6 = max(0.0, d3 - uncertainty_m), max(0.0, d6 - uncertainty_m)
+        high3, high6 = d3 + diameter_bound + uncertainty_m, d6 + diameter_bound + uncertainty_m
+        lower = THREE_HOURS + THREE_HOURS * low3 / (low3 + high6)
+        upper = THREE_HOURS + THREE_HOURS * high3 / (high3 + low6)
+        detail = f"gsdm_intermediate_limit_bounds_s=[{lower:.6f},{upper:.6f}]"
+        if duration_s <= lower:
+            return Applicability.APPLICABLE, detail
+        if duration_s > upper:
+            return Applicability.NOT_APPLICABLE, detail
+        return Applicability.UNCERTAIN, detail
+
+
+def _duration_faces(
+    coverage: Polygonal,
+    three: LineString | MultiLineString,
+    six: LineString | MultiLineString,
+    controls: tuple[FaceControl, ...],
+) -> tuple[tuple[Polygonal, DurationBand], ...]:
+    if three.intersects(six):
+        raise IncompatibleResource("Three- and six-hour limit lines intersect")
+    # Use the actual native lines. No snapping, invented closures or buffering.
+    noded = shapely.union_all((coverage.boundary, three.intersection(coverage), six.intersection(coverage)))
+    polygons, cuts, dangles, invalid = polygonize_full(shapely.get_parts(noded))
+    if not cuts.is_empty or not dangles.is_empty or not invalid.is_empty:
+        raise IncompatibleResource("Native duration lines do not partition the qualified coverage exactly")
+    faces = tuple(
+        validate_polygon(face)
+        for face in polygons.geoms
+        if coverage.covers(face.representative_point())
+    )
+    if not _union(faces).equals(coverage):
+        raise IncompatibleResource("Duration faces do not reproduce the qualified source coverage")
+    classified: list[tuple[Polygonal, DurationBand]] = []
+    used: set[int] = set()
+    for face in faces:
+        inside = tuple(i for i, c in enumerate(controls) if face.contains(Point(c.longitude, c.latitude)))
+        bands = {controls[i].band for i in inside}
+        if len(bands) != 1:
+            raise IncompatibleResource("Each duration face needs unambiguous reviewed interior controls")
+        band = bands.pop()
+        touches_three = face.boundary.intersection(three).length > 0
+        touches_six = face.boundary.intersection(six).length > 0
+        if (
+            (band is DurationBand.THREE and touches_six)
+            or (band is DurationBand.SIX and touches_three)
+            or (band is DurationBand.INTERMEDIATE and not (touches_three and touches_six))
+        ):
+            raise IncompatibleResource("Duration face controls contradict the native boundary topology")
+        classified.append((face, band))
+        used.update(inside)
+    if len(used) != len(controls) or {band for _, band in classified} != set(DurationBand):
+        raise IncompatibleResource("Incomplete or unused GSDM face controls")
+    return tuple(classified)
+
+
+def _gsdm_rules(
+    native_coverage: Polygonal,
+    lines: dict[str, LineString | MultiLineString],
+    qualification: Qualification,
+    resource: ResourceReference,
+    durations_s: tuple[int, ...] | None,
+) -> tuple[ZoneRule, ...]:
+    three, six, latitude = (lines[key] for key in ("3 hour Limit Line", "6 hour Limit Line", "30° South Limit Line"))
+    winter_qualified = all(float(y) == -30.0 for _, y in shapely.get_coordinates(latitude))
+    faces = (
+        _duration_faces(native_coverage, three, six, qualification.controls)
+        if qualification.controls
+        else ((native_coverage, DurationBand.THREE),)
+    )
+    all_parts: list[Polygonal] = []
+    southern_parts: list[Polygonal] = []
+    long_parts: list[Polygonal] = []
+    southern_long_parts: list[Polygonal] = []
+    six_parts: list[Polygonal] = []
+    intermediate: list[IntermediateFace] = []
+    for face, band in faces:
+        south = _polygons(face.intersection(box(-180, -90, 180, -30))) if winter_qualified else ()
+        north = _polygons(face.intersection(box(-180, -30, 180, 90))) if winter_qualified else (face,)
+        if not _union((*south, *north)).equals(face):
+            raise IncompatibleResource("30-degree seasonal overlay does not preserve coverage")
+        south_projected = tuple(to_area_polygon(p, SOURCE_CRS) for p in south)
+        projected = (*south_projected, *(to_area_polygon(p, SOURCE_CRS) for p in north))
+        all_parts.extend(projected)
+        southern_parts.extend(south_projected)
+        if band is not DurationBand.THREE:
+            long_parts.extend(projected)
+            southern_long_parts.extend(south_projected)
+        if band is DurationBand.SIX:
+            six_parts.extend(projected)
+        elif band is DurationBand.INTERMEDIATE:
+            intermediate.append(
+                IntermediateFace(
+                    _union(projected),
+                    _project_line(face.boundary.intersection(three)),
+                    _project_line(face.boundary.intersection(six)),
+                )
+            )
+    coverage = _union(tuple(all_parts))
+    requested = set(durations_s or ()) & set(range(dda.DURATIONS_S[0], SIX_HOURS + 1))
+    axis = tuple(sorted(set(dda.DURATIONS_S) | requested))
+    short_axis = tuple(d for d in axis if d <= THREE_HOURS)
+    long_axis = tuple(d for d in axis if d > THREE_HOURS)
+    constraint = (
+        GsdmDurationConstraint(_union(tuple(six_parts)), tuple(intermediate), qualification.distance_policy is not None)
+        if six_parts
+        else None
+    )
+    rules: list[ZoneRule] = []
+
+    def add(season: Season, region: tuple[Polygonal, ...], longer: tuple[Polygonal, ...], max_area: float) -> None:
+        if not region:
+            return
+        rules.append(
+            ZoneRule(Method.GSDM, season, "short-duration", _union(region), coverage, short_axis,
+                     0, max_area, qualification.duration_uncertainty_m, resource)
+        )
+        if longer and constraint is not None:
+            rules.append(
+                ZoneRule(Method.GSDM, season, "short-duration", _union(longer), coverage, long_axis,
+                         0, max_area, qualification.duration_uncertainty_m, resource, constraint)
+            )
+
+    add(ANNUAL, tuple(all_parts), tuple(long_parts), 1000)
+    add(WINTER, tuple(southern_parts), tuple(southern_long_parts), 500)
+    # The monthly path remains a separate explicit seasonal adjustment, not an annual replay.
+    for month in range(4, 12):
+        add(Season(SeasonKind.MONTHLY, month), tuple(southern_parts), tuple(southern_long_parts), 500)
+    return tuple(rules)
+
+
+def _method_rules(
+    native: dict[ZoneRole, Polygonal], qualification: Qualification, resource: ResourceReference
+) -> tuple[ZoneRule, ...]:
+    regions = {role: to_area_polygon(p, SOURCE_CRS) for role, p in native.items() if role is not ZoneRole.UNCLASSIFIED}
+    coverage = _union(tuple(regions.values()))
+    inland = regions[ZoneRole.INLAND]
+    coastal = regions[ZoneRole.COASTAL]
+    if qualification.inland_precedence:
+        coastal = validate_polygon(coastal.difference(inland))
+    wa = regions[ZoneRole.WA_TRANSITION]
+    east = regions[ZoneRole.COASTAL_TRANSITION]
+    swwa = regions[ZoneRole.SWWA]
+    coastal = _union((coastal, swwa, east, *((wa,) if qualification.wa_tropical_zone == "coastal" else ())))
+    inland = _union((inland, *((wa,) if qualification.wa_tropical_zone == "inland" else ())))
+    tropical_coverage = coverage
+    if qualification.wa_tropical_zone is None:
+        # The 2003 report and guidebook worksheet disagree. Do not decide by geometry order.
+        tropical_coverage = validate_polygon(coverage.difference(wa))
+        coastal = validate_polygon(coastal.difference(wa))
+        inland = validate_polygon(inland.difference(wa))
+    rules: list[ZoneRule] = []
+    for zone, region, season, kind in (
+        ("coastal", coastal, ANNUAL, gtsmr.TableKind.COASTAL_ANNUAL),
+        ("coastal", coastal, SUMMER, gtsmr.TableKind.COASTAL_ANNUAL),
+        ("inland", inland, ANNUAL, gtsmr.TableKind.INLAND_ANNUAL),
+        ("inland", inland, SUMMER, gtsmr.TableKind.INLAND_ANNUAL),
+        ("swwa", swwa, WINTER, gtsmr.TableKind.SWWA_WINTER),
+    ):
+        rules.append(
+            ZoneRule(Method.GTSMR, season, zone, region, coverage if zone == "swwa" else tropical_coverage,
+                     gtsmr.standard_durations(kind), 1, 150_000, qualification.zone_uncertainty_m, resource)
+        )
+    # Coastal winter outside SW WA is geographically relevant but has no distributed engine table.
+    coastal_winter = _polygons(coastal.difference(swwa))
+    if coastal_winter:
+        rules.append(
+            ZoneRule(Method.GTSMR, WINTER, "coastal", _union(coastal_winter), tropical_coverage,
+                     gtsmr.standard_durations(gtsmr.TableKind.SWWA_WINTER), 1, 150_000,
+                     qualification.zone_uncertainty_m, resource)
+        )
+    for domain in qualification.external_domains:
+        if domain.role not in regions:
+            raise IncompatibleResource("External domain refers to an unclassified source feature")
+        if domain.role is ZoneRole.GSAM_COASTAL:
+            method, zone, region = Method.GSAM, "coastal", _union((regions[domain.role], east))
+        elif domain.role is ZoneRole.GSAM_INLAND:
+            method, zone, region = Method.GSAM, "inland", _union((regions[domain.role], wa))
+        else:
+            method, zone, region = Method.WCTAS, "wctas", regions[domain.role]
+        rules.append(
+            ZoneRule(method, domain.season, zone, region, coverage, domain.durations_s,
+                     domain.min_area_km2, domain.max_area_km2, qualification.zone_uncertainty_m, resource)
+        )
+    return tuple(rules)
+
+
+def load_australian_rules(
+    registries: RegistrySet, qualification_bytes: bytes, *, expected_sha256: str,
+    durations_s: tuple[int, ...] | None = None,
+) -> AustralianRules:
+    """Read only explicitly admitted, exact-edition native resources; no implicit scientific admission."""
+    qualification = _qualification(qualification_bytes, expected_sha256)
+    zones = read_vector(registries.resolve(ZONE_ID), ZONE_ID, ZONE_SCHEMA, fields=("PMP_ZONE", "Area"))
+    limits = read_vector(registries.resolve(LIMIT_ID), LIMIT_ID, LIMIT_SCHEMA, fields=("GSDM_Limit",))
+    native, lines = _bound_layers(zones, limits, qualification)
+    coverage = _union(tuple(p for role, p in native.items() if role is not ZoneRole.UNCLASSIFIED))
+    rules = (
+        *_method_rules(native, qualification, zones.resource),
+        *_gsdm_rules(coverage, lines, qualification, limits.resource, durations_s),
+    )
+    reference = (
+        f"{qualification.reference}; qualification sha256={expected_sha256}; "
+        f"vectors manifest={qualification.manifest_sha256}; GeoPackage={qualification.geopackage_sha256}; "
+        f"WA tropical zone={qualification.wa_tropical_zone or 'unqualified'}; "
+        f"GSDM intermediate policy={qualification.distance_policy or 'unqualified'}"
+    )
+    return AustralianRules(rules, (zones.resource, limits.resource), reference)
+
+
+def assess_australian(
+    request: AssessmentRequest,
+    registries: RegistrySet,
+    qualification_bytes: bytes | None,
+    *,
+    expected_sha256: str | None,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
+    default_options: CandidateOptions | None = None,
+    base: Path = Path("."),
+) -> RuleAssessmentRun:
+    """Discover all national cases and delegate arithmetic to the existing workflow.
+
+    With no qualified resource, preserve blocked method/season pairs rather than
+    treating data absence as scientific inapplicability. Default annual/winter
+    discovery avoids duplicating the coastal annual/summer source table.
+    """
+    if case_options is not None and default_options is not None:
+        raise ValueError("Choose explicit case options or one default factor route")
+    if default_options is not None and default_options.zone is not None:
+        raise ValueError("Automatic assessment determines zones from qualified rules")
+    methods = request.methods or tuple(Method)
+    seasons = request.seasons or (ANNUAL, WINTER)
+    request = replace(request, methods=methods, seasons=seasons)
+    try:
+        if qualification_bytes is None or expected_sha256 is None:
+            raise NotAdmitted("No explicitly pinned applicability qualification")
+        loaded = load_australian_rules(
+            registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=request.durations_s
+        )
+    except (MissingResource, NotAdmitted, IncompatibleResource, AmbiguousResource) as error:
+        state = (
+            Availability.MISSING if isinstance(error, MissingResource)
+            else Availability.NOT_ADMITTED if isinstance(error, NotAdmitted)
+            else Availability.INCOMPATIBLE
+        )
+        return assess_with_rules(
+            request, registries, (), qualification_reference=f"Australian applicability unavailable: {error}",
+            absent_zone_availability={(method, season): state for method in methods for season in seasons}, base=base
+        )
+    options = case_options
+    if default_options is not None:
+        if default_options.route is FactorRoute.MANUAL and len(seasons) != 1:
+            raise ValueError("Separate explicitly selected seasons are required for manual factor replay")
+        options = {
+            (rule.method, rule.season, rule.zone_id): default_options
+            for rule in loaded.rules
+            if rule.method in methods and rule.season in seasons and rule.method in (Method.GSDM, Method.GTSMR)
+        }
+    return assess_with_rules(
+        request, registries, loaded.rules, qualification_reference=loaded.qualification_reference,
+        case_options=options, base=base, automatic_gsdm_limit=True
+    )

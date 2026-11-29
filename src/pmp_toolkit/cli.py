@@ -121,6 +121,8 @@ class _Arguments(Namespace):
     resource: str | None
     request: Path
     route: str
+    qualification: Path | None
+    qualification_sha256: str | None
     area_evidence: str
     zone: str | None
     factor_policy: str
@@ -329,6 +331,31 @@ def _calculate(args: _Arguments) -> int:
     run = _run_candidate(args, _read_request(path), path.parent)
     _print_json(_candidate_record(run))
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
+
+
+def _assess(args: _Arguments) -> int:
+    from pmp_toolkit.gis.bom_rules import assess_australian
+
+    path = args.request.expanduser().absolute()
+    request = _read_request(path)
+    if (args.qualification is None) != (args.qualification_sha256 is None):
+        raise ValueError("Supply both the applicability qualification and its independently reviewed digest")
+    if (args.route is None) != (args.area_evidence is None):
+        raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
+    options = None if args.route is None else CandidateOptions(FactorRoute(args.route), args.area_evidence)
+    run = assess_australian(
+        request,
+        _open_registries(args, request.packs),
+        None if args.qualification is None else _input_bytes(args.qualification),
+        expected_sha256=args.qualification_sha256,
+        default_options=options,
+        base=path.parent,
+    )
+    _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
+    if options is None:
+        return 0 if any(case.applicability.value == "applicable" for case in run.result.cases) else 8
+    applicable = [case for case in run.result.cases if case.applicability.value == "applicable"]
+    return 0 if applicable and all(case.calculation is CalculationStatus.COMPUTED for case in applicable) else 8
 
 
 def _batch(args: _Arguments) -> int:
@@ -540,6 +567,13 @@ def _parser() -> ArgumentParser:
     calculate = commands.add_parser("calculate", help="replay a preliminary candidate; eligibility is not assessed")
     calculate.add_argument("request", type=Path)
     _candidate_options(calculate)
+    assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
+    assess.add_argument("request", type=Path)
+    _selection_options(assess)
+    assess.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
+    assess.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
+    assess.add_argument("--route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value])
+    assess.add_argument("--area-evidence")
     batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
     batch.add_argument("request", type=Path)
     _candidate_options(batch)
@@ -621,6 +655,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             _inspect(args)
         elif args.command == "calculate":
             return _calculate(args)
+        elif args.command == "assess":
+            return _assess(args)
         elif args.command == "batch":
             return _batch(args)
         elif args.command == "envelope":

@@ -25,6 +25,7 @@ from pmp_toolkit.core.models import (
     Method,
     MethodCaseResult,
     PackReference,
+    ParameterValue,
     PointAreaCatchment,
     ResourceReference,
     ReviewStatus,
@@ -460,6 +461,7 @@ def assess_with_rules(
     case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
     absent_zone_availability: Mapping[tuple[Method, Season], Availability] | None = None,
     base: Path = Path("."),
+    automatic_gsdm_limit: bool = False,
 ) -> RuleAssessmentRun:
     """Evaluate all caller-qualified rules; calculate only explicitly configured applicable cases.
 
@@ -580,12 +582,26 @@ def assess_with_rules(
                     for (other_method, other_season, _), other in options.items()
                 ):
                     raise ValueError("Separate requests are required for seasonal manual factor overrides")
+                selected_overrides = tuple(item for item in request.overrides if item.method in (None, method))
+                if method is Method.GSDM and automatic_gsdm_limit and not any(
+                    item.parameter.parameter_id == "maximum_duration_s" for item in selected_overrides
+                ):
+                    # The largest applicable requested duration is a conservative
+                    # engine validation bound, not a claimed exact geographic maximum.
+                    selected_overrides = (
+                        *selected_overrides,
+                        ManualOverride(
+                            ParameterValue("maximum_duration_s", max(applicable), "s", qualification_reference),
+                            "Conservative bound from applicable duration decisions",
+                            Method.GSDM,
+                        ),
+                    )
                 case_request = replace(
                     request,
                     methods=(method,),
                     seasons=(season,),
                     durations_s=applicable,
-                    overrides=tuple(item for item in request.overrides if item.method in (None, method)),
+                    overrides=selected_overrides,
                 )
                 run = _calculate_candidate(case_request, registries, option, base=base, resolved=resolved)
                 candidates.append((case_id, run))

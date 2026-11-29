@@ -4,6 +4,7 @@
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass
 from math import isfinite
+from typing import Protocol
 
 from shapely.geometry.base import BaseGeometry
 
@@ -14,6 +15,14 @@ from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, ResolvedCatchment, t
 def _require_type(value: object, expected: type[object], name: str) -> None:
     if type(value) is not expected:
         raise ValueError(f"{name} must be a {expected.__name__}")
+
+
+class DurationConstraint(Protocol):
+    """Additional source-qualified duration condition for an otherwise applicable polygon."""
+
+    def evaluate(
+        self, polygon: Polygonal, duration_s: int, uncertainty_m: float
+    ) -> tuple[Applicability, str]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +39,7 @@ class ZoneRule:
     max_area_km2: float
     boundary_uncertainty_m: float
     resource: ResourceReference
+    duration_constraint: DurationConstraint | None = None
 
     def __post_init__(self) -> None:
         _require_type(self.method, Method, "zone method")
@@ -131,6 +141,9 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
     if _near_boundary(polygon, rule):
         return decision(Applicability.UNCERTAIN, "boundary_contact_or_uncertainty", overlap, coverage)
     if overlap == 1.0:
+        if rule.duration_constraint is not None:
+            status, reason = rule.duration_constraint.evaluate(polygon, duration_s, rule.boundary_uncertainty_m)
+            return decision(status, reason, overlap, coverage)
         return decision(Applicability.APPLICABLE, "fully_inside_qualified_zone", overlap, coverage)
     if polygon.disjoint(rule.region):
         return decision(Applicability.NOT_APPLICABLE, "outside_qualified_zone", overlap, coverage)

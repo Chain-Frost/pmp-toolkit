@@ -25,6 +25,7 @@ PACKAGE_FILES = {
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
+    "reporting.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",
@@ -99,6 +100,8 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
+                "from pmp_toolkit.reporting import render_assessment; "
+                "assert 'No method cases recorded' in render_assessment(result).worksheet_html; "
                 "from pmp_toolkit.data.contract import SCHEMAS, read_json; "
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "

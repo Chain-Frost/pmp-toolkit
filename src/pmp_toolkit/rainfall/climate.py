@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from math import fsum, isclose, isfinite
+from math import fsum, isclose, isfinite, log
 from typing import cast
 
 from pmp_toolkit.core.models import (
@@ -14,6 +14,7 @@ from pmp_toolkit.core.models import (
     ReviewStatus,
     Season,
 )
+from pmp_toolkit.rainfall.temporal import RainfallInterval, RainfallSeries
 
 # ARR v4.2 Table 1.6.5 duration classes, not a bundled rate table.
 RATE_NODES_S = (3600, 5400, 7200, 10800, 16200, 21600, 32400, 43200, 64800, 86400)
@@ -313,6 +314,38 @@ class ProjectionTable:
 
 
 @dataclass(frozen=True, slots=True)
+class RateBracket:
+    """Development-only log-duration interpolation between published neighbours."""
+
+    lower: RateRow
+    upper: RateRow
+    fraction: float
+
+
+def approximate_rate(rates: RateTable, duration_s: int) -> tuple[RateRow, RateBracket]:
+    """Piecewise linear in log(duration); not an ARR-prescribed formula."""
+    require_instance(rates, RateTable, "rate table")
+    require_positive_int(duration_s, "storm duration")
+    for left, right in zip(rates.rows, rates.rows[1:]):
+        if left.duration_s < duration_s < right.duration_s:
+            fraction = log(duration_s / left.duration_s) / log(right.duration_s / left.duration_s)
+
+            def interpolate(a: float, b: float) -> float:
+                return (1 - fraction) * a + fraction * b
+
+            return (
+                RateRow(
+                    duration_s,
+                    interpolate(left.lower, right.lower),
+                    interpolate(left.central, right.central),
+                    interpolate(left.upper, right.upper),
+                ),
+                RateBracket(left, right, fraction),
+            )
+    raise ValueError("Approximation requires a duration strictly between published nodes")
+
+
+@dataclass(frozen=True, slots=True)
 class ScenarioDepth:
     historical: HistoricalDepth
     warming: Warming
@@ -323,6 +356,8 @@ class ScenarioDepth:
     multiplier: float
     depth_mm: float
     development_only: bool
+    approximation_evidence: Evidence | None = None
+    rate_bracket: RateBracket | None = None
 
 
 def require_review(evidence: tuple[Evidence, ...], development_only: bool) -> None:
@@ -340,6 +375,7 @@ def calculate_scenario(
     choice: RateChoice,
     *,
     development_only: bool = False,
+    approximation_evidence: Evidence | None = None,
 ) -> ScenarioDepth:
     """Apply the ARR compound equation once, without modifying the historical case."""
     require_instance(historical, HistoricalDepth, "unscaled historical depth")
@@ -350,7 +386,19 @@ def calculate_scenario(
         evidence += (warming.offset_evidence,)
     require_review(evidence, development_only)
     delta = warming.relative_to(historical.baseline)
-    row = rates.lookup(historical.estimate.duration_s)
+    duration = historical.estimate.duration_s
+    bracket: RateBracket | None = None
+    if approximation_evidence is not None:
+        require_instance(approximation_evidence, Evidence, "approximation evidence")
+        if not development_only:
+            raise ValueError("Log-duration rate approximation is development-only pending independent review")
+    if approximation_evidence is not None and RATE_NODES_S[0] < duration < RATE_NODES_S[-1]:
+        if duration not in RATE_NODES_S:
+            row, bracket = approximate_rate(rates, duration)
+        else:
+            row = rates.lookup(duration)
+    else:
+        row = rates.lookup(duration)
     rate = row.select(choice)
     try:
         multiplier = (1 + rate / 100) ** delta
@@ -359,7 +407,19 @@ def calculate_scenario(
     depth = historical.depth_mm * multiplier
     require_number(multiplier, "climate factor")
     require_number(depth, "scenario depth", nonnegative=True)
-    return ScenarioDepth(historical, warming, rates, row, choice, delta, multiplier, depth, development_only)
+    return ScenarioDepth(
+        historical,
+        warming,
+        rates,
+        row,
+        choice,
+        delta,
+        multiplier,
+        depth,
+        development_only,
+        approximation_evidence,
+        bracket,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -455,6 +515,7 @@ def envelope_crossings(scenarios: tuple[ScenarioDepth, ...]) -> tuple[tuple[int,
             or item.rate_choice != first.rate_choice
             or item.rates != first.rates
             or item.development_only != first.development_only
+            or item.approximation_evidence != first.approximation_evidence
         ):
             raise ValueError("Envelope must compare one historical case and scenario")
     crossings: list[tuple[int, int]] = []
@@ -489,6 +550,7 @@ def calculate_assessment_scenario(
     *,
     durations_s: tuple[int, ...] | None = None,
     development_only: bool = False,
+    approximation_evidence: Evidence | None = None,
 ) -> AssessmentScenario:
     """Calculate a separate case projection, with no re-execution or adoption."""
     require_instance(assessment, AssessmentResult, "historical assessment")
@@ -511,7 +573,67 @@ def calculate_assessment_scenario(
             rates,
             choice,
             development_only=development_only,
+            approximation_evidence=approximation_evidence,
         )
         for duration in sorted(durations_s)
     )
     return AssessmentScenario(assessment, case_id, result, envelope_crossings(result))
+
+
+@dataclass(frozen=True, slots=True)
+class ScenarioRainfallSeries:
+    """Keep original gross series, time/selection identity and scenario distinct."""
+
+    scenario: ScenarioDepth
+    historical: RainfallSeries
+    intervals: tuple[RainfallInterval, ...]
+
+    @property
+    def gross_depth_mm(self) -> float:
+        return self.scenario.depth_mm
+
+
+def scale_temporal_series(scenario: ScenarioDepth, historical: RainfallSeries) -> ScenarioRainfallSeries:
+    """Scale existing increments once using the full event-duration factor."""
+    require_instance(scenario, ScenarioDepth, "scenario")
+    require_instance(historical, RainfallSeries, "unscaled historical rainfall series")
+    selection = historical.selection
+    source = scenario.historical
+    duration = source.estimate.duration_s
+    if (
+        selection.duration_seconds != duration
+        or selection.method is not source.method
+        or (selection.season is not None and selection.season is not source.season.kind)
+        or (selection.season is None and source.method is not Method.GSDM)
+    ):
+        raise ValueError("Historical series method, season or duration differs from scenario")
+    _closure(historical.gross_depth_mm, source.depth_mm)
+    require_items(historical.intervals, RainfallInterval, "historical intervals")
+    scaled = scale_storm(scenario, tuple(row.depth_mm for row in historical.intervals))
+    previous_end = 0
+    previous_fraction = 0.0
+    output: list[RainfallInterval] = []
+    for row, depth in zip(historical.intervals, scaled.scenario_mm, strict=True):
+        require_instance(row.start_seconds, int, "interval start")
+        require_positive_int(row.end_seconds, "interval end")
+        if row.start_seconds != previous_end or not previous_end < row.end_seconds <= duration:
+            raise ValueError("Historical intervals must form a contiguous event")
+        cumulative = selection.pattern.cumulative_at(row.end_seconds / duration)
+        _closure(row.fraction, cumulative - previous_fraction)
+        _closure(row.depth_mm, historical.gross_depth_mm * row.fraction)
+        _closure(row.cumulative_depth_mm, historical.gross_depth_mm * cumulative)
+        output.append(
+            RainfallInterval(
+                row.start_seconds,
+                row.end_seconds,
+                row.fraction,
+                depth,
+                row.cumulative_depth_mm * scenario.multiplier,
+            )
+        )
+        previous_end = row.end_seconds
+        previous_fraction = cumulative
+    if previous_end != duration:
+        raise ValueError("Historical intervals must span the full event")
+    _closure(output[-1].cumulative_depth_mm, scenario.depth_mm)
+    return ScenarioRainfallSeries(scenario, historical, tuple(output))

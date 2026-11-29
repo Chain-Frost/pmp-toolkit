@@ -22,7 +22,7 @@ can run different warming cases rather than implying a joint confidence interval
 ARR Book 1 v4.2 chapter 6 §6.4.1 Eq. 1.6.1, Tables 1.6.1/1.6.5,
 §6.7 and the August 2024 FAQ (see RESEARCH_EXISTING_PMP.md §11) establish
 the compound factor. Duration classes at <=1 h and >=24 h are defined bands,
-not extrapolation; unsupported intermediate durations including 2.5 h refuse.
+not extrapolation; unsupported intermediate durations including 2.5 h refuse by default.
 The historical period is explicit; 1961–1990 is a possible documented baseline
 under the FAQ, not a default. No source values are supplied implicitly. Unreviewed
 inputs require explicit development-only mode; a caller's review reference is
@@ -115,3 +115,41 @@ all durations. Keep the original assessment and its method/season/zone,
 resource and adoption provenance intact. An unreviewed assessment requires
 development mode. No mutation of the common schema, no automatic scenario
 adoption and no rerun of baseline engines. Scenario crossings remain visible.
+
+
+## Unlisted duration research candidate
+
+The optional `approximation_evidence` argument selects piecewise linear
+interpolation of each rainfall-rate bound against log(duration) strictly
+between neighbouring published nodes. It requires explicit development-only
+mode even with a supplied review locator, never extrapolates and retains
+both source rows and the interpolation fraction. Published nodes and defined
+outer duration bands are unchanged. It is not a published ARR formula.
+
+A separate desk calculation from the rendered ARR v4.2 Table 1.6.5 and
+Table 1.6.1 endpoints withheld each of the eight intermediate nodes, then
+interpolated the adjacent retained nodes. The maximum absolute errors for
+lower/central/upper rates in percentage points per degree were respectively
+0.2000/0.2667/0.5200 for linear duration and 0.0680/0.1114/0.1500 for log
+duration. For 2.5 h, the central rate was 12.3 (linear) or approximately
+12.24966 (log); a 380 mm hypothetical depth and 2.4°C incremental warming
+gave 501.990 and 501.450 mm respectively. This is an approximation sensitivity
+check, not independent scientific acceptance or proof of the underlying
+publisher equation. Do not tune to a storm result. Require #20 disposition
+before enabling non-development interpolation.
+
+DCCEEW's [2026 ready reckoner](https://www.dcceew.gov.au/climate-change/policy/climate-science/climate-change-flood-risk)
+is explicitly a screening tool, not a replacement for detailed ARR
+assessment. A web fetch of the linked rainfall XLSX returned unsupported
+content type and a direct download attempt could not resolve the host;
+no workbook formula was inspected or claimed. Retain this as a possible
+secondary comparison, not a prerequisite to the reviewed approximation.
+
+`scale_temporal_series` accepts an existing unscaled RainfallSeries and
+one matching scenario, verifies event duration, method/season, contiguous
+integer-second intervals, pattern fractions, cumulative depth and total
+gross rainfall. The result preserves the original selection, edges, fractions
+and dry intervals; the full-duration factor is applied to existing depths
+once, including a shortened final interval. A ScenarioRainfallSeries is not
+an accepted historical input. No temporal front-loading, losses or baseline
+re-execution.

@@ -35,8 +35,10 @@ from pmp_toolkit.rainfall.climate import (
     calculate_scenario,
     envelope_crossings,
     scale_storm,
+    scale_temporal_series,
 )
 from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth
+from pmp_toolkit.rainfall.temporal import RainfallSeries, SelectedPattern, TemporalPattern, rainfall_series
 
 EVIDENCE = Evidence("invented inputs", "test")
 BASELINE = Period(1961, 1990)
@@ -199,3 +201,74 @@ def test_winter_epw_route_and_boundaries() -> None:
         Moisture.from_annual_mean(mean)
     with pytest.raises(ValueError):
         Moisture.from_winter_mean(mean, eligibility_reference="")
+
+
+def test_explicit_log_duration_approximation() -> None:
+    table = rates()
+    modified = replace(
+        table,
+        rows=tuple(RateRow(row.duration_s, 4, 10, 16) if row.duration_s == 10800 else row for row in table.rows),
+    )
+    baseline = historical(9000, 380, Method.GSDM)
+    result = calculate_scenario(
+        baseline,
+        warming(),
+        modified,
+        RateChoice.CENTRAL,
+        development_only=True,
+        approximation_evidence=EVIDENCE,
+    )
+    assert result.rate_bracket is not None
+    assert result.rate_bracket.lower.duration_s == 7200
+    assert result.rate_bracket.upper.duration_s == 10800
+    assert result.rate_bracket.fraction == pytest.approx(0.5503397132132085)
+    assert result.rate_row.central == pytest.approx(10.899320573573583)
+    assert result.depth_mm == pytest.approx(487.0941589262211, rel=1e-12)
+    exact = calculate_scenario(
+        historical(7200),
+        warming(),
+        modified,
+        RateChoice.CENTRAL,
+        development_only=True,
+        approximation_evidence=EVIDENCE,
+    )
+    assert exact.rate_bracket is None
+    assert exact.rate_row == modified.lookup(7200)
+    reviewed = Evidence("manual inputs", "test", "review fixture")
+    with pytest.raises(ValueError, match="development-only"):
+        calculate_scenario(
+            replace(baseline, evidence=reviewed),
+            replace(warming(), evidence=reviewed),
+            replace(modified, evidence=reviewed),
+            RateChoice.CENTRAL,
+            approximation_evidence=reviewed,
+        )
+
+
+def test_typed_temporal_scaling_and_no_double_application() -> None:
+    scenario = calculate_scenario(
+        historical(3600, 300, Method.GSDM),
+        warming(),
+        rates(),
+        RateChoice.CENTRAL,
+        development_only=True,
+    )
+    pattern = TemporalPattern("test", "gsdm", None, None, "invented", (0, 0.25, 0.5, 1), (0, 0.5, 0.5, 1))
+    selection = SelectedPattern(Method.GSDM, None, None, 3600, 100, pattern)
+    original = rainfall_series(selection, 300, 900)
+    result = scale_temporal_series(scenario, original)
+    assert result.historical is original
+    assert [row.fraction for row in result.intervals] == [row.fraction for row in original.intervals]
+    assert [(row.start_seconds, row.end_seconds) for row in result.intervals] == [
+        (row.start_seconds, row.end_seconds) for row in original.intervals
+    ]
+    assert result.intervals[1].depth_mm == 0
+    assert result.gross_depth_mm == scenario.depth_mm
+    assert sum(row.depth_mm for row in result.intervals) == pytest.approx(scenario.depth_mm)
+    shortened = scale_temporal_series(scenario, rainfall_series(selection, 300, 1000))
+    assert shortened.intervals[-1].start_seconds == 3000
+    assert shortened.intervals[-1].end_seconds == 3600
+    with pytest.raises(ValueError, match="unscaled historical"):
+        scale_temporal_series(scenario, cast(RainfallSeries, result))
+    with pytest.raises(ValueError, match="contiguous"):
+        scale_temporal_series(scenario, replace(original, intervals=tuple(reversed(original.intervals))))

@@ -1,0 +1,359 @@
+"""Prepared temporal pattern selection and mass-conserving gross rainfall."""
+
+from bisect import bisect_left
+from dataclasses import dataclass
+from math import fsum, isclose, isfinite
+from typing import cast
+
+from pmp_toolkit.core.models import Method, ResourceReference, SeasonKind
+from pmp_toolkit.data.contract import IncompatibleResource
+from pmp_toolkit.data.registry import Registry
+
+SCHEMA = "pmp.temporal-v1"
+RESOURCE_IDS = {
+    "gsdm.temporal": (Method.GSDM, None),
+    "gtsmr.temporal.coastal": (Method.GTSMR, "coastal"),
+    "gtsmr.temporal.inland": (Method.GTSMR, "inland"),
+    "gtsmr.temporal.swwa": (Method.GTSMR, "swwa"),
+}
+_STANDARD_DURATIONS = (43200, 86400, 129600, 172800, 259200, 345600, 432000)
+
+
+def _number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Expected a finite number")
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError("Expected a finite number") from exc
+    if not isfinite(result):
+        raise ValueError("Expected a finite number")
+    return result
+
+
+def _seconds(value: object) -> int:
+    if type(value) is not int or value <= 0:
+        raise ValueError("Duration and timestep must be positive integer seconds")
+    return value
+
+
+def _text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a nonblank string")
+    return value
+
+
+def _record(value: object, keys: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("Expected a JSON object")
+    record = cast(dict[str, object], value)
+    if record.keys() != set(keys.split()):
+        raise ValueError(f"Unexpected or missing fields: {record.keys() ^ set(keys.split())}")
+    return record
+
+
+def _check_tuple(value: object) -> None:
+    if not isinstance(value, tuple):
+        raise ValueError("Pattern axes must be immutable tuples")
+
+
+def _array(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError("Expected a JSON array")
+    return cast(list[object], value)
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalPattern:
+    pattern_id: str
+    kind: str
+    standard_area_km2: float | None
+    source_duration_seconds: int | None
+    source_locator: str
+    time_fractions: tuple[float, ...]
+    cumulative_fractions: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        _text(self.pattern_id)
+        _text(self.source_locator)
+        if self.kind not in ("gsdm", "avm", "individual", "alternative_12h"):
+            raise ValueError("Unsupported pattern kind")
+        if self.standard_area_km2 is not None and _number(self.standard_area_km2) <= 0:
+            raise ValueError("Standard area must be positive")
+        if self.source_duration_seconds is not None:
+            _seconds(self.source_duration_seconds)
+        times, depths = self.time_fractions, self.cumulative_fractions
+        _check_tuple(times)
+        _check_tuple(depths)
+        if len(times) != len(depths) or len(times) < 2:
+            raise ValueError("Pattern axes must have equal length and at least two nodes")
+        if any(not 0 <= _number(v) <= 1 for v in (*times, *depths)):
+            raise ValueError("Pattern fractions must lie in [0, 1]")
+        if (times[0], times[-1], depths[0], depths[-1]) != (0, 1, 0, 1):
+            raise ValueError("Both axes must start at zero and end at one")
+        if any(b <= a for a, b in zip(times, times[1:])):
+            raise ValueError("Time fractions must increase strictly")
+        if any(b < a for a, b in zip(depths, depths[1:])):
+            raise ValueError("Cumulative rainfall must not decrease")
+
+    def cumulative_at(self, time_fraction: float) -> float:
+        """Piecewise-linear cumulative interpolation; no extrapolation."""
+        t = _number(time_fraction)
+        if not 0 <= t <= 1:
+            raise ValueError("Time fraction must lie in [0, 1]")
+        i = bisect_left(self.time_fractions, t)
+        if self.time_fractions[i] == t:
+            return self.cumulative_fractions[i]
+        left, right = self.time_fractions[i - 1 : i + 1]
+        low, high = self.cumulative_fractions[i - 1 : i + 1]
+        return min(high, max(low, low + (high - low) * ((t - left) / (right - left))))
+
+
+@dataclass(frozen=True, slots=True)
+class PatternGroup:
+    season: SeasonKind | None
+    duration_seconds: int | None
+    standard_areas_km2: tuple[float, ...]
+    patterns: tuple[TemporalPattern, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PatternCatalog:
+    method: Method
+    zone: str | None
+    groups: tuple[PatternGroup, ...]
+
+    def __post_init__(self) -> None:
+        if type(self.method) is not Method or self.method not in (Method.GSDM, Method.GTSMR) or not self.groups:
+            raise ValueError("Unsupported or empty temporal catalogue")
+        if self.method is Method.GSDM and self.zone is not None:
+            raise ValueError("GSDM uses a normalised, zone-independent pattern")
+        if self.method is Method.GTSMR and self.zone not in ("coastal", "inland", "swwa"):
+            raise ValueError("Unsupported GTSMR zone")
+        keys: set[tuple[SeasonKind | None, int | None]] = set()
+        for group in self.groups:
+            key = (group.season, group.duration_seconds)
+            if key in keys:
+                raise ValueError("Duplicate duration/season group")
+            keys.add(key)
+            areas = group.standard_areas_km2
+            if not group.patterns:
+                raise ValueError("Empty pattern group")
+            if self.method is Method.GSDM:
+                if key != (None, None) or areas or len(group.patterns) != 1:
+                    raise ValueError("GSDM requires one normalised pattern")
+            else:
+                self._validate_gtsmr(group)
+            seen: set[tuple[float | None, str]] = set()
+            for pattern in group.patterns:
+                if self.method is Method.GSDM:
+                    if (
+                        pattern.kind != "gsdm"
+                        or pattern.standard_area_km2 is not None
+                        or pattern.source_duration_seconds is not None
+                    ):
+                        raise ValueError("Invalid GSDM pattern metadata")
+                else:
+                    if pattern.standard_area_km2 not in areas:
+                        raise ValueError("Pattern area not on the declared standard-area axis")
+                    if group.duration_seconds == 43200:
+                        if pattern.kind != "alternative_12h":
+                            raise ValueError("12-hour alternatives must be explicitly prepared")
+                    elif (
+                        pattern.kind not in ("avm", "individual")
+                        or pattern.source_duration_seconds != group.duration_seconds
+                    ):
+                        raise ValueError("Invalid native GTSMR pattern kind or source duration")
+                    if self.zone == "swwa" and pattern.kind == "avm":
+                        raise ValueError("SW WA winter has no AVM")
+                identity = (pattern.standard_area_km2, pattern.pattern_id)
+                if identity in seen:
+                    raise ValueError("Duplicate pattern identity")
+                seen.add(identity)
+
+    def _validate_gtsmr(self, group: PatternGroup) -> None:
+        if group.season not in (SeasonKind.ANNUAL, SeasonKind.SUMMER, SeasonKind.WINTER):
+            raise ValueError("GTSMR requires explicit annual, summer or winter source season")
+        if self.zone == "swwa" and group.season is not SeasonKind.WINTER:
+            raise ValueError("SW WA group must be winter")
+        if self.zone == "inland" and group.season is SeasonKind.WINTER:
+            raise ValueError("Inland winter is unsupported")
+        if group.duration_seconds not in _STANDARD_DURATIONS:
+            raise ValueError("Unsupported GTSMR duration")
+        if group.duration_seconds == 432000 and (self.zone != "coastal" or group.season is SeasonKind.WINTER):
+            raise ValueError("120 hours is restricted to the coastal annual/summer group")
+        areas = group.standard_areas_km2
+        if not areas or any(not 0 < _number(a) <= 150000 for a in areas):
+            raise ValueError("Invalid standard-area axis")
+        if any(b <= a for a, b in zip(areas, areas[1:])):
+            raise ValueError("Standard areas must increase strictly")
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedPattern:
+    method: Method
+    zone: str | None
+    season: SeasonKind | None
+    duration_seconds: int
+    catchment_area_km2: float
+    pattern: TemporalPattern
+    resource: ResourceReference | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RainfallInterval:
+    start_seconds: int
+    end_seconds: int
+    fraction: float
+    depth_mm: float
+    cumulative_depth_mm: float
+
+
+@dataclass(frozen=True, slots=True)
+class RainfallSeries:
+    selection: SelectedPattern
+    gross_depth_mm: float
+    intervals: tuple[RainfallInterval, ...]
+
+
+def decode_temporal(value: object) -> PatternCatalog:
+    """Decode a canonical prepared v1 JSON payload; never read original workbooks."""
+    root = _record(value, "method zone groups")
+    groups: list[PatternGroup] = []
+    for raw_group in _array(root["groups"]):
+        group = _record(raw_group, "season duration_seconds standard_areas_km2 patterns")
+        patterns: list[TemporalPattern] = []
+        for raw_pattern in _array(group["patterns"]):
+            p = _record(
+                raw_pattern,
+                "pattern_id kind standard_area_km2 source_duration_seconds source_locator "
+                "time_fractions cumulative_fractions",
+            )
+            patterns.append(
+                TemporalPattern(
+                    _text(p["pattern_id"]),
+                    _text(p["kind"]),
+                    None if p["standard_area_km2"] is None else _number(p["standard_area_km2"]),
+                    None if p["source_duration_seconds"] is None else _seconds(p["source_duration_seconds"]),
+                    _text(p["source_locator"]),
+                    tuple(_number(v) for v in _array(p["time_fractions"])),
+                    tuple(_number(v) for v in _array(p["cumulative_fractions"])),
+                )
+            )
+        groups.append(
+            PatternGroup(
+                None if group["season"] is None else SeasonKind(_text(group["season"])),
+                None if group["duration_seconds"] is None else _seconds(group["duration_seconds"]),
+                tuple(_number(v) for v in _array(group["standard_areas_km2"])),
+                tuple(patterns),
+            )
+        )
+    return PatternCatalog(
+        Method(_text(root["method"])),
+        None if root["zone"] is None else _text(root["zone"]),
+        tuple(groups),
+    )
+
+
+def select_pattern(
+    catalog: PatternCatalog,
+    *,
+    duration_seconds: int,
+    catchment_area_km2: float,
+    pattern_id: str,
+    season: SeasonKind | None = None,
+    standard_area_km2: float | None = None,
+    resource: ResourceReference | None = None,
+) -> SelectedPattern:
+    """Select the nearest declared standard area, then an exact pattern identity.
+
+    Geographic method applicability and adopted depth are the caller's responsibility.
+    Exact midpoint ties require an explicit engineering decision rather than silent selection.
+    """
+    duration = _seconds(duration_seconds)
+    area = _number(catchment_area_km2)
+    _text(pattern_id)
+    if season is not None and type(season) is not SeasonKind:
+        raise ValueError("Season must be an explicit SeasonKind")
+    if catalog.method is Method.GSDM:
+        if standard_area_km2 is not None:
+            raise ValueError("GSDM has no standard-area selection")
+        if not 900 <= duration <= 21600 or not 0 <= area <= 1000:
+            raise ValueError("Outside the GSDM outer area/duration domain")
+        group = catalog.groups[0]
+        standard_area = None
+    else:
+        if not 1 <= area <= 150000:
+            raise ValueError("Outside the GTSMR area domain")
+        matches = tuple(g for g in catalog.groups if g.duration_seconds == duration and g.season == season)
+        if len(matches) != 1:
+            raise ValueError("Unsupported duration/season group")
+        group = matches[0]
+        distance = min(abs(a - area) for a in group.standard_areas_km2)
+        nearest = tuple(a for a in group.standard_areas_km2 if abs(a - area) == distance)
+        if standard_area_km2 is not None:
+            standard_area = _number(standard_area_km2)
+            if standard_area not in nearest:
+                raise ValueError("Explicit standard area must be a nearest area")
+        elif len(nearest) != 1:
+            raise ValueError("Equidistant standard areas require explicit selection")
+        else:
+            standard_area = nearest[0]
+    patterns = tuple(p for p in group.patterns if p.pattern_id == pattern_id and p.standard_area_km2 == standard_area)
+    if len(patterns) != 1:
+        raise ValueError("Pattern unavailable at selected standard area")
+    return SelectedPattern(catalog.method, catalog.zone, season, duration, area, patterns[0], resource)
+
+
+def load_pattern(
+    registry: Registry,
+    resource_id: str,
+    *,
+    duration_seconds: int,
+    catchment_area_km2: float,
+    pattern_id: str,
+    season: SeasonKind | None = None,
+    standard_area_km2: float | None = None,
+) -> SelectedPattern:
+    """Select a pattern from a verified installed profile, retaining its reference."""
+    if resource_id not in RESOURCE_IDS:
+        raise IncompatibleResource(f"Unsupported temporal resource: {resource_id}")
+    catalog = registry.json_lookup(resource_id, SCHEMA, decode_temporal)
+    if (catalog.method, catalog.zone) != RESOURCE_IDS[resource_id]:
+        raise IncompatibleResource("Temporal resource identity does not match payload")
+    return select_pattern(
+        catalog,
+        duration_seconds=duration_seconds,
+        catchment_area_km2=catchment_area_km2,
+        pattern_id=pattern_id,
+        season=season,
+        standard_area_km2=standard_area_km2,
+        resource=registry.reference(resource_id),
+    )
+
+
+def rainfall_series(selection: SelectedPattern, gross_depth_mm: float, timestep_seconds: int) -> RainfallSeries:
+    """Distribute an already chosen gross depth, preserving duration and cumulative shape.
+
+    A nondividing timestep produces a shorter final interval. No climate rate,
+    loss, area reduction or pattern transformation is applied here.
+    """
+    depth = _number(gross_depth_mm)
+    if depth < 0:
+        raise ValueError("Gross depth must be nonnegative")
+    duration = _seconds(selection.duration_seconds)
+    step = _seconds(timestep_seconds)
+    result: list[RainfallInterval] = []
+    previous = 0.0
+    for start in range(0, duration, step):
+        end = min(start + step, duration)
+        current = selection.pattern.cumulative_at(end / duration)
+        fraction = current - previous
+        increment = depth * fraction
+        if fraction < 0 or (depth > 0 and fraction > 0 and increment == 0):
+            raise ValueError("Rainfall increment is not representable")
+        result.append(RainfallInterval(start, end, fraction, increment, depth * current))
+        previous = current
+    if not isclose(fsum(row.depth_mm for row in result), depth, rel_tol=1e-12, abs_tol=0):
+        raise ValueError("Gross rainfall mass does not close")
+    return RainfallSeries(selection, depth, tuple(result))

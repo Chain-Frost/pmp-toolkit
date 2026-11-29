@@ -21,6 +21,7 @@ PACKAGE_FILES = {
     "methods/gtsmr.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
+    "rainfall/temporal.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",

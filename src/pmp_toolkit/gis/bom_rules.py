@@ -46,6 +46,8 @@ ZONE_ID = "bom.pmp.method-zones"
 ZONE_SCHEMA = "bom.pmp.method-zones-v1"
 LIMIT_ID = "bom.gsdm.duration-limits"
 LIMIT_SCHEMA = "bom.gsdm.duration-limits-v1"
+RULE_ID = "bom.pmp.applicability-rules"
+RULE_SCHEMA = "bom.pmp.applicability-rules-v1"
 SOURCE_CRS = "EPSG:4283"
 THREE_HOURS = 10_800
 SIX_HOURS = 21_600
@@ -101,7 +103,7 @@ class ExternalDomain:
 @dataclass(frozen=True, slots=True)
 class Qualification:
     reference: str
-    manifest_sha256: str
+    manifest_sha256: str | None
     geopackage_sha256: str
     features: tuple[FeatureBinding, ...]
     zone_uncertainty_m: float
@@ -116,7 +118,7 @@ class Qualification:
 @dataclass(frozen=True, slots=True)
 class AustralianRules:
     rules: tuple[ZoneRule, ...]
-    resources: tuple[ResourceReference, ResourceReference]
+    resources: tuple[ResourceReference, ...]
     qualification_reference: str
 
 
@@ -193,11 +195,9 @@ def _external(value: object) -> ExternalDomain:
     )
 
 
-def _qualification(data: bytes, expected_sha256: str) -> Qualification:
-    if sha256(data).hexdigest() != expected_sha256:
-        raise NotAdmitted("Applicability qualification does not match its independently supplied SHA-256")
+def _qualification(value: object) -> Qualification:
     item = _object(
-        read_json(data),
+        value,
         {
             "schema_version",
             "review",
@@ -241,7 +241,7 @@ def _qualification(data: bytes, expected_sha256: str) -> Qualification:
         raise ValueError("Duplicate external applicability domains")
     return Qualification(
         _text(item["review"]),
-        _text(item["vector_manifest_sha256"]),
+        None if item["vector_manifest_sha256"] is None else _text(item["vector_manifest_sha256"]),
         _text(item["geopackage_sha256"]),
         features,
         *uncertainty,
@@ -283,18 +283,23 @@ def _project_line(geometry: BaseGeometry) -> LineString | MultiLineString:
 
 
 def _bound_layers(
-    zones: VectorLayer, limits: VectorLayer, qualification: Qualification
+    zones: VectorLayer,
+    limits: VectorLayer,
+    qualification: Qualification,
+    qualification_resource: ResourceReference | None,
 ) -> tuple[dict[ZoneRole, Polygonal], dict[str, LineString | MultiLineString]]:
     if (zones.layer, limits.layer) != ("pmp_zones", "gsdm_limits"):
         raise IncompatibleResource("Unexpected canonical BoM vector layer names")
     if any(CRS.from_user_input(layer.crs) != CRS.from_epsg(4283) for layer in (zones, limits)):
         raise IncompatibleResource("BoM applicability requires the adopted GDA94 source assignment")
     for layer in (zones, limits):
-        if (
-            layer.resource.pack.manifest_sha256 != qualification.manifest_sha256
-            or layer.resource.sha256 != qualification.geopackage_sha256
-        ):
+        if layer.resource.sha256 != qualification.geopackage_sha256:
             raise NotAdmitted("The qualified vector snapshot differs from the selected installed resource")
+        if qualification.manifest_sha256 is None:
+            if qualification_resource is None or qualification_resource.pack != layer.resource.pack:
+                raise NotAdmitted("A qualification without a vector manifest pin must share the installed vector profile")
+        elif layer.resource.pack.manifest_sha256 != qualification.manifest_sha256:
+            raise NotAdmitted("The qualified vector manifest differs from the selected installed resource")
     if zones.resource.pack != limits.resource.pack:
         raise IncompatibleResource("Both canonical layers must belong to the same qualified profile")
     if zones.fields != ("PMP_ZONE", "Area") or limits.fields != ("GSDM_Limit",):
@@ -518,11 +523,15 @@ def _method_rules(
         tropical_coverage = validate_polygon(coverage.difference(wa))
         coastal = validate_polygon(coastal.difference(wa))
         inland = validate_polygon(inland.difference(wa))
+    # Other coastal winter estimates need special BoM material. SW WA's
+    # qualified coverage must not scientifically exclude them.
+    winter_coverage = validate_polygon(coverage.difference(coastal.difference(swwa)))
     rules: list[ZoneRule] = []
     for zone, region, season, kind in (
         ("coastal", coastal, ANNUAL, gtsmr.TableKind.COASTAL_ANNUAL),
         ("coastal", coastal, SUMMER, gtsmr.TableKind.COASTAL_ANNUAL),
         ("inland", inland, ANNUAL, gtsmr.TableKind.INLAND_ANNUAL),
+        ("inland", inland, SUMMER, gtsmr.TableKind.INLAND_ANNUAL),
         ("swwa", swwa, WINTER, gtsmr.TableKind.SWWA_WINTER),
     ):
         rules.append(
@@ -531,7 +540,7 @@ def _method_rules(
                 season,
                 zone,
                 region,
-                coverage if zone == "swwa" else tropical_coverage,
+                winter_coverage if zone == "swwa" else tropical_coverage,
                 gtsmr.standard_durations(kind),
                 1,
                 150_000,
@@ -569,16 +578,33 @@ def _method_rules(
 
 def load_australian_rules(
     registries: RegistrySet,
-    qualification_bytes: bytes,
+    qualification_bytes: bytes | None = None,
     *,
-    expected_sha256: str,
+    expected_sha256: str | None = None,
     durations_s: tuple[int, ...] | None = None,
 ) -> AustralianRules:
     """Read only explicitly admitted, exact-edition native resources; no implicit scientific admission."""
-    qualification = _qualification(qualification_bytes, expected_sha256)
+    qualification_resource: ResourceReference | None = None
+    if qualification_bytes is None and expected_sha256 is None:
+        try:
+            registry = registries.resolve(RULE_ID)
+        except MissingResource as error:
+            raise NotAdmitted("No installed or explicitly pinned applicability qualification") from error
+        qualification = registry.json_lookup(RULE_ID, RULE_SCHEMA, _qualification)
+        qualification_resource = registry.reference(RULE_ID)
+        digest = qualification_resource.sha256
+    elif qualification_bytes is not None and expected_sha256 is not None:
+        digest = sha256(qualification_bytes).hexdigest()
+        if digest != expected_sha256:
+            raise NotAdmitted("Applicability qualification does not match its independently supplied SHA-256")
+        qualification = _qualification(read_json(qualification_bytes))
+        if qualification.manifest_sha256 is None:
+            raise NotAdmitted("A sidecar qualification must bind the exact vector manifest")
+    else:
+        raise ValueError("Supply both qualification bytes and their independently reviewed digest")
     zones = read_vector(registries.resolve(ZONE_ID), ZONE_ID, ZONE_SCHEMA, fields=("PMP_ZONE", "Area"))
     limits = read_vector(registries.resolve(LIMIT_ID), LIMIT_ID, LIMIT_SCHEMA, fields=("GSDM_Limit",))
-    native, lines = _bound_layers(zones, limits, qualification)
+    native, lines = _bound_layers(zones, limits, qualification, qualification_resource)
     coverage = _union(tuple(p for role, p in native.items() if role is not ZoneRole.UNCLASSIFIED))
     rules = _method_rules(native, qualification, zones.resource)
     duration_status = "qualified controls" if qualification.controls else "three-hour floor only"
@@ -590,8 +616,9 @@ def load_australian_rules(
         duration_status = f"blocked: {error}"
     rules = (*rules, *short_rules)
     reference = (
-        f"{qualification.reference}; qualification sha256={expected_sha256}; "
-        f"vectors manifest={qualification.manifest_sha256}; GeoPackage={qualification.geopackage_sha256}; "
+        f"{qualification.reference}; qualification sha256={digest}; "
+        f"vectors manifest={zones.resource.pack.manifest_sha256}; GeoPackage={qualification.geopackage_sha256}; "
+        "coastal winter outside SW WA requires separate source qualification; "
         f"WA tropical zone={qualification.wa_tropical_zone or 'unqualified'}; "
         f"GSDM intermediate policy={qualification.distance_policy or 'unqualified'}; "
         f"GSDM duration controls={duration_status}; "
@@ -602,15 +629,18 @@ def load_australian_rules(
             for domain in qualification.external_domains
         )
     )
-    return AustralianRules(rules, (zones.resource, limits.resource), reference)
+    resources = (zones.resource, limits.resource)
+    if qualification_resource is not None:
+        return AustralianRules(rules, (*resources, qualification_resource), reference)
+    return AustralianRules(rules, resources, reference)
 
 
 def assess_australian(
     request: AssessmentRequest,
     registries: RegistrySet,
-    qualification_bytes: bytes | None,
+    qualification_bytes: bytes | None = None,
     *,
-    expected_sha256: str | None,
+    expected_sha256: str | None = None,
     case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
     default_options: CandidateOptions | None = None,
     base: Path = Path("."),
@@ -629,8 +659,6 @@ def assess_australian(
     seasons = request.seasons or (ANNUAL, WINTER)
     request = replace(request, methods=methods, seasons=seasons)
     try:
-        if qualification_bytes is None or expected_sha256 is None:
-            raise NotAdmitted("No explicitly pinned applicability qualification")
         loaded = load_australian_rules(
             registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=request.durations_s
         )
@@ -668,11 +696,14 @@ def assess_australian(
         base=base,
         automatic_gsdm_limit=True,
     )
-    # GSDM derives coverage from the method-zone layer as well as the limit lines.
-    # Retain both exact resources in the canonical case provenance.
+    # GSDM also uses method-zone coverage; all assessed cases retain the
+    # installed qualification resource if that route was selected.
     cases = tuple(
-        replace(case, resources=tuple(dict.fromkeys((*case.resources, *loaded.resources))))
-        if case.method is Method.GSDM and loaded.resources[1] in case.resources
+        replace(
+            case,
+            resources=tuple(dict.fromkeys((*case.resources, *loaded.resources))),
+        )
+        if any(resource in case.resources for resource in loaded.resources[:2])
         else case
         for case in run.result.cases
     )

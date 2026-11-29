@@ -43,17 +43,23 @@ No reference data is redistributed by this change.
 ## Qualification record, schema 1
 
 The qualification JSON is an independently reviewed policy record, not a
-new reference data provider. Supply its independently trusted SHA-256 and
-the selected installed vector profile. All keys are required, and unrecognised
-keys fail. The record is tied to the selected vector manifest digest and
-GeoPackage digest. Use `read_vector` with the named fields to inventory the
+new reference data provider. Prefer the existing pinned Registry JSON route:
+`bom.pmp.applicability-rules` / `bom.pmp.applicability-rules-v1`, JSON in the
+same vectors profile as both GeoPackage resources. The profile's trusted
+index and manifest pin the record and its source data together. To avoid a
+self-referential manifest digest, the bundled record uses null for
+`vector_manifest_sha256`; the loader verifies co-membership and records the
+actual installed manifest. For owner-local source qualification only, an
+explicit sidecar can instead bind the exact vector manifest and carry an
+independently reviewed SHA-256. All keys are required; unrecognised keys fail.
+The GeoPackage digest and exact inventory are always required. Use `read_vector` with the named fields to inventory the
 actual resource. The record must include:
 
 | Key | Meaning |
 | --- | --- |
 | schema_version | Integer 1 |
 | review | Source editions, review receipt and reviewer reference |
-| vector_manifest_sha256 | Exact installed vector manifest hash |
+| vector_manifest_sha256 | Exact installed vector manifest hash for sidecars; null only for same-profile installed rule record |
 | geopackage_sha256 | Exact shared native GeoPackage hash |
 | features | Eight records with integer `fid`, exact `label` (PMP_ZONE), numeric `area` (Area, preserve integer/real type), and reviewed `role` |
 | zone_uncertainty_m | Reviewed nonnegative zone boundary uncertainty |
@@ -102,6 +108,8 @@ points remain uncertain through the existing evaluator.
 ## Use
 
 ```sh
+pmp-toolkit assess request.json --config project.json
+# For an independently reviewed owner-local sidecar instead:
 pmp-toolkit assess request.json --config project.json \
   --qualification reviewed-rules.json --qualification-sha256 REVIEWED_SHA256
 ```
@@ -114,7 +122,10 @@ selected season. Python callers can use `assess_australian` with case-specific
 a conservative maximum of applicable requested durations, not a new source
 maximum estimate; an explicit user override may further restrict calculation.
 
-Default discovery retains all four methods and annual/winter pairs. Explicit
+Default discovery retains all four methods and annual/winter pairs. For an
+explicit summer inland case the source eligibility is retained, but the
+existing engine supports the inland annual route only. Coastal winter outside
+SW WA is unresolved, not scientifically excluded by the SW WA rule. Explicit
 method, season and duration selections are respected; default durations use
 qualified native table axes. Monthly GSDM eligibility can be queried
 explicitly, but seasonal adjustment remains separate. Missing, incompatible

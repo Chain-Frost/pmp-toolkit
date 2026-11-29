@@ -37,6 +37,8 @@ from pmp_toolkit.gis.bom_rules import (
     DISTANCE_POLICY,
     LIMIT_ID,
     LIMIT_SCHEMA,
+    RULE_ID,
+    RULE_SCHEMA,
     WINTER,
     ZONE_ID,
     ZONE_SCHEMA,
@@ -73,7 +75,7 @@ def _install(staged: Path, root: Path) -> tuple[Registry, TrustedIndex]:
     return Registry(root, trusted, allow_synthetic=True), trusted
 
 
-def _vectors(staged: Path) -> None:
+def _vectors(staged: Path, *, bundled_rules: bool = False) -> None:
     stage_synthetic(staged, VERSION, profile="vectors")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
@@ -129,16 +131,25 @@ def _vectors(staged: Path) -> None:
     other["layer"] = "gsdm_limits"
     manifest["resources"].append(other)
     manifest["files"][item["path"]] = file_digest(gpkg)
+    if bundled_rules:
+        qualification = _qualification_document(None, file_digest(gpkg)["sha256"])
+        rule_path = "resources/applicability.json"
+        (staged / rule_path).write_bytes(json_bytes(qualification))
+        rule = item.copy()
+        del rule["crs"]
+        del rule["layer"]
+        rule.update(id=RULE_ID, schema=RULE_SCHEMA, path=rule_path, format="json")
+        manifest["resources"].append(rule)
+        manifest["files"][rule_path] = file_digest(staged / rule_path)
     manifest_path.write_bytes(json_bytes(manifest))
 
 
-def _document(registry: Registry) -> dict[str, object]:
-    ref = registry.reference(ZONE_ID)
+def _qualification_document(manifest_sha256: str | None, geopackage_sha256: str) -> dict[str, object]:
     return {
         "schema_version": 1,
         "review": "invented test qualification",
-        "vector_manifest_sha256": ref.pack.manifest_sha256,
-        "geopackage_sha256": ref.sha256,
+        "vector_manifest_sha256": manifest_sha256,
+        "geopackage_sha256": geopackage_sha256,
         "features": [
             {"fid": i + 1, "label": label, "area": area, "role": role.value}
             for i, (label, area, role) in enumerate(zip(LABELS, AREAS, ROLES, strict=True))
@@ -178,7 +189,12 @@ def prepared(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dic
     staged = tmp_path / "gsdm" / "staged"
     stage_synthetic_gsdm(staged, VERSION)
     gsdm, gsdm_index = _install(staged, root)
-    return RegistrySet((vectors, gsdm)), (vector_index, gsdm_index), _document(vectors)
+    ref = vectors.reference(ZONE_ID)
+    return (
+        RegistrySet((vectors, gsdm)),
+        (vector_index, gsdm_index),
+        _qualification_document(ref.pack.manifest_sha256, ref.sha256),
+    )
 
 
 def _site(x: float, y: float, width: float = 0.03) -> GeometryCatchment:
@@ -208,6 +224,8 @@ def test_national_regions_and_transitions(
     assert _status(rules, 140.2, -29, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 141.2, -29, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
     assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
+    assert _status(rules, 140.2, -29, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.UNCERTAIN
+    assert _status(rules, 141.2, -29, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.NOT_APPLICABLE
     assert _status(rules, 142.1, -29.5, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 142.1, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
@@ -276,6 +294,25 @@ def test_unqualified_and_incompatible(
     assert all(case.availability is Availability.MISSING for case in missing.result.cases)
     no_controls = _load(registries, {**document, "gsdm_controls": [], "gsdm_distance_policy": None})
     assert _status(no_controls, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_ASSESSED
+
+
+def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    _vectors(staged, bundled_rules=True)
+    registry, _ = _install(staged, tmp_path / "installed")
+    registries = RegistrySet((registry,))
+    request = AssessmentRequest(
+        _site(140.2, -29), methods=(Method.GTSMR,), seasons=(ANNUAL,), durations_s=(86_400,)
+    )
+    run = assess_australian(request, registries)
+    coastal = next(case for case in run.result.cases if case.zone_id == "coastal")
+    assert coastal.applicability is Applicability.APPLICABLE
+    assert registry.reference(RULE_ID) in coastal.resources
+    assert registry.pack.manifest_sha256 in run.qualification_reference
+    # A detached record must not omit the exact vector manifest pin.
+    data = json_bytes(_qualification_document(None, registry.reference(ZONE_ID).sha256))
+    blocked = assess_australian(request, registries, data, expected_sha256=sha256(data).hexdigest())
+    assert all(case.availability is Availability.NOT_ADMITTED for case in blocked.result.cases)
 
 
 def test_dispatch_and_cli(

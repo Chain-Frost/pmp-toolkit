@@ -85,10 +85,16 @@ actual resource. The record must include:
 | external_domains | Reviewed GSAM/WCTas role/season/duration/area domains, or [] if not qualified |
 
 Roles: gtsmr-coastal, gtsmr-inland, swwa-winter, gsam-coastal, gsam-inland,
-coastal-transition, wa-transition, and either wctas or unclassified.
+coastal-transition, wa-transition, and one of wctas, tasmania-envelope or
+unclassified.
 These are internal semantic roles, not asserted literal source attributes.
 The eight native records, including the blank and sentinel values, must
-match exactly. External domains are objects with `role`, `season` (annual,
+match exactly. Where the reviewed blank feature identifies a Tasmania land
+envelope overlapping the Tasmanian GSAM Coastal Zone, bind it as
+`tasmania-envelope`. The WCTas rule region uses its difference with GSAM
+Coastal, following BoM HRS7 section 1 and Figure 1.2. This is a derived rule
+region. Its source feature remains intact, and the external domain still uses
+the `wctas` role. External domains are objects with `role`, `season` (annual,
 summer or winter), `durations_s` (unique positive integer seconds),
 `min_area_km2`, `max_area_km2`, and a nonblank `evidence` reference.
 Use only supported source axes; no implicit interpolation of external methods.
@@ -106,7 +112,10 @@ lines with the classified source coverage boundary, polygonizes the result
 without snapping and refuses incomplete or contradictory partitions.
 Unqualified controls permit only the conservative three-hour floor.
 The 30° S seasonal split is used only when the named line confirms that
-parallel. Do not silently move any original source features.
+parallel. The evaluator projects the qualified coverage features individually
+and applies the projected parallel to their union. Catchment containment
+remains exact and the reviewed uncertainty still applies at the boundary.
+Do not silently move any original source features.
 
 The proposed intermediate convention uses EPSG:9473 distances to adjacent
 three- and six-hour line segments. At a point, limit = 10,800 +

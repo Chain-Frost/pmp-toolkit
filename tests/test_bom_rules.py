@@ -99,7 +99,7 @@ def _vectors(staged: Path, *, bundled_rules: bool = False) -> None:
         box(140.1, -31.5, 140.9, -30.5),
         box(141.8, -29.8, 142.2, -29.2),
         box(142.8, -31.5, 143.2, -30.5),
-        box(143.1, -29.5, 143.8, -29.0),
+        box(142.9, -29.5, 143.8, -29.0),
     )
     write(
         gpkg,
@@ -271,6 +271,25 @@ def test_partial_external_qualification(
         _load(registries, {**document, "external_domains": [coastal, coastal]})
     with pytest.raises(ValueError, match="ordinary 2005 guidebook"):
         _load(registries, {**document, "external_domains": [{**coastal, "max_area_km2": 100_000}]})
+
+
+def test_tasmania_envelope_leaves_gsam_coastal_outside_wctas(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    roles = (*ROLES[:-1], ZoneRole.TASMANIA_ENVELOPE)
+    rules = _load(
+        registries,
+        {
+            **document,
+            "features": [
+                {"fid": i + 1, "label": label, "area": area, "role": role.value}
+                for i, (label, area, role) in enumerate(zip(LABELS, AREAS, roles, strict=True))
+            ],
+        },
+    )
+    assert _status(rules, 142.95, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.3, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.APPLICABLE
 
 
 def test_duration_season_and_coverage(

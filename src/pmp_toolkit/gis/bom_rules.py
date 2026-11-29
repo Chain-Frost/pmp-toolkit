@@ -66,6 +66,7 @@ class ZoneRole(StrEnum):
     COASTAL_TRANSITION = "coastal-transition"
     WA_TRANSITION = "wa-transition"
     WCTAS = "wctas"
+    TASMANIA_ENVELOPE = "tasmania-envelope"
     UNCLASSIFIED = "unclassified"
 
 
@@ -220,7 +221,7 @@ def _qualification(value: object) -> Qualification:
         raise ValueError("The reviewed native edition requires eight distinct feature IDs")
     if len({feature.role for feature in features}) != 8:
         raise ValueError("Each native feature requires a distinct reviewed role")
-    required = set(ZoneRole) - {ZoneRole.WCTAS, ZoneRole.UNCLASSIFIED}
+    required = set(ZoneRole) - {ZoneRole.WCTAS, ZoneRole.TASMANIA_ENVELOPE, ZoneRole.UNCLASSIFIED}
     if not required <= {feature.role for feature in features}:
         raise ValueError("Missing primary method or transition role")
     uncertainty = _number(item["zone_uncertainty_m"]), _number(item["duration_uncertainty_m"])
@@ -411,7 +412,8 @@ def _duration_faces(
 
 
 def _gsdm_rules(
-    native_coverage: Polygonal,
+    native_regions: tuple[Polygonal, ...],
+    projected_coverage: Polygonal,
     lines: dict[str, LineString | MultiLineString],
     qualification: Qualification,
     resource: ResourceReference,
@@ -420,39 +422,39 @@ def _gsdm_rules(
     three, six, latitude = (lines[key] for key in ("3 hour Limit Line", "6 hour Limit Line", "30° South Limit Line"))
     winter_qualified = all(float(y) == -30.0 for _, y in shapely.get_coordinates(latitude))
     faces = (
-        _duration_faces(native_coverage, three, six, qualification.controls)
-        if qualification.controls
-        else ((native_coverage, DurationBand.THREE),)
+        _duration_faces(_union(native_regions), three, six, qualification.controls) if qualification.controls else ()
     )
-    all_parts: list[Polygonal] = []
-    southern_parts: list[Polygonal] = []
+    # Clip in the rule CRS. Projecting an already noded union can invalidate
+    # almost-coincident source edges that were originally projected separately.
+    bounds = AREA_CRS.area_of_use
+    if bounds is None:
+        raise IncompatibleResource("Australian Albers has no geographic bounds")
+    southern_mask = (
+        to_area_polygon(box(bounds.west, bounds.south, bounds.east, -30), SOURCE_CRS) if winter_qualified else None
+    )
     long_parts: list[Polygonal] = []
     southern_long_parts: list[Polygonal] = []
     six_parts: list[Polygonal] = []
     intermediate: list[IntermediateFace] = []
+    southern_parts = _polygons(projected_coverage.intersection(southern_mask)) if southern_mask is not None else ()
     for face, band in faces:
-        south = _polygons(face.intersection(box(-180, -90, 180, -30))) if winter_qualified else ()
-        north = _polygons(face.intersection(box(-180, -30, 180, 90))) if winter_qualified else (face,)
-        if not _union((*south, *north)).equals(face):
-            raise IncompatibleResource("30-degree seasonal overlay does not preserve coverage")
-        south_projected = tuple(to_area_polygon(p, SOURCE_CRS) for p in south)
-        projected = (*south_projected, *(to_area_polygon(p, SOURCE_CRS) for p in north))
-        all_parts.extend(projected)
-        southern_parts.extend(south_projected)
-        if band is not DurationBand.THREE:
-            long_parts.extend(projected)
-            southern_long_parts.extend(south_projected)
+        if band is DurationBand.THREE:
+            continue
+        projected = to_area_polygon(face, SOURCE_CRS)
+        long_parts.append(projected)
+        if southern_mask is not None:
+            southern_long_parts.extend(_polygons(projected.intersection(southern_mask)))
         if band is DurationBand.SIX:
-            six_parts.extend(projected)
+            six_parts.append(projected)
         elif band is DurationBand.INTERMEDIATE:
             intermediate.append(
                 IntermediateFace(
-                    _union(projected),
+                    projected,
                     _project_line(face.boundary.intersection(three)),
                     _project_line(face.boundary.intersection(six)),
                 )
             )
-    coverage = _union(tuple(all_parts))
+    coverage = projected_coverage
     requested = {d for d in durations_s or () if dda.DURATIONS_S[0] <= d <= SIX_HOURS}
     axis = tuple(sorted(set(dda.DURATIONS_S) | requested))
     short_axis = tuple(d for d in axis if d <= THREE_HOURS)
@@ -464,15 +466,15 @@ def _gsdm_rules(
     )
     rules: list[ZoneRule] = []
 
-    def add(season: Season, region: tuple[Polygonal, ...], longer: tuple[Polygonal, ...], max_area: float) -> None:
-        if not region:
+    def add(season: Season, region: Polygonal | None, longer: Polygonal | None, max_area: float) -> None:
+        if region is None:
             return
         rules.append(
             ZoneRule(
                 Method.GSDM,
                 season,
                 "short-duration",
-                _union(region),
+                region,
                 coverage,
                 short_axis,
                 0,
@@ -481,13 +483,13 @@ def _gsdm_rules(
                 resource,
             )
         )
-        if longer and constraint is not None:
+        if longer is not None and constraint is not None:
             rules.append(
                 ZoneRule(
                     Method.GSDM,
                     season,
                     "short-duration",
-                    _union(longer),
+                    longer,
                     coverage,
                     long_axis,
                     0,
@@ -498,19 +500,22 @@ def _gsdm_rules(
                 )
             )
 
-    add(ANNUAL, tuple(all_parts), tuple(long_parts), 1000)
-    add(WINTER, tuple(southern_parts), tuple(southern_long_parts), 500)
+    southern_region = _union(southern_parts) if southern_parts else None
+    southern_long = _union(tuple(southern_long_parts)) if southern_long_parts else None
+    add(ANNUAL, coverage, _union(tuple(long_parts)) if long_parts else None, 1000)
+    add(WINTER, southern_region, southern_long, 500)
     # The monthly path remains a separate explicit seasonal adjustment, not an annual replay.
     for month in range(4, 12):
-        add(Season(SeasonKind.MONTHLY, month), tuple(southern_parts), tuple(southern_long_parts), 500)
+        add(Season(SeasonKind.MONTHLY, month), southern_region, southern_long, 500)
     return tuple(rules)
 
 
 def _method_rules(
-    native: dict[ZoneRole, Polygonal], qualification: Qualification, resource: ResourceReference
+    regions: dict[ZoneRole, Polygonal],
+    coverage: Polygonal,
+    qualification: Qualification,
+    resource: ResourceReference,
 ) -> tuple[ZoneRule, ...]:
-    regions = {role: to_area_polygon(p, SOURCE_CRS) for role, p in native.items() if role is not ZoneRole.UNCLASSIFIED}
-    coverage = _union(tuple(regions.values()))
     inland = regions[ZoneRole.INLAND]
     coastal = regions[ZoneRole.COASTAL]
     if qualification.inland_precedence:
@@ -557,6 +562,15 @@ def _method_rules(
         ZoneRole.GSAM_COASTAL: _union((regions[ZoneRole.GSAM_COASTAL], east)),
         ZoneRole.GSAM_INLAND: _union((regions[ZoneRole.GSAM_INLAND], wa)),
     }
+    if ZoneRole.TASMANIA_ENVELOPE in regions:
+        # HRS7 defines the west-coast domain as the part of Tasmania outside
+        # the GSAM Coastal Zone. The envelope itself overlaps eastern Tasmania.
+        regions = {
+            **regions,
+            ZoneRole.WCTAS: validate_polygon(
+                regions[ZoneRole.TASMANIA_ENVELOPE].difference(regions[ZoneRole.GSAM_COASTAL])
+            ),
+        }
     for domain in qualification.external_domains:
         if domain.role not in regions:
             raise IncompatibleResource("External domain refers to an unclassified source feature")
@@ -625,11 +639,15 @@ def load_australian_rules(
     zones = read_vector(registries.resolve(ZONE_ID), ZONE_ID, ZONE_SCHEMA, fields=("PMP_ZONE", "Area"))
     limits = read_vector(registries.resolve(LIMIT_ID), LIMIT_ID, LIMIT_SCHEMA, fields=("GSDM_Limit",))
     native, lines = _bound_layers(zones, limits, qualification, qualification_resource)
-    coverage = _union(tuple(p for role, p in native.items() if role is not ZoneRole.UNCLASSIFIED))
-    rules = _method_rules(native, qualification, zones.resource)
+    classified = {role: polygon for role, polygon in native.items() if role is not ZoneRole.UNCLASSIFIED}
+    regions = {role: to_area_polygon(polygon, SOURCE_CRS) for role, polygon in classified.items()}
+    projected_coverage = _union(tuple(regions.values()))
+    rules = _method_rules(regions, projected_coverage, qualification, zones.resource)
     duration_status = "qualified controls" if qualification.controls else "three-hour floor only"
     try:
-        short_rules = _gsdm_rules(coverage, lines, qualification, limits.resource, durations_s)
+        short_rules = _gsdm_rules(
+            tuple(classified.values()), projected_coverage, lines, qualification, limits.resource, durations_s
+        )
     except IncompatibleResource as error:
         # Invalid line topology must not suppress independently qualified long-duration cases.
         short_rules = ()

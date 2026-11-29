@@ -3,7 +3,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass
-from math import isfinite
+from math import isfinite, ulp
 from typing import Protocol
 
 from shapely.geometry.base import BaseGeometry
@@ -50,8 +50,12 @@ class ZoneRule:
             raise ValueError("zone ID must be nonblank")
         to_area_polygon(self.region, AREA_CRS)
         to_area_polygon(self.coverage, AREA_CRS)
-        if not self.coverage.covers(self.region):
-            raise ValueError("zone region must be contained in its declared source coverage")
+        if self.region is not self.coverage:
+            # GEOS can round overlay nodes off a shared segment. Allow only
+            # roundoff-scale area here; catchment containment remains exact.
+            coordinate_ulp = max(ulp(coordinate) for coordinate in self.region.bounds)
+            if self.region.difference(self.coverage).area > 8 * coordinate_ulp * self.region.length:
+                raise ValueError("zone region must be contained in its declared source coverage")
         if (
             not self.durations_s
             or len(set(self.durations_s)) != len(self.durations_s)

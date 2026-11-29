@@ -87,6 +87,44 @@ class ReportFigure:
             raise ValueError("Report figure must be a PNG image")
 
 
+ReportCell = str | int | float | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportTable:
+    """A labelled table of already calculated values for an engineering appendix."""
+
+    title: str
+    headers: tuple[str, ...]
+    rows: tuple[tuple[ReportCell, ...], ...]
+    widths_mm: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        if not self.title.strip() or not self.headers or any(not header.strip() for header in self.headers):
+            raise ValueError("Table requires a title and nonblank headers")
+        if len(self.widths_mm) != len(self.headers) or any(width <= 0 for width in self.widths_mm):
+            raise ValueError("Every column requires a positive width")
+        if sum(self.widths_mm) > 180:
+            raise ValueError("Table exceeds the report page width")
+        if any(len(row) != len(self.headers) for row in self.rows):
+            raise ValueError("Table row does not match headers")
+        if any(isinstance(value, float) and not isfinite(value) for row in self.rows for value in row):
+            raise ValueError("Table values must be finite or explicitly missing")
+
+
+@dataclass(frozen=True, slots=True)
+class ReportAppendix:
+    """Method-specific evidence and tables, not an additional calculation path."""
+
+    title: str
+    evidence: object
+    tables: tuple[ReportTable, ...]
+
+    def __post_init__(self) -> None:
+        if not self.title.strip() or not self.tables:
+            raise ValueError("Appendix requires a title and at least one table")
+
+
 _COLUMNS = ("record_id", "calculation", "review", "duration_s", "stage", "component", "depth_mm")
 
 
@@ -259,6 +297,7 @@ def render_docx(
     report: ReportData,
     *,
     temporal: tuple[TemporalReportData, ...] = (),
+    appendices: tuple[ReportAppendix, ...] = (),
     figures: tuple[ReportFigure, ...] = (),
 ) -> bytes:
     """Generate an editable A4 Word worksheet from the canonical report projection."""
@@ -338,6 +377,13 @@ def render_docx(
             interval_rows,
             (28, 28, 40, 42, 42),
         )
+    for extra in appendices:
+        document.add_heading(extra.title, 1)
+        _word_table(document, ("Field", "Recorded value"), _fields(extra.evidence), (72, 108))
+        for table in extra.tables:
+            document.add_heading(table.title, 2)
+            table_rows: list[tuple[object, ...]] = list(table.rows)
+            _word_table(document, table.headers, table_rows, table.widths_mm)
     if figures:
         document.add_heading("Figures", 1)
         for figure in figures:

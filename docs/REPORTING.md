@@ -148,6 +148,16 @@ Storm appendices retain the actual depth reference from the workflow;
 a caller-supplied event reference does not independently qualify their
 relationship to the parent assessment.
 
+## Method-specific appendices
+
+`ReportTable` and `ReportAppendix` let method adapters append labelled tables
+of canonical numerical records with explicit column units and widths. Pass
+`appendices=(appendix, ...)` to `render_docx`. Missing values remain distinct
+from zero. This is a document projection, not a new spatial or climate
+calculation API. Keep each method's full-precision JSON/CSV and geometry
+identity alongside the document. Concrete WP11/WP12/WP13 adapters should
+supply actual result values and review/normalisation/scenario evidence.
+
 ## Remaining acceptance
 
 Further WP15 work: add spatial appendices (#13/#14), climate worksheet (#15),

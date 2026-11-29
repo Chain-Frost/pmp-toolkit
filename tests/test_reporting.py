@@ -38,7 +38,9 @@ from pmp_toolkit.plotting import depth_duration_figure
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
 from pmp_toolkit.reporting import (
+    ReportAppendix,
     ReportFigure,
+    ReportTable,
     assessment_report_data,
     envelope_report_data,
     export_pdf,
@@ -274,3 +276,31 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
         depth_duration_figure(report, record_id="synthetic<&>", stage="adopted")
     with pytest.raises(ValueError, match="PNG"):
         ReportFigure("invalid", b"not a PNG")
+
+
+def test_method_appendices_preserve_multiple_durations_and_missing_values() -> None:
+    report = assessment_report_data(_assessment())
+    tables = tuple(
+        ReportTable(
+            f"Rings at {duration} s",
+            ("Ring", "Area (km²)", "Depth (mm)"),
+            (("inner", 0.0, None), ("outer", 1.2345678901234567, depth)),
+            (60, 60, 60),
+        )
+        for duration, depth in ((3600, 120.12345678901234), (7200, 220.12345678901234))
+    )
+    appendix = ReportAppendix("Synthetic spatial appendix", {"review": "review_required"}, tables)
+    contents = render_docx(report, appendices=(appendix,))
+    document = Document(io.BytesIO(contents))
+    for table, actual in zip(tables, document.tables[-2:], strict=True):
+        assert tuple(cell.text for cell in actual.rows[0].cells) == table.headers
+        assert [tuple(cell.text for cell in row.cells) for row in actual.rows[1:]] == [
+            tuple("Not recorded" if value is None else str(value) for value in row) for row in table.rows
+        ]
+    assert "Synthetic spatial appendix" in _docx_text(contents)
+    with pytest.raises(ValueError, match="page width"):
+        ReportTable("too wide", ("a", "b"), (), (100, 100))
+    with pytest.raises(ValueError, match="match headers"):
+        ReportTable("wrong shape", ("a",), ((1, 2),), (100,))
+    with pytest.raises(ValueError, match="finite"):
+        ReportTable("nonfinite", ("a",), ((float("nan"),),), (100,))

@@ -132,7 +132,8 @@ def test_all_zones_and_partial_applicable_durations(prepared: tuple[RegistrySet,
     values = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
     assert "invented rule evidence" in values
     assert "eligible_subset" in values
-    assert "not_applicable" in values
+    assert {decision.applicability.value for decision in run.decisions} <= values
+    assert {decision.reason for decision in run.decisions} <= values
     assert rule.resource.resource_id in values
     assert "Caller-supplied rule evidence; independent engineering review remains required." in values
     with pytest.raises(ValueError, match="candidate identities"):

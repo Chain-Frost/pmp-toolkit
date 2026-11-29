@@ -6,13 +6,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 from pyproj import CRS, Transformer
-from shapely.geometry import MultiPolygon, Polygon, box
+from shapely import union_all
+from shapely.geometry import MultiPolygon, Point, Polygon, box
 
 from pmp_toolkit.core.models import RawDepth
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
-from pmp_toolkit.gis.catchments import AREA_CRS, ResolvedCatchment, resolve_geometry
+from pmp_toolkit.gis.catchments import AREA_CRS, ResolvedCatchment, reproject_polygon, resolve_geometry
 from pmp_toolkit.methods.gsdm.dda import GsdmError, LoadedDda, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
@@ -280,6 +281,29 @@ def test_geographic_anchor_uses_local_metric_frame(dda: LoadedDda, epsg: int) ->
     assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
     assert result.output.contours[0].centroid.x == pytest.approx(145, abs=1e-6)
     assert result.output.contours[0].centroid.y == pytest.approx(-38, abs=1e-6)
+
+
+def test_output_bands_clip_nested_contours_across_a_shared_parent_edge(dda: LoadedDda) -> None:
+    parent_polygon = box(-1750, -3_002_300, 1800, -2_996_800)
+    parent = resolve_geometry(parent_polygon, "EPSG:9473")
+    template = SpatialTemplate(
+        tuple(
+            TemplateEllipse(name, Point(0, index * 110 - 100).buffer(radius, quad_segs=4))
+            for index, (name, radius) in enumerate((("inner", 900), ("middle", 2250), ("outer", 3900)))
+        ),
+        "invented offset contours",
+    )
+    placement = Placement(0, -3_000_000, 13, "invented rotation")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    canonical = calculate_spatial(parent, template, placement, estimate, dda, TABLE)
+    geographic = calculate_spatial(parent, template, placement, estimate, dda, TABLE, output_crs="EPSG:4283")
+    assert geographic.rings == canonical.rings
+    assert CRS.from_wkt(geographic.output.crs_wkt).to_epsg() == 4283
+    footprint = reproject_polygon(parent_polygon, AREA_CRS, "EPSG:4283", densify=True)
+    bands = tuple(ring for ring in geographic.output.rings if ring is not None)
+    assert len(bands) == 3 and all(ring.is_valid for ring in bands)
+    assert union_all(bands).symmetric_difference(footprint).area <= 1e-12 * footprint.area
+    assert sum(ring.area for ring in bands) == pytest.approx(footprint.area, rel=1e-12, abs=0)
 
 
 def test_explicit_placement_crs_is_independent_of_output(dda: LoadedDda) -> None:

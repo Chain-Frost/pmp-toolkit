@@ -367,21 +367,25 @@ def _geometry_output(
             target.to_wkt(), tuple(item.polygon for item in fit.ellipses), tuple(map(_output_polygon, ring_geometries))
         )
 
-    # Rebuild display/export bands from valid projected boundaries rather than
-    # projecting thin intersection slivers independently. This is an output
-    # geometry operation only: canonical physical areas and depths are unchanged.
+    # Form bands between projected contours before clipping them against the
+    # projected parent. Independently clipping cumulative contours can split a
+    # shared parent edge at different floating-point positions.
     output_parent = reproject_polygon(validate_polygon(require_real_polygon(parent)), AREA_CRS, target, densify=True)
     output_rings: list[Polygonal | None] = []
-    previous: BaseGeometry = Polygon()
+    previous: Polygonal = Polygon()
     for index, (contour, canonical) in enumerate(zip(contours[: len(ring_geometries)], ring_geometries, strict=True)):
-        enclosed = output_parent if index == fit.outer_index else output_parent.intersection(contour)
-        if previous.difference(enclosed).area > 0:
+        if not previous.is_empty and not contour.covers(previous):
             raise GsdmError("output projection does not preserve nested coverage")
-        ring = _output_polygon(enclosed.difference(previous))
+        band = (
+            output_parent.difference(previous)
+            if index == fit.outer_index
+            else output_parent.intersection(contour.difference(previous))
+        )
+        ring = _output_polygon(band)
         if (ring is None) != (canonical.area == 0):
             raise GsdmError("output projection changes ring occupancy")
         output_rings.append(ring)
-        previous = enclosed
+        previous = contour
 
     return SpatialGeometryOutput(target.to_wkt(), contours, tuple(output_rings))
 

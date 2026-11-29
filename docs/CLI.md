@@ -133,7 +133,9 @@ monotonic constraints. Its result is a provisional fit, never automatic adoption
 `storm` takes an explicitly chosen gross depth and depth identity, not an
 automatically selected stage of the assessment. Select the method, season,
 area, duration, pattern ID and timestep. For GTSMR specify the zone and, for
-a nearest-area tie, the standard area. Historical and externally adjusted
+a nearest-area tie, the standard area. The installed temporal catalogue determines
+available season/duration groups independently of the preliminary depth table;
+no automatic annual/summer substitution is performed. Historical and externally adjusted
 scenario depths are distinct receipts; no climate multiplier, ARF or losses
 are applied by this command.
 

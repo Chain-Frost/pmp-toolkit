@@ -459,12 +459,16 @@ def generate_storm(request: StormRequest, registries: RegistrySet) -> StormRun:
     elif request.method is Method.GTSMR:
         if request.zone is None:
             raise ValueError("GTSMR requires an explicit zone")
-        tropical.table_for_case(request.zone, request.season)
     else:
         raise ValueError("No temporal workflow for this method")
+    # The gross depth is supplied independently of the preliminary depth tables.
+    # Only the selected temporal catalogue determines available GTSMR seasons.
     resource_id = next(
-        identifier for identifier, case in temporal.RESOURCE_IDS.items() if case == (request.method, request.zone)
+        (identifier for identifier, case in temporal.RESOURCE_IDS.items() if case == (request.method, request.zone)),
+        None,
     )
+    if resource_id is None:
+        raise ValueError("Unsupported temporal method/zone")
     selection = temporal.load_pattern(
         registries.resolve(resource_id),
         resource_id,

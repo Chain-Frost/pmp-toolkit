@@ -22,7 +22,7 @@ from pmp_toolkit.core.models import (
     Season,
     SeasonKind,
 )
-from pmp_toolkit.data.contract import TrustedIndex, file_digest
+from pmp_toolkit.data.contract import TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
@@ -245,3 +245,88 @@ def test_nested_and_screening_batch_config_replay(
     assert inner["candidate"]["depths"] == screening["candidate"]["depths"]
     assert main(args) == 8
     assert capsys.readouterr().out == output
+
+
+def test_inland_summer_storm_uses_catalogue_season(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    staged = tmp_path / "staged"
+    stage_temporal(staged, "0.1.0-synthetic.2")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    item["id"] = "gtsmr.temporal.inland"
+    item["locator"] = "Invented inland summer temporal group"
+    item["coverage"] = "Invented inland summer 24 h pattern at 100 km²"
+    path = staged / item["path"]
+    path.write_bytes(
+        json_bytes(
+            {
+                "method": "gtsmr",
+                "zone": "inland",
+                "groups": [
+                    {
+                        "season": "summer",
+                        "duration_seconds": 86400,
+                        "standard_areas_km2": [100],
+                        "patterns": [
+                            {
+                                "pattern_id": "fixture",
+                                "kind": "individual",
+                                "standard_area_km2": 100,
+                                "source_duration_seconds": 86400,
+                                "source_locator": "invented fixture",
+                                "time_fractions": [0, 0.25, 0.5, 0.75, 1],
+                                "cumulative_fractions": [0, 0.25, 0.25, 0.75, 1],
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    manifest["files"][item["path"]] = file_digest(path)
+    manifest_path.write_bytes(json_bytes(manifest))
+    index, archive = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, archive, root)
+    args = [
+        "storm",
+        "--data-root",
+        str(root),
+        "--index",
+        str(index),
+        trusted.sha256,
+        "--allow-synthetic",
+        "--method",
+        "gtsmr",
+        "--zone",
+        "inland",
+        "--area-km2",
+        "100",
+        "--duration-s",
+        "86400",
+        "--timestep-s",
+        "21600",
+        "--gross-depth-mm",
+        "100",
+        "--pattern-id",
+        "fixture",
+        "--depth-kind",
+        "historical",
+        "--depth-reference",
+        "invented external depth",
+        "--eligibility-reference",
+        "invented",
+    ]
+    assert main([*args, "--season", "summer"]) == 0
+    output = json.loads(capsys.readouterr().out)["run"]
+    assert output["request"]["season"] == "summer"
+    assert output["series"]["selection"]["season"] == "summer"
+    assert output["series"]["selection"]["resource"]["resource_id"] == "gtsmr.temporal.inland"
+    assert [row["depth_mm"] for row in output["series"]["intervals"]] == [25, 0, 50, 25]
+    assert output["review"] == "review_required"
+    for season in ("annual", "winter"):
+        assert main([*args, "--season", season]) == 2
+        assert "Unsupported duration/season group" in json.loads(capsys.readouterr().err)["message"]
+    assert main([*args, "--season", "summer", "--zone", "unknown"]) == 2
+    assert "Unsupported temporal method/zone" in json.loads(capsys.readouterr().err)["message"]

@@ -329,4 +329,6 @@ def prepare_rorb_inputs(
             storm, model_subarea_order, hours, calculation_increments, "direct_depth_mm", series[0], totals
         )
     weights = _relative_pattern(series, totals)
-    return RorbStormInputs(storm, model_subarea_order, hours, calculation_increments, "relative_weights", weights, totals)
+    return RorbStormInputs(
+        storm, model_subarea_order, hours, calculation_increments, "relative_weights", weights, totals
+    )

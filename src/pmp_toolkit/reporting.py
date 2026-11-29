@@ -220,7 +220,9 @@ def _historical_section(result: EnvelopeResult | AdoptedEnvelope) -> _Section:
     if isinstance(result, AdoptedEnvelope):
         evidence["adoption_reference"] = result.adoption_reference
         evidence["adoption_diagnostics"] = tuple(asdict(item) for item in result.diagnostics)
-    rounded = {row.duration_s: value for row, value in zip(candidate.depths, candidate.rounded_candidate_mm, strict=True)}
+    rounded = {
+        row.duration_s: value for row, value in zip(candidate.depths, candidate.rounded_candidate_mm, strict=True)
+    }
     review = "adopted" if isinstance(result, AdoptedEnvelope) else "review_required"
     return _Section(
         "Historical envelope",

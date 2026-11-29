@@ -62,6 +62,12 @@ assert polygon.area_km2 > 0
   containment and disjoint interiors; when complete, require exact union
   equality in the working geometry. No implicit sliver tolerance, snapping or
   geometry repair. Near-equal transformed partitions may require source review.
+- `reproject_polygon_partition` first applies the same exact checks to a
+  common original source partition. It nodes the boundary network and shares
+  projected edge coordinates, with parent junctions following the parent's
+  existing projected chords. Target topology is checked against that same
+  noded parent. GSDM keeps its original calculation parent and numerical
+  closure checks; see [shared-boundary projection](GSDM_SPATIAL.md#shared-boundary-subarea-projection).
 
 ## Area and resolved identity
 

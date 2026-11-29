@@ -1,6 +1,7 @@
 """Synthetic spatial arithmetic and overlay cases, not BoM template geometry."""
 
 from dataclasses import replace
+from math import fsum
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,13 @@ from pmp_toolkit.core.models import RawDepth
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
-from pmp_toolkit.gis.catchments import AREA_CRS, ResolvedCatchment, reproject_polygon, resolve_geometry
+from pmp_toolkit.gis.catchments import (
+    AREA_CRS,
+    ResolvedCatchment,
+    reproject_polygon,
+    resolve_geometry,
+    validate_polygon_partition,
+)
 from pmp_toolkit.methods.gsdm.dda import GsdmError, LoadedDda, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
@@ -460,3 +467,227 @@ def test_native_projected_grid_and_subarea_use_same_area_convention(dda: LoadedD
     assert grid.covered_area_km2.sum() == pytest.approx(4.5)
     assert grid.raw_volume_mm_km2.sum() == pytest.approx(sum(item.raw_volume_mm_km2 for item in depths))
     assert grid.gross_volume_mm_km2.sum() == pytest.approx(result.gross_volume_mm_km2)
+
+
+@pytest.mark.parametrize("epsg", [4283, 7844])
+@pytest.mark.parametrize("use_mga", [False, True], ids=["local-laea", "mga"])
+def test_geographic_partition_preserves_shared_subdivided_boundaries(dda: LoadedDda, epsg: int, use_mga: bool) -> None:
+    crs = f"EPSG:{epsg}"
+    source = box(144.98, -38.007, 145.02, -37.993)
+    junction = 145.003
+    # The cut and extra source vertices do not coincide with the parent's
+    # 0.01-degree segmentization. Only one child subdivides the shared edge.
+    left = Polygon(
+        [
+            (144.98, -38.007),
+            (144.991, -38.007),
+            (junction, -38.007),
+            (junction, -38.0009),
+            (junction, -37.993),
+            (144.988, -37.993),
+            (144.98, -37.993),
+        ]
+    )
+    right = Polygon(
+        list(
+            reversed(
+                [
+                    (junction, -38.007),
+                    (145.02, -38.007),
+                    (145.02, -37.9979),
+                    (145.02, -37.993),
+                    (junction, -37.993),
+                ]
+            )
+        )
+    )
+    validate_polygon_partition(source, (("left", left), ("right", right)))
+    parent = resolve_geometry(source, crs)
+    children = (("left", resolve_geometry(left, crs)), ("right", resolve_geometry(right, crs)))
+    placement = Placement(145, -38, 0, "synthetic geographic anchor")
+    x, y = 0.0, 0.0
+    if use_mga:
+        placement_crs = f"EPSG:{28355 if epsg == 4283 else 7855}"
+        x, y = Transformer.from_crs(crs, placement_crs, always_xy=True).transform(145, -38)
+        placement = Placement(x, y, 0, "synthetic projected anchor", crs=placement_crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    scaling = SpatialScaling(250, "explicit synthetic normalization", 1.23, "explicit synthetic scenario")
+    result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, scaling=scaling)
+    canonical_parent = result.fit.catchment_polygon.wkb
+    canonical_rings = tuple(ring.wkb for ring in result.ring_geometries)
+
+    depths = aggregate_subareas(result, children)
+
+    assert tuple(row.identifier for row in depths) == ("left", "right")
+    assert tuple(row.geometry_sha256 for row in depths) == tuple(child.geometry_sha256 for _, child in children)
+    assert fsum(row.area_km2 for row in depths) == pytest.approx(result.area_km2, rel=1e-9, abs=1e-12)
+    assert fsum(row.raw_volume_mm_km2 for row in depths) == pytest.approx(result.raw_volume_mm_km2, rel=1e-9)
+    assert fsum(row.normalised_volume_mm_km2 for row in depths) == pytest.approx(
+        result.normalised_volume_mm_km2, rel=1e-9
+    )
+    assert fsum(row.gross_volume_mm_km2 for row in depths) == pytest.approx(result.gross_volume_mm_km2, rel=1e-9)
+    assert all(row.normalisation_factor == result.normalisation_factor for row in depths)
+    assert all(row.climate_factor == 1.23 for row in depths)
+    assert result.gross_depth_mm == pytest.approx(250 * 1.23)
+    assert result.fit.catchment_polygon.wkb == canonical_parent
+    assert tuple(ring.wkb for ring in result.ring_geometries) == canonical_rings
+    assert [ring.source for ring in result.rings] == ["table2", "dda", "dda"]
+    assert result.rings[0].area_km2 == 1.0
+    assert result.physical_ring_areas_km2[1] == pytest.approx(
+        result.fit.catchment_polygon.intersection(result.fit.ellipses[1].polygon)
+        .difference(result.fit.ellipses[0].polygon)
+        .area
+        * result.fit.km2_per_square_unit,
+        rel=1e-9,
+    )
+    assert aggregate_subareas(result, tuple(reversed(children))) == tuple(reversed(depths))
+
+    # Output reprojection cannot change canonical calculations or receipts.
+    alternate = calculate_spatial(
+        parent, TEMPLATE, placement, estimate, dda, TABLE, scaling=scaling, output_crs="EPSG:9473"
+    )
+    assert CRS.from_wkt(alternate.output.crs_wkt).to_epsg() == 9473
+    assert alternate.fit.catchment_polygon.wkb == canonical_parent
+    assert alternate.rings == result.rings
+    assert aggregate_subareas(alternate, children) == depths
+    grid = grid_rainfall(result, GridSpec(x - 2000, y + 2000, 1000, 1000, 4, 4, crs=result.fit.frame_crs_wkt))
+    assert grid.raw_volume_mm_km2.sum() == pytest.approx(fsum(row.raw_volume_mm_km2 for row in depths), rel=1e-9)
+    assert grid.gross_volume_mm_km2.sum() == pytest.approx(result.gross_volume_mm_km2, rel=1e-9)
+
+
+def test_geographic_partition_preserves_holes_and_multipart_components(dda: LoadedDda) -> None:
+    crs = "EPSG:7844"
+    west = box(144.98, -38.007, 144.994, -37.993)
+    east = box(145.006, -38.007, 145.02, -37.993)
+    hole = box(145.011, -38.004, 145.014, -37.998)
+    source = MultiPolygon([west, Polygon(east.exterior.coords, [hole.exterior.coords])])
+    south = source.intersection(box(144.9, -38.1, 145.1, -38.0009))
+    north = source.intersection(box(144.9, -38.0009, 145.1, -37.9))
+    assert isinstance(south, MultiPolygon) and isinstance(north, MultiPolygon)
+    validate_polygon_partition(source, (("south", south), ("north", north)))
+    parent = resolve_geometry(source, crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(
+        parent, TEMPLATE, Placement(145, -38, 0, "synthetic multipart anchor"), estimate, dda, TABLE
+    )
+    canonical = result.fit.catchment_polygon.wkb
+    depths = aggregate_subareas(
+        result, (("south", resolve_geometry(south, crs)), ("north", resolve_geometry(north, crs)))
+    )
+    assert result.fit.catchment_polygon.wkb == canonical
+    assert result.rings[0].source == "empty"
+    assert fsum(row.area_km2 for row in depths) == pytest.approx(result.area_km2, rel=1e-9, abs=1e-12)
+    assert fsum(row.raw_volume_mm_km2 for row in depths) == pytest.approx(result.raw_volume_mm_km2, rel=1e-9)
+    assert fsum(row.gross_volume_mm_km2 for row in depths) == pytest.approx(result.gross_volume_mm_km2, rel=1e-9)
+
+
+@pytest.mark.parametrize("offset", [1e-5, 1e-12], ids=["visible", "submicrometre"])
+@pytest.mark.parametrize("defect", ["gap", "overlap", "outside"])
+def test_geographic_partition_refuses_true_source_defects(dda: LoadedDda, offset: float, defect: str) -> None:
+    crs = "EPSG:7844"
+    source = box(144.98, -38.007, 145.02, -37.993)
+    junction = 145.003
+    left = box(144.98, -38.007, junction, -37.993)
+    right = box(junction, -38.007, 145.02, -37.993)
+    if defect == "gap":
+        right = box(junction + offset, -38.007, 145.02, -37.993)
+        message = "does not cover the parent exactly"
+    elif defect == "overlap":
+        right = box(junction - offset, -38.007, 145.02, -37.993)
+        message = "interiors overlap"
+    else:
+        right = box(junction, -38.007, 145.02 + offset, -37.993)
+        message = "must be covered by the parent"
+    # The smaller perturbation is below the spatial volume tolerance, but
+    # it is a real, representable source defect and must still be refused.
+    with pytest.raises(ValueError, match=message):
+        validate_polygon_partition(source, (("left", left), ("right", right)))
+    parent = resolve_geometry(source, crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(
+        parent, TEMPLATE, Placement(145, -38, 0, "synthetic refusal anchor"), estimate, dda, TABLE
+    )
+    children = (("left", resolve_geometry(left, crs)), ("right", resolve_geometry(right, crs)))
+    with pytest.raises(ValueError, match=message):
+        aggregate_subareas(result, children)
+
+
+def test_geographic_partition_refuses_invalid_child_geometry() -> None:
+    crossed = Polygon([(144.98, -38.007), (145.003, -37.993), (145.003, -38.007), (144.98, -37.993)])
+    assert not crossed.is_valid
+    with pytest.raises(ValueError, match="invalid catchment topology"):
+        resolve_geometry(crossed, "EPSG:7844")
+
+
+def test_geographic_partition_nodes_slanted_edge_at_three_child_junction(dda: LoadedDda) -> None:
+    # Dyadic coordinates keep the source diagonal and its intermediate nodes
+    # exactly collinear, independently of floating-point decimal conversion.
+    west, east = 145 - 1 / 64, 145 + 1 / 64
+    south, north = -38 - 1 / 128, -38 + 1 / 128
+    bottom, top = (145 - 1 / 256, south), (145 + 1 / 256, north)
+    junction = (145, -38)
+    source = box(west, south, east, north)
+    polygons = (
+        ("west", Polygon([(west, south), bottom, top, (west, north)])),
+        (
+            "southeast",
+            Polygon([bottom, (east, south), (east, -38), junction, (145 - 1 / 512, -38 - 1 / 256)]),
+        ),
+        ("northeast", Polygon([junction, (east, -38), (east, north), top])),
+    )
+    validate_polygon_partition(source, polygons)
+    crs = "EPSG:7844"
+    parent = resolve_geometry(source, crs)
+    children = tuple((identifier, resolve_geometry(polygon, crs)) for identifier, polygon in polygons)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(
+        parent,
+        TEMPLATE,
+        Placement(145, -38, 0, "synthetic slanted T-junction"),
+        estimate,
+        dda,
+        TABLE,
+        scaling=SpatialScaling(220, "explicit normalization", 1.18, "explicit scenario"),
+    )
+    canonical = result.fit.catchment_polygon.wkb
+    depths = aggregate_subareas(result, children)
+    assert tuple(row.identifier for row in depths) == ("west", "southeast", "northeast")
+    assert result.fit.catchment_polygon.wkb == canonical
+    assert fsum(row.area_km2 for row in depths) == pytest.approx(result.area_km2, rel=1e-9, abs=1e-12)
+    assert fsum(row.raw_volume_mm_km2 for row in depths) == pytest.approx(result.raw_volume_mm_km2, rel=1e-9)
+    assert fsum(row.normalised_volume_mm_km2 for row in depths) == pytest.approx(220 * result.area_km2, rel=1e-9)
+    assert fsum(row.gross_volume_mm_km2 for row in depths) == pytest.approx(220 * 1.18 * result.area_km2, rel=1e-9)
+
+
+def test_projected_partition_preserves_topology_in_different_projected_placement(dda: LoadedDda) -> None:
+    crs = "EPSG:7855"
+    source = box(498_500, 5_799_250, 501_500, 5_800_750)
+    junction = 500_123
+    left = Polygon(
+        [
+            (498_500, 5_799_250),
+            (499_111, 5_799_250),
+            (junction, 5_799_250),
+            (junction, 5_800_023),
+            (junction, 5_800_750),
+            (498_500, 5_800_750),
+        ]
+    )
+    right = box(junction, 5_799_250, 501_500, 5_800_750)
+    validate_polygon_partition(source, (("left", left), ("right", right)))
+    parent = resolve_geometry(source, crs)
+    children = (("left", resolve_geometry(left, crs)), ("right", resolve_geometry(right, crs)))
+    x, y = Transformer.from_crs(crs, AREA_CRS, always_xy=True).transform(500_000, 5_800_000)
+    placement = Placement(x, y, 0, "explicit different projected placement", crs="EPSG:9473")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4283")
+    canonical = result.fit.catchment_polygon.wkb
+    assert canonical == reproject_polygon(source, crs, AREA_CRS, densify=True).wkb
+    assert parent.source_geometry is not None and parent.source_geometry.wkb == source.wkb
+    depths = aggregate_subareas(result, children)
+    assert CRS.from_wkt(result.fit.frame_crs_wkt).to_epsg() == 9473
+    assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == 4283
+    assert result.fit.catchment_polygon.wkb == canonical
+    assert fsum(row.area_km2 for row in depths) == pytest.approx(result.area_km2, rel=1e-9, abs=1e-12)
+    assert fsum(row.raw_volume_mm_km2 for row in depths) == pytest.approx(result.raw_volume_mm_km2, rel=1e-9)
+    assert fsum(row.gross_volume_mm_km2 for row in depths) == pytest.approx(result.gross_volume_mm_km2, rel=1e-9)

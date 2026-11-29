@@ -2,6 +2,7 @@
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from math import cos, isclose, isfinite, pi, radians, sin, sqrt
@@ -14,8 +15,9 @@ from numpy.typing import NDArray
 from pyproj import CRS, Transformer
 from pyproj.crs import ProjectedCRS
 from pyproj.crs.coordinate_operation import LambertAzimuthalEqualAreaConversion
-from shapely.geometry import MultiPolygon, Point, Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.strtree import STRtree
 
 from pmp_toolkit.core.models import (
     CatchmentInput,
@@ -220,6 +222,203 @@ def reproject_polygon(geometry: Polygonal, source: str | CRS, target: str | CRS,
     if densify:
         polygon = _segmentized(polygon, source_crs)
     return validate_polygon(_transform(polygon, source_crs, target_crs))
+
+
+_Coordinate = tuple[float, float]
+_Edge = tuple[_Coordinate, _Coordinate]
+
+
+def _coordinates(line: BaseGeometry) -> tuple[_Coordinate, ...]:
+    return tuple((float(x), float(y)) for x, y in shapely.get_coordinates(line))
+
+
+def _edge_key(start: _Coordinate, end: _Coordinate) -> _Edge:
+    return (start, end) if start < end else (end, start)
+
+
+def _polygon_rings(polygon: Polygonal) -> tuple[BaseGeometry, ...]:
+    parts = (polygon,) if isinstance(polygon, Polygon) else tuple(polygon.geoms)
+    return tuple(ring for part in parts for ring in (part.exterior, *part.interiors))
+
+
+@dataclass(slots=True)
+class _PartitionBoundaryEdge:
+    """One original parent edge and its canonical projected sampling."""
+
+    line: LineString
+    source: tuple[_Coordinate, ...]
+    projected: tuple[_Coordinate, ...]
+    junctions: set[_Coordinate]
+
+    def parameter(self, point: _Coordinate) -> float:
+        start, end = self.source[0], self.source[-1]
+        axis = 0 if abs(end[0] - start[0]) >= abs(end[1] - start[1]) else 1
+        return (point[axis] - start[axis]) / (end[axis] - start[axis])
+
+    def noded_samples(self) -> tuple[tuple[float, _Coordinate], ...]:
+        # Interpolate only on an existing canonical projected chord. Evaluating
+        # PROJ again at a new junction would change the parent's curved-edge
+        # approximation, and therefore its previously calculated rainfall.
+        parameters = tuple(self.parameter(point) for point in self.source)
+        samples = dict(zip(parameters, self.projected, strict=True))
+        for junction in self.junctions:
+            position = self.parameter(junction)
+            if position in samples:
+                continue
+            index = bisect_left(parameters, position)
+            if index == 0 or index == len(parameters):
+                raise ValueError("partition boundary junction is outside its parent edge")
+            fraction = (position - parameters[index - 1]) / (parameters[index] - parameters[index - 1])
+            start, end = self.projected[index - 1], self.projected[index]
+            samples[position] = (
+                start[0] + fraction * (end[0] - start[0]),
+                start[1] + fraction * (end[1] - start[1]),
+            )
+        return tuple(sorted(samples.items()))
+
+
+def _partition_ring(ring: BaseGeometry, paths: dict[_Edge, tuple[_Coordinate, ...]]) -> tuple[_Coordinate, ...]:
+    coordinates = _coordinates(ring)
+    result: list[_Coordinate] = []
+    for start, end in zip(coordinates, coordinates[1:]):
+        if start == end:
+            continue
+        path = paths[_edge_key(start, end)]
+        if start > end:
+            path = tuple(reversed(path))
+        result.extend(path[:-1])
+    if not result:
+        raise ValueError("partition ring has no edges")
+    return (*result, result[0])
+
+
+def _partition_polygon(polygon: Polygonal, paths: dict[_Edge, tuple[_Coordinate, ...]]) -> Polygonal:
+    parts = (polygon,) if isinstance(polygon, Polygon) else tuple(polygon.geoms)
+    projected = tuple(
+        Polygon(_partition_ring(part.exterior, paths), [_partition_ring(ring, paths) for ring in part.interiors])
+        for part in parts
+    )
+    return validate_polygon(projected[0] if len(projected) == 1 else MultiPolygon(projected))
+
+
+def reproject_polygon_partition(
+    parent: Polygonal,
+    children: tuple[tuple[str, Polygonal], ...],
+    source: str | CRS,
+    target: str | CRS,
+) -> tuple[tuple[str, Polygonal], ...]:
+    """Project an exact source partition through one shared boundary network.
+
+    All input polygons must use the same source CRS. Gaps, overlaps and
+    containment errors are refused in that CRS, before any projection.
+    Original parent edges retain exactly the sampling used by
+    ``reproject_polygon(..., densify=True)``. New child junctions on those
+    edges interpolate along the existing projected chords; interior shared
+    edges are noded, sampled and projected once, in a canonical direction.
+
+    Target topology is checked exactly against the parent with those same
+    junctions inserted. Binary64 insertion on a chord need not pass exact
+    collinearity against its unsegmented counterpart, so this helper does
+    not replace the canonical parent or use a geometry tolerance. Callers
+    retain their original parent calculation and check numerical area and
+    volume closure when integrating the returned children.
+    """
+    source_crs, target_crs = validated_crs(source), validated_crs(target)
+    validate_polygon_partition(parent, children)
+    if source_crs == target_crs:
+        return children
+    polygons = (parent, *(child for _, child in children))
+    if sum(shapely.get_num_coordinates(polygon) for polygon in polygons) > _MAX_COORDINATES:
+        raise ValueError("partition exceeds the supported coordinate budget")
+    network = shapely.union_all([polygon.boundary for polygon in polygons])
+    step = 0.01 if source_crs.is_geographic else 1_000 / source_crs.axis_info[0].unit_conversion_factor
+    if shapely.get_num_coordinates(network) + network.length / step > _MAX_COORDINATES:
+        raise ValueError("partition exceeds the supported segmentization budget")
+    transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True, allow_ballpark=False)
+    boundaries: list[_PartitionBoundaryEdge] = []
+    for ring in _polygon_rings(parent):
+        coordinates = _coordinates(ring)
+        for start, end in zip(coordinates, coordinates[1:]):
+            if start == end:
+                continue
+            line = LineString((start, end))
+            dense = shapely.segmentize(line, step)
+            boundaries.append(
+                _PartitionBoundaryEdge(
+                    line, _coordinates(dense), _coordinates(_apply_transform(dense, transformer)), set()
+                )
+            )
+    boundary_index = STRtree([boundary.line for boundary in boundaries])
+    atoms: set[_Edge] = set()
+    for line in shapely.get_parts(network):
+        coordinates = _coordinates(line)
+        atoms.update(_edge_key(start, end) for start, end in zip(coordinates, coordinates[1:]) if start != end)
+    boundary_atoms: dict[_Edge, int] = {}
+    for atom in atoms:
+        line = LineString(atom)
+        for index in boundary_index.query(line):
+            boundary = boundaries[int(index)]
+            if boundary.line.covers(line):
+                boundary.junctions.update(atom)
+                boundary_atoms[atom] = int(index)
+                break
+    samples = tuple(boundary.noded_samples() for boundary in boundaries)
+    boundary_nodes: dict[_Coordinate, _Coordinate] = {}
+    parent_paths: dict[_Edge, tuple[_Coordinate, ...]] = {}
+    for boundary, sampled in zip(boundaries, samples, strict=True):
+        by_parameter = dict(sampled)
+        for junction in boundary.junctions:
+            projected = by_parameter[boundary.parameter(junction)]
+            if junction in boundary_nodes and boundary_nodes[junction] != projected:
+                raise ValueError("inconsistent projected parent boundary junction")
+            boundary_nodes[junction] = projected
+        start, end = boundary.source[0], boundary.source[-1]
+        path = tuple(point for _, point in sampled)
+        parent_paths[_edge_key(start, end)] = path if start < end else tuple(reversed(path))
+    paths: dict[_Edge, tuple[_Coordinate, ...]] = {}
+    projected_coordinate_count = 0
+    for atom in sorted(atoms):
+        start, end = atom
+        if atom in boundary_atoms:
+            index = boundary_atoms[atom]
+            boundary = boundaries[index]
+            first, last = boundary.parameter(start), boundary.parameter(end)
+            lower, upper = min(first, last), max(first, last)
+            path = tuple(point for position, point in samples[index] if lower <= position <= upper)
+            paths[atom] = path if first < last else tuple(reversed(path))
+        else:
+            dense = shapely.segmentize(LineString(atom), step)
+            projected = _coordinates(_apply_transform(dense, transformer))
+            paths[atom] = (
+                boundary_nodes.get(start, projected[0]),
+                *projected[1:-1],
+                boundary_nodes.get(end, projected[-1]),
+            )
+        projected_coordinate_count += len(paths[atom])
+        if projected_coordinate_count > _MAX_COORDINATES:
+            raise ValueError("projected partition exceeds the supported coordinate budget")
+    target_parent = _partition_polygon(parent, parent_paths)
+    owned: list[list[Polygonal]] = [[] for _ in children]
+    projected_faces: list[tuple[str, Polygonal]] = []
+    for face in shapely.get_parts(shapely.polygonize(shapely.get_parts(network))):
+        point = face.representative_point()
+        if not parent.covers(point):
+            continue
+        owners = [index for index, (_, child) in enumerate(children) if child.covers(point)]
+        if len(owners) != 1 or not children[owners[0]][1].covers(face):
+            raise ValueError("partition face has no unique source child")
+        projected_face = _partition_polygon(validate_polygon(face), paths)
+        projected_faces.append((str(len(projected_faces)), projected_face))
+        owned[owners[0]].append(projected_face)
+    # Check every face before unions can erase an overlap between faces owned
+    # by the same child. Projection must preserve the whole source topology.
+    validate_polygon_partition(target_parent, tuple(projected_faces))
+    projected_children = tuple(
+        (identifier, validate_polygon(shapely.union_all(parts)))
+        for (identifier, _), parts in zip(children, owned, strict=True)
+    )
+    validate_polygon_partition(target_parent, projected_children)
+    return projected_children
 
 
 def local_equal_area_crs(origin: Point, geographic_crs: str | CRS) -> CRS:

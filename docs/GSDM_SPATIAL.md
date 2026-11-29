@@ -15,8 +15,10 @@ semi-axes, centre and angle. For A–H, scale both fitted axes by the
 same factor to enforce the published Table 2 area analytically; for
 I/J, retain fitted dimensions and null nominal areas. The runtime
 generates 2048 angular vertices per ellipse with an explicit correction
-for polygon tessellation area. The v1 trace remains a diagnostic
-reference; calculations refuse uncalibrated nominal areas.
+for polygon tessellation area. The owner has accepted the existing v2
+parameters; no further fitting or source traces are required at runtime.
+Historical v1 traces remain preparation evidence, and calculations refuse
+uncalibrated nominal areas.
 Specify the anchor as `Placement(x, y, clockwise_deg,
 evidence, crs=None)`. If no placement CRS is supplied, x/y are in the original
 catchment input CRS, including a vector file's CRS. For a projected CRS
@@ -123,40 +125,71 @@ An explicit adopted target with evidence can normalise all raw depths by a
 single factor; an explicit duration-specific climate multiplier with evidence
 then scales that stage once, preserving the historical result.
 
-Use aggregate_subareas with an exact, complete partition of real polygons
-(or caller-supplied clipped grid cells) resolved using the existing GIS
-contract. It integrates actual intersection areas in the selected calculation frame, retains the existing resolved geometry identity, validates coverage of
-every ring and checks raw, normalised and scenario mass closure. It returns
-SubareaGrossDepth receipts (identifier, geometry hash, physical area, raw
-volume, factors and derived gross depths) for WP12/15/16 coordination. Grid
-generation, georeferenced raster writing, wire-schema integration and
-large-grid performance are not part of this initial increment.
+### Shared-boundary subarea projection
 
-## Outstanding source and acceptance gates
+Use `aggregate_subareas` with an exact, complete partition of real polygons
+(or caller-supplied clipped grid cells). When the parent and children share
+their original CRS, validate containment, nonoverlapping interiors and exact
+union in that source CRS before projecting anything. Invalid geometry,
+duplicate IDs and real gaps or overlaps are refused without a tolerance.
 
-- Agree versioned prepared Figure 6 and Table 2 IDs, schemas and registry
-  decoder with #24/#25 and Datapack. The typed explicit inputs are provisional,
-  not a final payload or a source admission. Do not repeat the 176-anchor
-  transcription. No invented production template.
-- Qualify the actual contour geometry, source scale, placement frame,
-  geometric versus printed area, local projection and orientation sensitivity;
-  compare a verified independent geometry reference. Explicit candidate
-  centre/orientation selection is not a proof of globally smallest fit.
-- Run the existing authorised private 49-row BoM/Sorell packet under #20,
-  retaining printed arithmetic precision and discrepancies. This is a
-  separate acceptance gate from the geographic fit. No reconstruction or
-  publication of those rows.
-- Confirm the common subarea/provenance shape with #14/#17/#18 and add
-  targeted installed GIS-wheel and independent numerical/geometry validation.
+For a different calculation CRS, node the source boundary network once.
+Project and densify each shared interior edge once, reusing its coordinates
+in reverse for the adjacent face. Parent-edge subdivisions follow the
+parent's existing densified/projected polyline; new junctions are interpolated
+on its existing chords rather than independently reprojecting the parent
+edge. Reuse each junction for all incident edges. Validate the resulting
+partition exactly against the correspondingly noded parent. A new binary64
+point on a chord can differ from exact collinearity by floating-point
+roundoff; this does not change the original calculation parent, its fitted
+ellipses, ring geometry or depth/volume results. No snapping distance,
+buffer, geometry repair or relaxed source coverage test is introduced.
+
+Integrate the resulting subareas against the unchanged canonical rings and
+retain the existing per-ring and raw/normalised/scenario volume closure
+checks. Native projected inputs already in the calculation CRS keep their
+original polygon coordinates. For children supplied in other CRSs, the
+existing exact calculation-frame partition checks still apply; provide a
+common original source partition when independent transforms cannot satisfy
+them. Caller-selected output CRS has no effect on any of these calculations.
+
+The returned `SubareaGrossDepth` receipts retain identifier, original resolved
+geometry hash, physical area, raw volume, factors and derived gross depths.
+The model-export adapter consumes those final gross depths once for RORB STM
+and TUFLOW CSV, with no repeated normalisation or climate factor; see
+[model exports](MODEL_EXPORTS.md). Grid arrays are available below;
+georeferenced raster writing, wire-schema integration and large-grid
+performance remain separate consumer responsibilities.
+
+## Retained acceptance and engineering responsibilities
+
+The [owner decision](https://github.com/Chain-Frost/pmp-toolkit/issues/13#issuecomment-7254796264)
+accepts the current area-calibrated v2 template, including its recorded
+source-shape residual. Preserve its centres, axes, angles and prescribed
+areas, the immutable `0.1.0-local.wp11.2` profile and all prior evidence.
+Datapack #8 is merged at `11eff8525f2a8155e0a1ddb9735c280598dd0d1e`.
+The [profile qualification](https://github.com/Chain-Frost/pmp-toolkit/issues/13#issuecomment-7254480630)
+and [bounded native-CRS replay](https://github.com/Chain-Frost/pmp-toolkit/issues/13#issuecomment-7254729517)
+remain applicable to the unchanged template and arithmetic. The geographic
+partition correction uses synthetic regressions and targeted installed
+validation; it does not repeat source preparation or the 49-row worksheet
+replay.
+
+Site-specific catchment quality, placement/orientation, projection suitability
+and engineering adoption remain the assessing engineer's responsibility.
+Explicit candidate placement is not a proof of global rainfall or flood
+maximisation. Preserve the existing worksheet precision discrepancies and
+track programme-wide scientific acceptance under #20. Source notices and
+public distribution remain under the datapack/source-admission scopes.
 
 
 ## Prepared resources (versioned handoff)
 
 The two JSON resources are resolved with the existing Registry's pinned
 manifest, source notice, hash and admission checks. They belong to the
-same selected GSDM pack; no raw source files are read. The decoders and
-synthetic fixtures are implemented; final source-specific producer
-agreement and source admission remain outstanding.
+same selected GSDM pack; no raw source files are read. The decoders, synthetic
+fixtures and owner-local producer/replay are implemented. Public prepared
+distribution remains subject to the applicable source notices and admission.
 
 - gsdm.spatial-template / gsdm.spatial-template-v1, manifest units m.
   Top-level keys schema, coordinate_units ("m"), anchor_evidence (nonblank

@@ -18,6 +18,7 @@ from pmp_toolkit.gis.catchments import (
     ResolvedCatchment,
     local_equal_area_crs,
     reproject_polygon,
+    reproject_polygon_partition,
     validate_polygon,
     validate_polygon_partition,
     validated_crs,
@@ -677,13 +678,25 @@ def calculate_spatial(
 def aggregate_subareas(
     result: GsdmSpatialResult, children: tuple[tuple[str, ResolvedCatchment], ...]
 ) -> tuple[SubareaGrossDepth, ...]:
-    """Exact polygon intersections for complete subareas or explicitly clipped grid cells."""
+    """Integrate a source-validated partition without independently projecting shared edges."""
     frame = validated_crs(result.fit.frame_crs_wkt)
-    projected = tuple(
-        (identifier, reproject_polygon(require_real_polygon(child), _input_crs(child), frame, densify=True))
-        for identifier, child in children
-    )
-    validate_polygon_partition(result.fit.catchment_polygon, projected)
+    source = _input_crs(result.parent)
+    if all(_input_crs(child) == source for _, child in children):
+        projected = reproject_polygon_partition(
+            require_real_polygon(result.parent),
+            tuple((identifier, require_real_polygon(child)) for identifier, child in children),
+            source,
+            frame,
+        )
+    else:
+        # A partition submitted in other CRSs has no common original source
+        # network. Preserve the existing strict calculation-frame pathway;
+        # do not reconcile unrelated transformed boundaries or infer coverage.
+        projected = tuple(
+            (identifier, reproject_polygon(require_real_polygon(child), _input_crs(child), frame, densify=True))
+            for identifier, child in children
+        )
+        validate_polygon_partition(result.fit.catchment_polygon, projected)
     depths: list[SubareaGrossDepth] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
     physical_depths = result.physical_ring_depths_mm

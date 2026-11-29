@@ -3,15 +3,17 @@
 import csv
 import io
 import json
-import shutil
 from collections.abc import Iterable
 from dataclasses import asdict
 from math import isnan
-from pathlib import Path
 from typing import cast
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import pytest
 from docx import Document
+from docx.shared import Pt
+from docx.styles.style import ParagraphStyle
 
 from pmp_toolkit.core.codec import result_from_json
 from pmp_toolkit.core.models import (
@@ -44,7 +46,6 @@ from pmp_toolkit.reporting import (
     ReportTable,
     assessment_report_data,
     envelope_report_data,
-    export_pdf,
     render_docx,
     temporal_report_data,
 )
@@ -151,27 +152,51 @@ def test_plot_data_is_numerical_and_matches_canonical_record() -> None:
     assert any(row.depth_mm is None for row in report.depth_rows if row.stage == "no_estimate")
 
 
-def test_missing_pdf_converter_is_explicit(tmp_path: Path) -> None:
-    source = tmp_path / "report.docx"
-    source.write_bytes(render_docx(assessment_report_data(_assessment())))
-    destination = tmp_path / "report.pdf"
-    with pytest.raises(RuntimeError, match="Install LibreOffice"):
-        export_pdf(source, destination, executable=tmp_path / "nonexistent-soffice")
-    assert not destination.exists()
+def test_docx_uses_named_styles_without_direct_font_formatting() -> None:
+    contents = render_docx(assessment_report_data(_assessment()))
+    document = Document(io.BytesIO(contents))
+    template = io.BytesIO()
+    Document().save(template)
+    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with ZipFile(io.BytesIO(contents)) as actual, ZipFile(template) as default:
+        original_styles = ET.fromstring(default.read("word/styles.xml"))
+        actual_styles = ET.fromstring(actual.read("word/styles.xml"))
+        original = {style.get(namespace + "styleId"): ET.tostring(style) for style in original_styles}
+        emitted = {style.get(namespace + "styleId"): ET.tostring(style) for style in actual_styles}
+        assert all(emitted[key] == value for key, value in original.items())
+        assert set(emitted) - set(original) == {"CaptionTable", "CaptionFigure"}
+        xml = ET.fromstring(actual.read("word/document.xml"))
+        for property_name in ("rFonts", "sz", "szCs", "color", "b", "i"):
+            assert xml.find(f".//{namespace}rPr/{namespace}{property_name}") is None
 
-
-def test_pdf_export_from_actual_docx(tmp_path: Path) -> None:
-    if shutil.which("soffice") is None:
-        pytest.skip("LibreOffice not installed")
-    source = tmp_path / "report.docx"
-    source.write_bytes(render_docx(assessment_report_data(_assessment())))
-    destination = tmp_path / "report.pdf"
-    original = source.read_bytes()
-    assert export_pdf(source, destination) == destination
-    assert destination.read_bytes().startswith(b"%PDF-")
-    assert source.read_bytes() == original
-    with pytest.raises(FileExistsError):
-        export_pdf(source, destination)
+    assert document.paragraphs[0].style.name == "Title"
+    styles = {paragraph.style.name for paragraph in document.paragraphs}
+    assert {"Heading 1", "Heading 2", "Body Text", "Caption Table"} <= styles
+    captions = [paragraph for paragraph in document.paragraphs if paragraph.style.name == "Caption Table"]
+    assert len(captions) == len(document.tables)
+    for table in document.tables:
+        assert table.style.name == "Table Grid"
+        for index, row in enumerate(table.rows):
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    assert paragraph.style.name == "Normal"
+                    assert paragraph.paragraph_format.space_after is None
+                    for run in paragraph.runs:
+                        assert run.bold is None and run.font.size is None
+                        if index == 0:
+                            assert run.style.name == "Strong"
+    table_style = cast(ParagraphStyle, document.styles["Caption Table"])
+    figure_style = cast(ParagraphStyle, document.styles["Caption Figure"])
+    assert table_style.base_style is not None and table_style.base_style.name == "Caption"
+    assert figure_style.base_style is not None and figure_style.base_style.name == "Caption"
+    table_style.font.size = Pt(8)
+    figure_style.font.size = Pt(12)
+    assert table_style.font.size != figure_style.font.size
+    stream = io.BytesIO()
+    document.save(stream)
+    restyled = Document(stream)
+    assert restyled.styles["Caption Table"].name != restyled.styles["Caption Figure"].name
+    assert _docx_text(stream.getvalue()) == _docx_text(contents)
 
 
 def test_empty_assessment_has_visible_absence() -> None:
@@ -274,6 +299,9 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
     document = Document(io.BytesIO(contents))
     assert len(document.inline_shapes) == 1
     assert "Selected case depth-duration" in _docx_text(contents)
+    captions = [p for p in document.paragraphs if p.style.name == "Caption Figure"]
+    assert [p.text for p in captions] == ["Selected case depth-duration"]
+    assert sum(p.style.name == "Caption Table" for p in document.paragraphs) == len(document.tables)
     with pytest.raises(ValueError, match="No recorded values"):
         depth_duration_figure(report, record_id="synthetic<&>", stage="adopted")
     with pytest.raises(ValueError, match="PNG"):

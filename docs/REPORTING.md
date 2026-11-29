@@ -98,28 +98,35 @@ with Path("storm-1.csv").open("w", encoding="utf-8", newline="") as output:
     output.write(appendix.intervals_csv)
 ```
 
-## Editable Word report and PDF
+## Editable Word report
 
 Install the optional report extra (`pip install 'pmp-toolkit[reports]'`).
-PDF conversion requires a local LibreOffice installation; alternatively,
-export the same Word document to PDF in an installed word processor.
+The Toolkit generates DOCX only. Any subsequent PDF export or corporate
+template application takes place separately in Word; no office application,
+PDF converter or HTML intermediate is required by the Toolkit.
 
 ```python
-from pmp_toolkit.reporting import export_pdf, render_docx
+from pmp_toolkit.reporting import render_docx
 
 word_path = Path("assessment.docx")
 word_path.write_bytes(render_docx(report, temporal=(appendix,), figures=(figure,)))
-export_pdf(word_path, Path("assessment.pdf"))
 ```
 
-`export_pdf` converts the actual DOCX, using an isolated temporary LibreOffice
-profile. Supply the full path to soffice if it is not on PATH. Conversion
-refuses an existing PDF and fails clearly if unavailable. No HTML intermediate
-or separately laid-out PDF is generated. Word tables contain editable,
-full-precision values, explicit missing stages, review and calculation states,
-parameter and resource provenance and recorded adoption references. Document
-package timestamps and PDF renderer metadata are not guaranteed byte-identical
-across runs; the canonical numerical record and CSV are deterministic.
+The document uses Word's built-in Title, Heading 1, Heading 2, Body Text,
+Normal, Strong and Table Grid styles without modifying their definitions.
+Headings remain semantic and additional subdivisions can use Heading 3.
+The two distinct paragraph styles **Caption Table** and **Caption Figure**
+inherit the built-in Caption style. Table captions precede their tables;
+figure captions follow their figures. Each caption style can be modified
+independently or replaced with the same named style from a corporate template.
+No direct font names, sizes, colours, bolding or paragraph spacing are applied
+to report text. Page geometry, table column widths, repeated headers and
+keep-with-next settings remain structural layout controls.
+
+Word tables contain editable, full-precision values, explicit missing stages,
+review and calculation states, parameter and resource provenance and recorded
+adoption references. Document package timestamps are not guaranteed
+byte-identical across runs; the canonical numerical record and CSV are deterministic.
 
 Reports may contain original input paths, WKT, coordinates, identifiers,
 diagnostics and restricted derived values. Keep them local unless explicitly
@@ -200,8 +207,8 @@ installation is needed.
 
 Further WP15 work: add spatial appendices (#13/#14), climate worksheet (#15),
 diagnostic maps and GIS exports. Keep the public scientific data objects
-accessible without Word/PDF or Matplotlib. Verify actual DOCX reopening,
-PDF export and page layout on representative synthetic cases and permitted
+accessible without Word or Matplotlib. Verify actual DOCX reopening, named
+style inheritance and page layout in Word on representative synthetic cases and permitted
 private worked examples under #20. No copied publisher template, mandatory
 commercial Office installation, restricted public example or scientific
 qualification is introduced.

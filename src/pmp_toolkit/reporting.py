@@ -3,12 +3,8 @@
 import csv
 import io
 import json
-import shutil
-import subprocess
-import tempfile
 from dataclasses import asdict, dataclass, replace
 from math import isfinite
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from pmp_toolkit.core.codec import result_to_json
@@ -271,10 +267,13 @@ def _word_table(
     headers: tuple[str, ...],
     rows: list[tuple[object, ...]],
     widths_mm: tuple[int, ...],
+    *,
+    caption: str,
 ) -> None:
     from docx.oxml import OxmlElement  # pyright: ignore[reportUnknownVariableType]
-    from docx.shared import Mm, Pt
+    from docx.shared import Mm
 
+    document.add_paragraph(caption, style="Caption Table")
     table = document.add_table(rows=1, cols=len(headers), style="Table Grid")
     table.autofit = False
     for column, width in zip(table.columns, widths_mm, strict=True):
@@ -287,10 +286,8 @@ def _word_table(
         for cell, value, width in zip(row.cells, values, widths_mm, strict=True):
             cell.width = Mm(width)
             paragraph = cell.paragraphs[0]
-            paragraph.paragraph_format.space_after = Pt(3)
-            run = paragraph.add_run(_cell(value))
-            run.font.size = Pt(9)
-            run.bold = index == 0
+            paragraph.style = "Normal"
+            paragraph.add_run(_cell(value), style="Strong" if index == 0 else None)
 
 
 def render_docx(
@@ -300,10 +297,11 @@ def render_docx(
     appendices: tuple[ReportAppendix, ...] = (),
     figures: tuple[ReportFigure, ...] = (),
 ) -> bytes:
-    """Generate an editable A4 Word worksheet from the canonical report projection."""
+    """Generate an editable Word worksheet using standard, unmodified Word styles."""
     try:
         from docx import Document
-        from docx.shared import Emu, Mm, Pt
+        from docx.enum.style import WD_STYLE_TYPE
+        from docx.shared import Emu, Mm
         from docx.styles.style import ParagraphStyle
     except ImportError as error:
         raise RuntimeError("Install pmp-toolkit[reports] to generate Word documents") from error
@@ -314,9 +312,11 @@ def render_docx(
     page.page_height = Mm(297)
     page.top_margin = page.bottom_margin = Mm(15)
     page.left_margin = page.right_margin = Mm(15)
-    normal = cast(ParagraphStyle, document.styles["Normal"])
-    normal.font.name = "Arial"
-    normal.font.size = Pt(10)
+    # Only the caption variants are custom. Leave Word's built-in styles unchanged.
+    for name in ("Caption Table", "Caption Figure"):
+        caption_style = cast(ParagraphStyle, document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH))
+        caption_style.base_style = document.styles["Caption"]
+        caption_style.paragraph_format.keep_with_next = name == "Caption Table"
     document.core_properties.title = report.title
     document.core_properties.author = "PMP Toolkit"
     document.add_heading(report.title, 0)
@@ -325,12 +325,19 @@ def render_docx(
         "A calculated or rounded candidate is not an adopted design value. "
         "Not recorded means unavailable or not supplied, never zero. "
         "Dataset identifiers and notice references do not establish permission to redistribute. "
-        "Check source notices and the complete engineering record before use."
+        "Check source notices and the complete engineering record before use.",
+        style="Body Text",
     )
     document.add_heading("Assessment evidence", 1)
-    _word_table(document, ("Field", "Recorded value"), _fields(report.evidence), (72, 108))
+    _word_table(
+        document,
+        ("Field", "Recorded value"),
+        _fields(report.evidence),
+        (72, 108),
+        caption="Assessment inputs and provenance",
+    )
     if not report.sections:
-        document.add_paragraph("No method cases recorded; no depth estimates available.")
+        document.add_paragraph("No method cases recorded; no depth estimates available.", style="Body Text")
     for section in report.sections:
         first = section.rows[0]
         document.add_heading(section.name, 1)
@@ -339,21 +346,34 @@ def render_docx(
             status_text += f"; applicability: {section.applicability}"
         if section.availability is not None:
             status_text += f"; resources: {section.availability}"
-        status = document.add_paragraph(status_text)
+        status = document.add_paragraph(status_text, style="Body Text")
         status.paragraph_format.keep_with_next = True
         document.add_heading("Depth estimates", 2)
         rows: list[tuple[object, ...]] = [
             (row.duration_s, row.stage, row.component, row.depth_mm) for row in section.rows
         ]
-        _word_table(document, ("Duration (s)", "Stage", "Component", "Depth (mm)"), rows, (28, 52, 48, 52))
+        _word_table(
+            document,
+            ("Duration (s)", "Stage", "Component", "Depth (mm)"),
+            rows,
+            (28, 52, 48, 52),
+            caption=f"Calculated rainfall depths — {section.name}",
+        )
         document.add_heading("Method and provenance evidence", 2)
-        _word_table(document, ("Field", "Recorded value"), _fields(section.evidence), (72, 108))
+        _word_table(
+            document,
+            ("Field", "Recorded value"),
+            _fields(section.evidence),
+            (72, 108),
+            caption=f"Method evidence — {section.name}",
+        )
     for appendix in temporal:
         series = appendix.series
         document.add_heading(f"Temporal rainfall: {appendix.event_reference}", 1)
         document.add_paragraph(
             "Gross rainfall only. The selected depth reference is caller-supplied; "
-            "this appendix does not establish adoption or verify a link to another report section."
+            "this appendix does not establish adoption or verify a link to another report section.",
+            style="Body Text",
         )
         evidence: dict[str, object] = {
             "event_reference": appendix.event_reference,
@@ -365,7 +385,13 @@ def render_docx(
             workflow_evidence = asdict(appendix.workflow)
             del workflow_evidence["series"]
             evidence["workflow_receipt"] = _json_record(workflow_evidence)
-        _word_table(document, ("Field", "Recorded value"), _fields(evidence), (72, 108))
+        _word_table(
+            document,
+            ("Field", "Recorded value"),
+            _fields(evidence),
+            (72, 108),
+            caption=f"Temporal selection and provenance — {appendix.event_reference}",
+        )
         document.add_heading("Rainfall intervals", 2)
         interval_rows: list[tuple[object, ...]] = [
             (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
@@ -376,70 +402,33 @@ def render_docx(
             ("Start (s)", "End (s)", "Fraction", "Depth (mm)", "Cumulative (mm)"),
             interval_rows,
             (28, 28, 40, 42, 42),
+            caption=f"Rainfall interval depths — {appendix.event_reference}",
         )
     for extra in appendices:
         document.add_heading(extra.title, 1)
-        _word_table(document, ("Field", "Recorded value"), _fields(extra.evidence), (72, 108))
+        _word_table(
+            document,
+            ("Field", "Recorded value"),
+            _fields(extra.evidence),
+            (72, 108),
+            caption=f"Appendix evidence — {extra.title}",
+        )
         for table in extra.tables:
-            document.add_heading(table.title, 2)
             table_rows: list[tuple[object, ...]] = list(table.rows)
-            _word_table(document, table.headers, table_rows, table.widths_mm)
+            _word_table(document, table.headers, table_rows, table.widths_mm, caption=table.title)
     if figures:
         document.add_heading("Figures", 1)
         for figure in figures:
-            caption = document.add_paragraph(figure.caption)
-            caption.paragraph_format.keep_with_next = True
             picture = document.add_picture(io.BytesIO(figure.png), width=Mm(170))
+            document.paragraphs[-1].paragraph_format.keep_with_next = True
             if picture.height > Mm(205):
                 width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
                 picture.width = Emu(round(width * Mm(205) / picture.height))
                 picture.height = Mm(205)
+            document.add_paragraph(figure.caption, style="Caption Figure")
     stream = io.BytesIO()
     document.save(stream)
     return stream.getvalue()
-
-
-def export_pdf(docx_path: Path, pdf_path: Path, *, executable: str | Path = "soffice") -> Path:
-    """Export the actual DOCX through a local LibreOffice installation; never regenerate its content."""
-    source = docx_path.resolve()
-    destination = pdf_path.resolve()
-    if source.suffix.lower() != ".docx" or not source.is_file() or destination.suffix.lower() != ".pdf":
-        raise ValueError("Provide an existing DOCX input and a PDF output path")
-    if destination.exists():
-        raise FileExistsError(destination)
-    converter = shutil.which(str(executable))
-    if converter is None:
-        raise RuntimeError("Install LibreOffice or supply its soffice executable to export PDF")
-    with tempfile.TemporaryDirectory(prefix="pmp-pdf-") as directory:
-        workdir = Path(directory).resolve()
-        profile = (workdir / "profile").as_uri()
-        try:
-            subprocess.run(
-                [
-                    converter,
-                    f"-env:UserInstallation={profile}",
-                    "--headless",
-                    "--convert-to",
-                    "pdf:writer_pdf_Export",
-                    "--outdir",
-                    str(workdir),
-                    str(source),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=120,
-            )
-        except (subprocess.SubprocessError, OSError) as error:
-            raise RuntimeError("DOCX-to-PDF conversion failed") from error
-        generated = workdir / f"{source.stem}.pdf"
-        if not generated.is_file():
-            raise RuntimeError("LibreOffice did not produce a PDF")
-        contents = generated.read_bytes()
-        if not contents.startswith(b"%PDF-"):
-            raise RuntimeError("LibreOffice output is not a PDF")
-        with destination.open("xb") as output:
-            output.write(contents)
-    return destination
 
 
 def _bundle(

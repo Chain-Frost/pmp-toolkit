@@ -14,12 +14,18 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
-from pmp_toolkit.core.codec import request_to_json
+from pmp_toolkit.core.codec import request_to_json, result_to_json
 from pmp_toolkit.core.models import (
+    Applicability,
     AssessmentRequest,
+    AssessmentResult,
+    Availability,
+    CalculationStatus,
+    DepthEstimate,
     ManualCatchment,
     ManualOverride,
     Method,
+    MethodCaseResult,
     ParameterValue,
     Season,
     SeasonKind,
@@ -36,6 +42,17 @@ from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.methods.gsdm.dda import RESOURCE_ID, SCHEMA_ID, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
+from pmp_toolkit.rainfall.climate import RATE_NODES_S
+from pmp_toolkit.rainfall.scenario_data import (
+    HORIZONS,
+    MONTHLY_ID,
+    MONTHLY_SCHEMA,
+    PROJECTION_ID,
+    PROJECTION_SCHEMA,
+    RATE_ID,
+    RATE_SCHEMA,
+    SSPS,
+)
 from pmp_toolkit.rainfall.temporal import load_pattern, rainfall_series
 
 TOOLKIT_VERSION = version("pmp-toolkit")
@@ -222,6 +239,59 @@ def stage_temporal(staged: Path, pack_version: str) -> None:
     (staged / "manifest.json").write_bytes(json_bytes(manifest))
 
 
+def rate_payload() -> dict[str, object]:
+    return {"rows": [{"duration_s": d, "lower": 2, "central": 8, "upper": 20} for d in RATE_NODES_S]}
+
+
+def projection_payload() -> dict[str, object]:
+    return {
+        "reference_period": {"start_year": 1961, "end_year": 1990},
+        "rows": [
+            {
+                "ssp": ssp,
+                "horizon": {"start_year": horizon.start_year, "end_year": horizon.end_year},
+                "lower_c": 1,
+                "central_c": 2,
+                "upper_c": 3,
+            }
+            for ssp in SSPS
+            for horizon in HORIZONS
+        ],
+    }
+
+
+def monthly_payload() -> dict[str, object]:
+    return {"rows": [{"month": m, "moisture_percent": 50 + m} for m in range(4, 12)]}
+
+
+def stage_scenario(staged: Path, pack_version: str) -> None:
+    stage_synthetic(staged, pack_version, profile="scenario")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    template = manifest["resources"].pop()
+    del manifest["files"][template["path"]]
+    (staged / template["path"]).unlink()
+    resources = (
+        (RATE_ID, RATE_SCHEMA, "%/degC", rate_payload()),
+        (PROJECTION_ID, PROJECTION_SCHEMA, "degC", projection_payload()),
+        (MONTHLY_ID, MONTHLY_SCHEMA, "%", monthly_payload()),
+    )
+    for identifier, schema, units, payload in resources:
+        path = f"resources/{identifier}.json"
+        (staged / path).write_bytes(json_bytes(payload))
+        manifest["files"][path] = file_digest(staged / path)
+        resource = template.copy()
+        resource.update(id=identifier, schema=schema, units=units, path=path)
+        manifest["resources"].append(resource)
+    source = staged.parent / "invented-scenario-source.json"
+    source.write_bytes(json_bytes({identifier: payload for identifier, _, _, payload in resources}))
+    metadata = manifest["sources"]["synthetic.samples"]
+    metadata["original_name"] = source.name
+    metadata["title"] = "Invented scenario resource samples"
+    metadata["sha256"] = file_digest(source)["sha256"]
+    manifest_path.write_bytes(json_bytes(manifest))
+
+
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
@@ -379,6 +449,68 @@ def main() -> None:
         )
         assert [row["depth_mm"] for row in json.loads(storm)["run"]["series"]["intervals"]] == [25, 0, 50, 25]
         print("Verified gross rainfall CLI in installed wheel")
+        scenario_work = work / "scenario"
+        scenario_work.mkdir()
+        staged = scenario_work / "staged"
+        stage_scenario(staged, "0.1.0-synthetic.1")
+        index, bundle = make_pack(staged, scenario_work)
+        trusted = TrustedIndex(index, file_digest(index)["sha256"])
+        install_pack(trusted, bundle, root)
+        case = MethodCaseResult(
+            "annual",
+            Method.GSDM,
+            Season(SeasonKind.ANNUAL),
+            Applicability.APPLICABLE,
+            Availability.NOT_REQUIRED,
+            CalculationStatus.COMPUTED,
+            depths=(DepthEstimate(3600, adjusted_mm=200),),
+        )
+        historical = AssessmentResult(AssessmentRequest(ManualCatchment(100)), (case,), "invented")
+        historical_path = scenario_work / "historical.json"
+        historical_path.write_text(result_to_json(historical), encoding="utf-8")
+        scenario_output = subprocess.check_output(
+            [
+                cli,
+                "scenario",
+                historical_path,
+                "--data-root",
+                root,
+                "--index",
+                index,
+                trusted.sha256,
+                "--allow-synthetic",
+                "--development-only",
+                "--case-id",
+                "annual",
+                "--depth-stage",
+                "adjusted_mm",
+                "--baseline",
+                "1961",
+                "1990",
+                "--historical-evidence",
+                "invented",
+                "fixture",
+                "--scenario-id",
+                "future",
+                "--rate-choice",
+                "central",
+                "--baseline-offset-c",
+                "0",
+                "--ssp",
+                "SSP2-4.5",
+                "--horizon",
+                "2081",
+                "2100",
+                "--temperature-choice",
+                "central",
+            ],
+            cwd=work,
+            text=True,
+        )
+        scenario_record = json.loads(scenario_output)
+        assert abs(scenario_record["run"]["depths"][0]["depth_mm"] - 233.28) < 1e-10
+        assert scenario_record["historical_document_sha256"] == file_digest(historical_path)["sha256"]
+        print("Verified explicit climate scenario CLI in installed wheel")
 
 
 if __name__ == "__main__":

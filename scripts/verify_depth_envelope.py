@@ -7,12 +7,11 @@ import platform
 import sys
 from dataclasses import asdict, replace
 from hashlib import file_digest, sha256
+from importlib import import_module
 from importlib.metadata import version
 from math import isclose, log
 from pathlib import Path
 from typing import TypedDict, cast
-
-import rasterio
 
 from pmp_toolkit.core.models import DepthEstimate, SeasonKind
 from pmp_toolkit.data.contract import TrustedIndex
@@ -310,8 +309,8 @@ def main() -> None:
     report = {
         "python": platform.python_version(),
         "toolkit_version": version("pmp-toolkit"),
-        "rasterio": rasterio.__version__,
-        "gdal": rasterio.__gdal_version__,
+        "rasterio": version("rasterio"),
+        "gdal": str(getattr(import_module("rasterio"), "__gdal_version__")),
         "cases_sha256": args.cases_sha256,
         "pins_sha256": args.pins_sha256,
         "verifier_sha256": digest(Path(__file__)),

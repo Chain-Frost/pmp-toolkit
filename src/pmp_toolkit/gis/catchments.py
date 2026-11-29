@@ -204,9 +204,7 @@ def _segmentized(geometry: Polygonal, source: CRS) -> Polygonal:
     return validate_polygon(shapely.segmentize(geometry, step))
 
 
-def reproject_polygon(
-    geometry: Polygonal, source: str | CRS, target: str | CRS, *, densify: bool = False
-) -> Polygonal:
+def reproject_polygon(geometry: Polygonal, source: str | CRS, target: str | CRS, *, densify: bool = False) -> Polygonal:
     """Project via PROJ; optionally apply the existing source-edge segmentization."""
     source_crs, target_crs = validated_crs(source), validated_crs(target)
     polygon = validate_polygon(geometry)

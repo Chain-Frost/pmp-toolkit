@@ -348,9 +348,7 @@ def _output_ring(geometry: BaseGeometry, target: CRS) -> Polygonal | None:
     return reproject_polygon(polygon, AREA_CRS, target, densify=True)
 
 
-def _geometry_output(
-    fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS
-) -> SpatialGeometryOutput:
+def _geometry_output(fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS) -> SpatialGeometryOutput:
     return SpatialGeometryOutput(
         target.to_wkt(),
         tuple(reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True) for item in fit.ellipses),

@@ -1,0 +1,53 @@
+name: WP11 one-off installed GIS wheel validation
+on:
+  push:
+    branches: [validation/wp11-gis-wheel]
+permissions:
+  contents: read
+jobs:
+  installed-gis:
+    name: WP11 installed GIS (Windows Python ${{ matrix.python }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    env:
+      PROJ_NETWORK: "OFF"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 613891e305c702abfcf9878c96c547a31ee1d078
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and verify installed GIS wheel in isolated environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD).Trim() -ne "613891e305c702abfcf9878c96c547a31ee1d078") { throw "Unexpected source commit" }
+          python --version
+          python -m pip install "build>=1.2,<2"
+          python -m build
+          $wheels = @(Get-ChildItem dist -Filter *.whl)
+          if ($wheels.Count -ne 1) { throw "Expected one wheel" }
+          $wheel = $wheels[0].FullName
+          Get-FileHash -Algorithm SHA256 $wheel | Format-List
+          $work = Join-Path $env:RUNNER_TEMP "wp11-installed-gis"
+          New-Item -ItemType Directory -Path "$work/wheelhouse", "$work/tests", "$work/scripts" | Out-Null
+          python -m pip download --only-binary=:all: --dest "$work/wheelhouse" "${wheel}[gis]" "pytest>=8.4,<10"
+          python -m venv "$work/venv"
+          $py = Join-Path $work "venv/Scripts/python.exe"
+          & $py -I -m pip --isolated install --no-index --find-links "$work/wheelhouse" "${wheel}[gis]" "pytest>=8.4,<10"
+          & $py -I -m pip check
+          Copy-Item tests/test_gsdm_spatial.py, tests/test_gsdm_spatial_resources.py "$work/tests"
+          Copy-Item scripts/synthetic_pack.py "$work/scripts"
+          Set-Location $work
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          & $py -I -c "import pmp_toolkit, pmp_toolkit.methods.gsdm.spatial, pmp_toolkit.methods.gsdm.grid, pmp_toolkit.methods.gsdm.spatial_resources, pathlib, sysconfig; p=pathlib.Path(pmp_toolkit.__file__).resolve(); assert p.is_relative_to(pathlib.Path(sysconfig.get_path('purelib')).resolve()); print('Installed module:', p)"
+          & $py -I -m pip list
+          & $py -m pytest --import-mode=importlib -W error tests/test_gsdm_spatial.py
+          & $py -m pytest --import-mode=importlib -W error tests/test_gsdm_spatial_resources.py

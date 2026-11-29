@@ -7,8 +7,8 @@ positive physical areas (km²), declared gross depths and interval depths (mm).
 `storm_from_series` consumes the WP10 `RainfallSeries` without scaling, rounding,
 losses, ARF, interpolation, resampling, or added bins. Each input must have the same
 contiguous clock and duration. The physical partition area is explicit: it need not
-equal the catchment area used to select a temporal pattern. WP13/WP14 own spatial
-coverage, mapping, raw/adopted normalization and climate factors; WP14 workflow (#42)
+equal the catchment area used to select a temporal pattern. WP11/WP12 (#13/#14) own spatial
+coverage, mapping and raw/adopted normalization; WP13 (#15) owns climate factors; WP14 workflow (#42)
 owns the selected depth and resource provenance. Preserve those receipts via the
 caller-supplied event/depth references; the neutral contract is not itself an assessment receipt.
 

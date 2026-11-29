@@ -118,7 +118,8 @@ class GrossStorm:
         _number(self.total_area_km2)
         if not _close(self.total_volume_m3, _sum(self.interval_volumes_m3)):
             raise ValueError("Aggregate interval volume does not close")
-        _number(self.mean_depth_mm)
+        if _number(self.mean_depth_mm) == 0 and self.total_volume_m3 > 0:
+            raise ValueError("Mean rainfall depth underflow")
 
     @property
     def total_area_km2(self) -> float:
@@ -220,7 +221,9 @@ def storm_from_series(
             raise ValueError("Subarea rainfall clocks differ")
         edges = candidate
         subareas.append(
-            SubareaRainfall(subarea_id, area_km2, rainfall.gross_depth_mm, tuple(r.depth_mm for r in rainfall.intervals))
+            SubareaRainfall(
+                subarea_id, area_km2, rainfall.gross_depth_mm, tuple(r.depth_mm for r in rainfall.intervals)
+            )
         )
     if edges is None:
         raise ValueError("At least one rainfall series required")

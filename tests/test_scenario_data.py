@@ -1,10 +1,14 @@
 """Fictional prepared scenario resources and assessment workflow checks."""
 
+import json
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
+from pmp_toolkit.cli import main
+from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -215,3 +219,109 @@ def test_assessment_scenario_without_baseline_execution() -> None:
         calculate_assessment_scenario(
             assessment, "annual", DepthStage.ADJUSTED, BASELINE, EVIDENCE, warming, rates, RateChoice.CENTRAL
         )
+
+
+def test_scenario_cli_projection_and_manual_replay(
+    tmp_path: Path, scenario_registry: Registry, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = MethodCaseResult(
+        "annual",
+        Method.GSDM,
+        Season(SeasonKind.ANNUAL),
+        Applicability.APPLICABLE,
+        Availability.NOT_REQUIRED,
+        CalculationStatus.COMPUTED,
+        depths=(DepthEstimate(3600, adjusted_mm=200), DepthEstimate(9000, adjusted_mm=300)),
+    )
+    historical = AssessmentResult(AssessmentRequest(ManualCatchment(100)), (case,), "test")
+    path = tmp_path / "historical.json"
+    document = result_to_json(historical).encode()
+    path.write_bytes(document)
+    config = tmp_path / "project.json"
+    config.write_bytes(
+        json_bytes(
+            {
+                "schema_version": 1,
+                "data_root": "installed",
+                "indices": [
+                    {
+                        "path": "pack.index.json",
+                        "sha256": scenario_registry.trusted_index_sha256,
+                    }
+                ],
+            }
+        )
+    )
+    args = [
+        "scenario",
+        str(path),
+        "--config",
+        str(config),
+        "--allow-synthetic",
+        "--case-id",
+        "annual",
+        "--depth-stage",
+        "adjusted_mm",
+        "--baseline",
+        "1961",
+        "1990",
+        "--historical-evidence",
+        "invented",
+        "fixture",
+        "--scenario-id",
+        "future",
+        "--rate-choice",
+        "central",
+        "--baseline-offset-c",
+        "0",
+        "--duration-s",
+        "3600",
+    ]
+    projection = [
+        "--ssp",
+        SSPS[1],
+        "--horizon",
+        "2081",
+        "2100",
+        "--temperature-choice",
+        "central",
+    ]
+    manual = [
+        "--warming-c",
+        "2",
+        "--warming-reference",
+        "1961",
+        "1990",
+        "--warming-evidence",
+        "invented",
+        "fixture",
+    ]
+    assert main([*args, *projection]) == 2
+    assert "Unreviewed historical" in capsys.readouterr().err
+    assert main([*args, *projection, "--development-only"]) == 0
+    first = capsys.readouterr().out
+    record = json.loads(first)
+    assert record["kind"] == "assessment_scenario"
+    assert record["historical_document_sha256"] == sha256(document).hexdigest()
+    assert record["run"]["assessment"] == json.loads(document)["payload"]
+    assert record["run"]["depths"][0]["depth_mm"] == pytest.approx(233.28)
+    assert record["run"]["depths"][0]["warming"]["temperature_choice"] == "central"
+    assert record["run"]["depths"][0]["rates"]["evidence"]["distribution"] == "synthetic"
+    assert record["climate_packs"][0]["manifest_sha256"] == scenario_registry.pack.manifest_sha256
+    assert main([*args, *projection, "--development-only"]) == 0
+    assert capsys.readouterr().out == first
+    assert main([*args, *manual, "--development-only"]) == 0
+    direct = json.loads(capsys.readouterr().out)
+    assert direct["run"]["depths"][0]["depth_mm"] == pytest.approx(233.28)
+    assert direct["run"]["depths"][0]["warming"]["projection"] is None
+    assert path.read_bytes() == document
+
+    assert main([*args, *projection, "--development-only", "--duration-s", "9000"]) == 2
+    assert "Unlisted" in capsys.readouterr().err
+    assert main([*args, *manual, "--development-only", "--temperature-choice", "central"]) == 2
+    assert "require SSP selection" in capsys.readouterr().err
+    assert main([*args, *projection, "--development-only", "--warming-evidence", "invented", "fixture"]) == 2
+    assert "cannot override" in capsys.readouterr().err
+    path.write_text(first, encoding="utf-8")
+    assert main([*args, *projection, "--development-only"]) == 2
+    assert "assessment document" in capsys.readouterr().err

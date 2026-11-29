@@ -5,12 +5,13 @@ import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from hashlib import sha256
 from importlib.metadata import version
 from math import isfinite
 from pathlib import Path
 from typing import cast
 
-from pmp_toolkit.core.codec import request_from_json, request_to_json
+from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
 from pmp_toolkit.core.models import AssessmentRequest, CalculationStatus, Method, PackReference, SeasonKind
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
@@ -27,7 +28,17 @@ from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
+from pmp_toolkit.rainfall.climate import (
+    DepthStage,
+    Evidence,
+    Period,
+    RateChoice,
+    TemperatureChoice,
+    Warming,
+    calculate_assessment_scenario,
+)
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
+from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, SSPS, load_projections, load_rates
 from pmp_toolkit.workflow import (
     CandidateOptions,
     CandidateRun,
@@ -130,6 +141,23 @@ class _Arguments(Namespace):
     depth_kind: str
     depth_reference: str
     standard_area_km2: float | None
+    case_id: str
+    depth_stage: str
+    baseline: list[int]
+    historical_evidence: list[str]
+    scenario_id: str
+    rate_choice: str
+    baseline_offset_c: float
+    offset_evidence: list[str] | None
+    warming_c: float | None
+    warming_reference: list[int] | None
+    warming_evidence: list[str] | None
+    ssp: str | None
+    horizon: list[int] | None
+    temperature_choice: str | None
+    selected_durations: list[int] | None
+    development_only: bool
+    approximation_evidence: list[str] | None
 
 
 def _selection_options(parser: ArgumentParser, *, reading: bool = True) -> None:
@@ -376,6 +404,103 @@ def _storm(args: _Arguments) -> None:
     _print_json({"kind": "gross_rainfall_candidate", "schema_version": 1, "run": _json_record(asdict(run))})
 
 
+def _scenario_evidence(values: list[str], name: str) -> Evidence:
+    if len(values) not in (2, 3):
+        raise ValueError(f"{name} requires SOURCE EDITION and optional REVIEW")
+    return Evidence(values[0], values[1], values[2] if len(values) == 3 else None)
+
+
+def _scenario_warming(args: _Arguments, registries: RegistrySet) -> Warming:
+    offset = None if args.offset_evidence is None else _scenario_evidence(args.offset_evidence, "Offset evidence")
+    if args.warming_c is not None:
+        if args.horizon is not None or args.temperature_choice is not None:
+            raise ValueError("Projection horizon and temperature choice require SSP selection")
+        if args.warming_reference is None or args.warming_evidence is None:
+            raise ValueError("Manual warming requires reference period and evidence")
+        return Warming(
+            args.scenario_id,
+            args.warming_c,
+            Period(*args.warming_reference),
+            args.baseline_offset_c,
+            _scenario_evidence(args.warming_evidence, "Warming evidence"),
+            offset,
+        )
+    if args.ssp is None or args.horizon is None or args.temperature_choice is None:
+        raise ValueError("Projection requires explicit SSP, horizon and temperature choice")
+    if args.warming_reference is not None or args.warming_evidence is not None:
+        raise ValueError("Manual warming reference and evidence cannot override the projection resource")
+    projections = load_projections(registries.resolve(PROJECTION_ID))
+    return projections.warming(
+        args.scenario_id,
+        args.ssp,
+        Period(*args.horizon),
+        TemperatureChoice(args.temperature_choice),
+        baseline_offset_c=args.baseline_offset_c,
+        offset_evidence=offset,
+    )
+
+
+def _scenario(args: _Arguments) -> None:
+    document = _input_bytes(args.request.expanduser())
+    assessment = result_from_json(document.decode("utf-8"))
+    # Historical resource identities are retained from the validated document.
+    # Climate profiles are independently selected; do not silently replace historical pins.
+    registries = _open_registries(args)
+    warming = _scenario_warming(args, registries)
+    rates = load_rates(registries.resolve(RATE_ID))
+    approximation = (
+        None
+        if args.approximation_evidence is None
+        else _scenario_evidence(args.approximation_evidence, "Approximation evidence")
+    )
+    scenario = calculate_assessment_scenario(
+        assessment,
+        args.case_id,
+        DepthStage(args.depth_stage),
+        Period(*args.baseline),
+        _scenario_evidence(args.historical_evidence, "Historical evidence"),
+        warming,
+        rates,
+        RateChoice(args.rate_choice),
+        durations_s=None if args.selected_durations is None else tuple(args.selected_durations),
+        development_only=args.development_only,
+        approximation_evidence=approximation,
+    )
+    _print_json(
+        {
+            "kind": "assessment_scenario",
+            "schema_version": 1,
+            "toolkit_version": version("pmp-toolkit"),
+            "historical_document_sha256": sha256(document).hexdigest(),
+            "climate_packs": [asdict(pack) for pack in registries.packs],
+            "run": _json_record(asdict(scenario)),
+        }
+    )
+
+
+def _scenario_options(parser: ArgumentParser) -> None:
+    _selection_options(parser)
+    parser.add_argument("request", type=Path, help="canonical assessment_result JSON, not a preliminary receipt")
+    parser.add_argument("--case-id", required=True)
+    parser.add_argument("--depth-stage", choices=[stage.value for stage in DepthStage], required=True)
+    parser.add_argument("--baseline", nargs=2, type=int, required=True, metavar=("START", "END"))
+    parser.add_argument("--historical-evidence", nargs="+", required=True, metavar="SOURCE_EDITION_REVIEW")
+    parser.add_argument("--scenario-id", required=True)
+    parser.add_argument("--rate-choice", choices=[choice.value for choice in RateChoice], required=True)
+    parser.add_argument("--baseline-offset-c", type=float, required=True)
+    parser.add_argument("--offset-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
+    warming = parser.add_mutually_exclusive_group(required=True)
+    warming.add_argument("--warming-c", type=float)
+    warming.add_argument("--ssp", choices=SSPS)
+    parser.add_argument("--warming-reference", nargs=2, type=int, metavar=("START", "END"))
+    parser.add_argument("--warming-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
+    parser.add_argument("--horizon", nargs=2, type=int, metavar=("START", "END"))
+    parser.add_argument("--temperature-choice", choices=[choice.value for choice in TemperatureChoice])
+    parser.add_argument("--duration-s", dest="selected_durations", type=int, action="append")
+    parser.add_argument("--development-only", action="store_true")
+    parser.add_argument("--approximation-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
+
+
 def _candidate_options(parser: ArgumentParser) -> None:
     _selection_options(parser)
     parser.add_argument("--route", choices=[route.value for route in FactorRoute], required=True)
@@ -444,6 +569,8 @@ def _parser() -> ArgumentParser:
     storm.add_argument("--depth-kind", choices=[kind.value for kind in DepthKind], required=True)
     storm.add_argument("--depth-reference", required=True)
     storm.add_argument("--eligibility-reference", required=True)
+    scenario = commands.add_parser("scenario", help="replay climate adjustment from a historical assessment")
+    _scenario_options(scenario)
     return parser
 
 
@@ -497,6 +624,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             _envelope(args)
         elif args.command == "storm":
             _storm(args)
+        elif args.command == "scenario":
+            _scenario(args)
         else:
             parser.print_help()
     except (ValueError, OSError, RecursionError) as error:

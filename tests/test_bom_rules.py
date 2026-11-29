@@ -302,9 +302,7 @@ def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
     _vectors(staged, bundled_rules=True)
     registry, _ = _install(staged, tmp_path / "installed")
     registries = RegistrySet((registry,))
-    request = AssessmentRequest(
-        _site(140.2, -29), methods=(Method.GTSMR,), seasons=(ANNUAL,), durations_s=(86_400,)
-    )
+    request = AssessmentRequest(_site(140.2, -29), methods=(Method.GTSMR,), seasons=(ANNUAL,), durations_s=(86_400,))
     run = assess_australian(request, registries)
     coastal = next(case for case in run.result.cases if case.zone_id == "coastal")
     assert coastal.applicability is Applicability.APPLICABLE

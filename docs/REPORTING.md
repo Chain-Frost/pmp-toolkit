@@ -176,8 +176,25 @@ explicit normalisation evidence and available native grid/geometry provenance.
 It does not apply another climate multiplier or assert adoption. Geometry
 and grid receipts remain accessible on the original result; the report
 manifest records their identities rather than serialising Shapely objects.
-The native reference and full-precision numerical values must accompany
-any subsequent GIS output. Keep spatial/parent event association explicit.
+The native reference and full-precision numerical values must accompany GIS
+output. Keep spatial/parent event association explicit.
+
+```python
+from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
+
+write_gtsmr_geopackage(native_distribution, Path("storm-1.gpkg"), event_reference="storm-1")
+# Or pass output_crs="EPSG:28355" for an independently selected projected CRS.
+```
+
+The GeoPackage contains the `gtsmr_subareas` layer. It defaults to the
+input CRS, supports an explicit output CRS, preserves the canonical physical
+area and rainfall attributes without recalculating them from output geometry,
+and retains geometry/resource identity and historical/scenario references.
+Unrequested normalisation is null, not zero. Keep the JSON report manifest
+alongside the GeoPackage for complete source notices, native grid metadata
+and the original distribution totals. Existing files are never overwritten.
+The writer requires the optional GIS dependencies; no Matplotlib or Word
+installation is needed.
 
 ## Remaining acceptance
 

@@ -1,10 +1,13 @@
-"""Auditable projections of canonical spatial results; no rainfall calculation or GIS import."""
+"""Auditable spatial reports and optional GIS output; no rainfall calculation."""
 
 import csv
 import io
 import json
+import shutil
+import tempfile
 from dataclasses import asdict, dataclass
 from math import isfinite
+from pathlib import Path
 
 from pmp_toolkit.rainfall.gtsmr_spatial import GTSMRSpatialResult, NativeTAFDistribution, NativeTAFReceipt
 from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable
@@ -157,3 +160,120 @@ def gtsmr_spatial_report_data(
         for row in distribution.subareas
     )
     return GtsmrSpatialReport(result, appendix, manifest + "\n", stream.getvalue())
+
+
+# GDAL/pyogrio and Shapely have incomplete type information.
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
+def write_gtsmr_geopackage(
+    result: NativeTAFDistribution,
+    destination: Path,
+    *,
+    event_reference: str,
+    output_crs: str | None = None,
+) -> Path:
+    """Write native TAF subareas in the requested CRS without changing their canonical numerics.
+
+    The input CRS is the default. The authoritative physical areas and depth/volume
+    values are attributes, not values recomputed from reprojected output polygons.
+    """
+    if not isinstance(result, NativeTAFDistribution):
+        raise ValueError("GeoPackage requires a native spatial geometry receipt")
+    if not event_reference.strip():
+        raise ValueError("Event reference must be nonblank")
+    if destination.suffix.lower() != ".gpkg":
+        raise ValueError("Expected a .gpkg destination")
+    if destination.exists():
+        raise FileExistsError(destination)
+    if not destination.parent.is_dir():
+        raise ValueError("Destination directory must exist")
+    try:
+        import numpy as np
+        import shapely
+        from pyogrio.raw import write
+        from shapely.geometry import MultiPolygon, Polygon
+
+        from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon, validated_crs
+    except ImportError as error:
+        raise RuntimeError("Install pmp-toolkit[gis] to export GeoPackage") from error
+
+    source_crs = result.catchment.geometry.source_crs_wkt
+    if source_crs is None or result.catchment.geometry.geometry_sha256 is None:
+        raise ValueError("Missing catchment geometry provenance")
+    target = validated_crs(source_crs if output_crs is None else output_crs)
+    distribution = result.distribution
+    selected = distribution.selected_depth
+    geometries: list[bytes] = []
+    identifiers: list[str] = []
+    geometry_ids: list[str] = []
+    resource_ids: list[str] = []
+    resource_hashes: list[str] = []
+    for row, (identifier, receipt) in zip(distribution.subareas, result.subareas, strict=True):
+        geometry = receipt.geometry
+        if (
+            identifier != row.identifier
+            or geometry.area_km2 != row.area_km2
+            or geometry.geometry is None
+            or geometry.geometry_sha256 is None
+            or geometry.source_crs_wkt != source_crs
+        ):
+            raise ValueError("Subarea calculation and geometry receipts differ")
+        if receipt.native_mean.resource != result.catchment.native_mean.resource:
+            raise ValueError("Subarea and catchment TAF resources differ")
+        projected = reproject_polygon(geometry.geometry, AREA_CRS, target)
+        multi = MultiPolygon([projected]) if isinstance(projected, Polygon) else projected
+        geometries.append(shapely.to_wkb(multi))
+        identifiers.append(identifier)
+        geometry_ids.append(geometry.geometry_sha256)
+        resource_ids.append(receipt.native_mean.resource.resource_id)
+        resource_hashes.append(receipt.native_mean.resource.sha256)
+
+    rows = distribution.subareas
+    count = len(rows)
+    if not count:
+        raise ValueError("No spatial subareas")
+    fields = {
+        "identifier": np.array(identifiers, dtype=object),
+        "geometry_sha256": np.array(geometry_ids, dtype=object),
+        "catchment_geometry_sha256": np.array([result.catchment.geometry.geometry_sha256] * count, dtype=object),
+        "event_reference": np.array([event_reference] * count, dtype=object),
+        "event_kind": np.array(
+            ["historical" if selected.scenario_reference is None else "scenario"] * count, dtype=object
+        ),
+        "depth_reference": np.array([selected.depth_reference] * count, dtype=object),
+        "scenario_reference": np.array([selected.scenario_reference] * count, dtype=object),
+        "review_status": np.array(["review_required"] * count, dtype=object),
+        "duration_s": np.array([selected.duration_s] * count, dtype=np.int64),
+        "resource_id": np.array(resource_ids, dtype=object),
+        "resource_sha256": np.array(resource_hashes, dtype=object),
+        "area_km2": np.array([row.area_km2 for row in rows], dtype=np.float64),
+        "taf_mean": np.array([row.taf_mean for row in rows], dtype=np.float64),
+        "raw_multiplier": np.array([row.raw_multiplier for row in rows], dtype=np.float64),
+        "raw_depth_mm": np.array([row.raw_depth_mm for row in rows], dtype=np.float64),
+        "raw_volume_m3": np.array([row.raw_volume_m3 for row in rows], dtype=np.float64),
+        "normalized_depth_mm": np.array([row.normalized_depth_mm for row in rows], dtype=np.float64),
+        "normalized_volume_m3": np.array([row.normalized_volume_m3 for row in rows], dtype=np.float64),
+        "normalization_reference": np.array([distribution.normalization_reference] * count, dtype=object),
+        "normalization_factor": np.array([distribution.normalization_factor] * count, dtype=np.float64),
+    }
+    # Stage a complete GeoPackage before exclusive publication; never truncate an existing destination.
+    with tempfile.TemporaryDirectory(prefix="pmp-gpkg-", dir=destination.parent) as directory:
+        staged = Path(directory) / "subareas.gpkg"
+        write(
+            staged,
+            np.array(geometries, dtype=object),
+            list(fields.values()),
+            list(fields),
+            layer="gtsmr_subareas",
+            driver="GPKG",
+            geometry_type="MultiPolygon",
+            crs=target.to_wkt(),
+        )
+        with staged.open("rb") as source:
+            with destination.open("xb") as output:
+                try:
+                    shutil.copyfileobj(source, output)
+                except BaseException:
+                    output.close()
+                    destination.unlink()
+                    raise
+    return destination

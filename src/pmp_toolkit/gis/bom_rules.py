@@ -297,7 +297,9 @@ def _bound_layers(
             raise NotAdmitted("The qualified vector snapshot differs from the selected installed resource")
         if qualification.manifest_sha256 is None:
             if qualification_resource is None or qualification_resource.pack != layer.resource.pack:
-                raise NotAdmitted("A qualification without a vector manifest pin must share the installed vector profile")
+                raise NotAdmitted(
+                    "A qualification without a vector manifest pin must share the installed vector profile"
+                )
         elif layer.resource.pack.manifest_sha256 != qualification.manifest_sha256:
             raise NotAdmitted("The qualified vector manifest differs from the selected installed resource")
     if zones.resource.pack != limits.resource.pack:

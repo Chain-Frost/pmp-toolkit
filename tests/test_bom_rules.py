@@ -50,6 +50,7 @@ from pmp_toolkit.gis.bom_rules import (
     load_australian_rules,
 )
 from pmp_toolkit.gis.catchments import resolve_catchment
+from pmp_toolkit.methods.gtsmr import TABLE_SCHEMA, AreaInterpolation, TableKind, resource_id, standard_durations
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
 
@@ -313,6 +314,72 @@ def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
     data = json_bytes(_qualification_document(None, registry.reference(ZONE_ID).sha256))
     blocked = assess_australian(request, registries, data, expected_sha256=sha256(data).hexdigest())
     assert all(case.availability is Availability.NOT_ADMITTED for case in blocked.result.cases)
+
+
+def test_long_duration_transition_dispatch(
+    tmp_path: Path,
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    root = registries.resolve(ZONE_ID).root
+    directory = tmp_path / "gtsmr"
+    directory.mkdir()
+    staged = directory / "staged"
+    stage_synthetic(staged, VERSION, profile="gtsmr")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    kind = TableKind.COASTAL_ANNUAL
+    item["id"] = resource_id(kind)
+    item["schema"] = TABLE_SCHEMA
+    item["units"] = "mm"
+    item["interpolation"] = AreaInterpolation.LINEAR_AREA.value
+    payload = {
+        "table_kind": kind.value,
+        "interpolation": AreaInterpolation.LINEAR_AREA.value,
+        "policy_evidence": "invented test policy",
+        "curves": [
+            {
+                "duration_s": duration,
+                "samples": [
+                    {"area_km2": 1, "depth_mm": 200, "missing_reason": None},
+                    {"area_km2": 100, "depth_mm": 100, "missing_reason": None},
+                ],
+            }
+            for duration in standard_durations(kind)
+        ],
+    }
+    (staged / item["path"]).write_bytes(json_bytes(payload))
+    manifest["files"][item["path"]] = file_digest(staged / item["path"])
+    manifest_path.write_bytes(json_bytes(manifest))
+    numeric, _ = _install(staged, root)
+    selected = RegistrySet((registries.resolve(ZONE_ID), numeric))
+    request = AssessmentRequest(
+        _site(142.1, -29.5),
+        methods=(Method.GTSMR, Method.GSAM),
+        seasons=(ANNUAL,),
+        durations_s=(86_400,),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, value, unit, "invented"), "invented", Method.GTSMR)
+            for name, value, unit in (("epw_mm", 120, "mm"), ("daf", 1, "dimensionless"), ("taf", 1, "dimensionless"))
+        ),
+    )
+    data = json_bytes(document)
+    run = assess_australian(
+        request,
+        selected,
+        data,
+        expected_sha256=sha256(data).hexdigest(),
+        default_options=CandidateOptions(FactorRoute.MANUAL, "invented"),
+    )
+    coastal = {case.method: case for case in run.result.cases if case.zone_id == "coastal"}
+    assert coastal[Method.GTSMR].calculation is CalculationStatus.COMPUTED
+    assert coastal[Method.GTSMR].depths[0].adopted_mm is None
+    assert coastal[Method.GSAM].applicability is Applicability.APPLICABLE
+    assert coastal[Method.GSAM].calculation is CalculationStatus.BLOCKED
+    assert not coastal[Method.GSAM].depths
+    assert any(diagnostic.code == "external_method" for diagnostic in coastal[Method.GSAM].diagnostics)
+    assert len(run.candidates) == 1
 
 
 def test_dispatch_and_cli(

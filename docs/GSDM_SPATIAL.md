@@ -43,10 +43,16 @@ contour polygons in fit order and ring polygons in result order, and an
 explicit output CRS WKT. The default output CRS is the original catchment
 input CRS, independently of the placement CRS; supply an explicit CRS to
 override it. A zero-area ring has no output polygon (None); boundary-only
-contacts are excluded. Contours are transformed directly from the placement
-frame, and ring polygons from the area calculation plane. The output
-geometries use the common source-edge approximation and need not reproduce
-the original input vertices exactly after a projection round trip.
+contacts are excluded. For the calculation CRS, return the canonical area-plane contours and
+annuli. For other CRSs, transform contours from the placement frame and
+the parent from the calculation plane, then intersect/difference those
+boundaries in the output CRS. This avoids invalid self-intersections from
+independently transforming thin clipped-ring slivers. The canonical
+enclosing contour determines the final enclosure of the output parent;
+refuse changes to ring occupancy or nesting rather than guessing a
+replacement depth. The output geometries use the common source-edge
+approximation and need not reproduce the original input vertices exactly
+after a projection round trip. They are not a second area calculation.
 
 Internal fit/ring geometries and all numerical area, depth and volume
 results remain in the canonical calculation convention, regardless of the

@@ -340,20 +340,43 @@ def _polygon_parts(geometry: BaseGeometry) -> list[Polygon]:
     return []
 
 
-def _output_ring(geometry: BaseGeometry, target: CRS) -> Polygonal | None:
+def _output_polygon(geometry: BaseGeometry) -> Polygonal | None:
     if geometry.area == 0:
         return None
-    polygon = validate_polygon(shapely.union_all(_polygon_parts(geometry)))
-    _close(polygon.area / _M2_PER_KM2, geometry.area / _M2_PER_KM2, "output polygon area")
-    return reproject_polygon(polygon, AREA_CRS, target, densify=True)
+    if isinstance(geometry, (Polygon, MultiPolygon)):
+        return validate_polygon(geometry)
+    return validate_polygon(shapely.union_all(_polygon_parts(geometry)))
 
 
-def _geometry_output(fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS) -> SpatialGeometryOutput:
-    return SpatialGeometryOutput(
-        target.to_wkt(),
-        tuple(reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True) for item in fit.ellipses),
-        tuple(_output_ring(ring, target) for ring in ring_geometries),
+def _geometry_output(
+    parent: ResolvedCatchment, fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS
+) -> SpatialGeometryOutput:
+    contours = tuple(
+        reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True) for item in fit.ellipses
     )
+    if target == AREA_CRS:
+        # Preserve exact canonical geometry in the calculation CRS.
+        return SpatialGeometryOutput(
+            target.to_wkt(), tuple(item.polygon for item in fit.ellipses), tuple(map(_output_polygon, ring_geometries))
+        )
+
+    # Rebuild display/export bands from valid projected boundaries rather than
+    # projecting thin intersection slivers independently. This is an output
+    # geometry operation only: canonical physical areas and depths are unchanged.
+    output_parent = reproject_polygon(validate_polygon(_real_polygon(parent)), AREA_CRS, target, densify=True)
+    output_rings: list[Polygonal | None] = []
+    previous: BaseGeometry = Polygon()
+    for index, (contour, canonical) in enumerate(zip(contours[: len(ring_geometries)], ring_geometries, strict=True)):
+        enclosed = output_parent if index == fit.outer_index else output_parent.intersection(contour)
+        if previous.difference(enclosed).area > 0:
+            raise GsdmError("output projection does not preserve nested coverage")
+        ring = _output_polygon(enclosed.difference(previous))
+        if (ring is None) != (canonical.area == 0):
+            raise GsdmError("output projection changes ring occupancy")
+        output_rings.append(ring)
+        previous = enclosed
+
+    return SpatialGeometryOutput(target.to_wkt(), contours, tuple(output_rings))
 
 
 @dataclass(frozen=True, slots=True)
@@ -475,7 +498,7 @@ def calculate_spatial(
         scaling,
         factor,
         references,
-        _geometry_output(fit, ring_geometries, target),
+        _geometry_output(parent, fit, ring_geometries, target),
     )
     finite_number(result.gross_volume_mm_km2, "gross volume")
     if scaling.adopted_depth_mm is not None:

@@ -244,6 +244,7 @@ def test_projected_input_defaults_to_native_placement_and_output(dda: LoadedDda,
     assert result.fit.outer_index == 2
     assert [ring.source for ring in result.rings] == ["table2", "dda", "dda"]
     assert result.output.contours[0].equals(box(x - 500, y - 500, x + 500, y + 500))
+    assert all(ring is not None and ring.is_valid for ring in result.output.rings)
     assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
 
     alternate = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4283")

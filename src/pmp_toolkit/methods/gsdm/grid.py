@@ -94,7 +94,8 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
             if left >= right or bottom >= top:
                 raise GsdmError("grid cell coordinates collapse in binary64")
             cell = to_area_polygon(box(left, bottom, right, top), crs)
-            full[row, col] = cell.area / _M2_PER_KM2
+            full_area = positive_number(cell.area / _M2_PER_KM2, "full cell area")
+            full[row, col] = full_area
             portion = parent.intersection(cell)
             area = portion.area / _M2_PER_KM2
             if area == 0:
@@ -105,13 +106,15 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
             for totals, part in zip(per_ring, parts, strict=True):
                 totals.append(part)
             volume = fsum(part * (ring.depth_mm or 0.0) for part, ring in zip(parts, result.rings, strict=True))
-            scaled = volume * result.normalisation_factor * result.scaling.climate_factor
+            normalised = finite_number(volume * result.normalisation_factor, "normalised grid volume")
+            scaled = finite_number(normalised * result.scaling.climate_factor, "gross grid volume")
+            finite_number(normalised / area, "normalised grid depth")
             covered[row, col] = area
             raw[row, col] = volume
             gross[row, col] = scaled
-            raw_depth[row, col] = volume / area
-            gross_depth[row, col] = scaled / area
-            equivalent[row, col] = scaled / full[row, col]
+            raw_depth[row, col] = finite_number(volume / area, "raw grid depth")
+            gross_depth[row, col] = finite_number(scaled / area, "gross grid depth")
+            equivalent[row, col] = finite_number(scaled / full_area, "full-cell gross depth")
 
     # Check both gaps and double counting, rather than relying on cancellation
     # of signed area or volume residuals across the projected cells.

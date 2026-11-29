@@ -519,7 +519,18 @@ def calculate_spatial(
         references,
         _geometry_output(parent, fit, ring_geometries, target),
     )
+    finite_number(result.raw_depth_mm, "raw depth")
+    finite_number(result.normalised_volume_mm_km2, "normalised volume")
+    finite_number(result.normalised_volume_mm_km2 / parent.area_km2, "normalised depth")
     finite_number(result.gross_volume_mm_km2, "gross volume")
+    finite_number(result.gross_depth_mm, "gross depth")
+    for ring in rings:
+        if ring.area_km2 == 0:
+            continue
+        normalised = finite_number(ring.volume_mm_km2 * factor, "normalised ring volume")
+        gross = finite_number(normalised * scaling.climate_factor, "gross ring volume")
+        finite_number(normalised / ring.area_km2, "normalised ring depth")
+        finite_number(gross / ring.area_km2, "gross ring depth")
     if scaling.adopted_depth_mm is not None:
         require_closure(
             result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume"

@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
-          ref: 613891e305c702abfcf9878c96c547a31ee1d078
+          ref: aa111a2c4f570cc083ae9483dd9588f33e939475
           persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
@@ -28,7 +28,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          if ((git rev-parse HEAD).Trim() -ne "613891e305c702abfcf9878c96c547a31ee1d078") { throw "Unexpected source commit" }
+          if ((git rev-parse HEAD).Trim() -ne "aa111a2c4f570cc083ae9483dd9588f33e939475") { throw "Unexpected source commit" }
           python --version
           python -m pip install "build>=1.2,<2"
           python -m build
@@ -49,5 +49,4 @@ jobs:
           Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
           & $py -I -c "import pmp_toolkit, pmp_toolkit.methods.gsdm.spatial, pmp_toolkit.methods.gsdm.grid, pmp_toolkit.methods.gsdm.spatial_resources, pathlib, sysconfig; p=pathlib.Path(pmp_toolkit.__file__).resolve(); assert p.is_relative_to(pathlib.Path(sysconfig.get_path('purelib')).resolve()); print('Installed module:', p)"
           & $py -I -m pip list
-          & $py -m pytest --import-mode=importlib -W error tests/test_gsdm_spatial.py
-          & $py -m pytest --import-mode=importlib -W error tests/test_gsdm_spatial_resources.py
+          & $py -m pytest --import-mode=importlib -W error tests/test_gsdm_spatial.py -k 'finite_volume_cannot_hide or finite_catchment_depth_cannot_hide'

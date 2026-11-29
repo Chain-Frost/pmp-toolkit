@@ -107,9 +107,7 @@ def _fields(value: object, path: str = "") -> list[tuple[object, ...]]:
         mapping = cast(dict[str, object], value)
         if not mapping:
             return [(path, "None recorded")]
-        return [
-            row for key, item in sorted(mapping.items()) for row in _fields(item, f"{path}.{key}" if path else key)
-        ]
+        return [row for key, item in sorted(mapping.items()) for row in _fields(item, f"{path}.{key}" if path else key)]
     if isinstance(value, (list, tuple)):
         sequence = cast(tuple[object, ...] | list[object], value)
         if not sequence:

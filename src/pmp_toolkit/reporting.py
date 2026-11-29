@@ -124,6 +124,7 @@ h1 { font-size: 23pt; margin: 0 0 8px; }
 h2 { font-size: 16pt; border-bottom: 2px solid #365b73; padding-bottom: 4px; }
 h3 { font-size: 12pt; }
 h2, h3 { break-after: avoid; }
+.record > p { break-after: avoid; }
 p { margin: 8px 0; }
 .notice { border: 1px solid #566b7b; border-left: 5px solid #365b73; padding: 10px; }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 8px 0 16px; font-size: 9pt; }
@@ -135,7 +136,7 @@ tr { break-inside: avoid; }
 .depths th:nth-child(1) { width: 14%; }
 .depths th:nth-child(2) { width: 28%; }
 .depths th:nth-child(4) { width: 28%; }
-@media print { body { margin: 0; padding: 0; max-width: none; } .record { break-before: page; } }
+@media print { body { margin: 0; padding: 0; max-width: none; } }
 """
 
 

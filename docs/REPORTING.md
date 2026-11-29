@@ -30,7 +30,8 @@ for name, contents in (
   numeric cell is unrecorded, not zero. Requested durations without results
   receive a no_estimate row. Case order is preserved; durations are sorted.
 - Printable HTML is self-contained, with escaped text, A4 print styling,
-  repeated table headers and explicit case page breaks. It preserves full
+  repeated table headers and natural pagination. Headings and status lines
+  stay with the following content where possible. It preserves full
   round-trip float precision rather than applying a new rounding policy.
   Unknown/absent stages are displayed as Not recorded. Evidence includes
   input request, case statuses, manual overrides and parameter provenance,

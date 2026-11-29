@@ -160,7 +160,8 @@ def test_decoder_refusals() -> None:
     with pytest.raises(ValueError):
         decode_rates({"rows": [{"duration_s": 3600, "lower": True, "central": 8, "upper": 10}]}, EVIDENCE)
     with pytest.raises(ValueError):
-        decode_projections({**projection_payload(), "reference_period": {"start_year": 1850, "end_year": 1900}}, EVIDENCE)
+        payload = {**projection_payload(), "reference_period": {"start_year": 1850, "end_year": 1900}}
+        decode_projections(payload, EVIDENCE)
     with pytest.raises(ValueError):
         decode_projections({**projection_payload(), "rows": []}, EVIDENCE)
     with pytest.raises(ValueError):

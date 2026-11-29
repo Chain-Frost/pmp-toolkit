@@ -1,10 +1,10 @@
 # CLI and project replay (WP14 / #16)
 
 The pre-alpha CLI manages locally prepared packs and validates the common assessment
-request wire contract. The draft integration also supports explicitly selected preliminary
+request wire contract. The CLI also supports explicitly selected preliminary
 candidate replay and independent JSONL batch requests; this is not a formal applicability
 assessment or an adopted PMP estimate. Provisional envelopes and gross rainfall series
-can be replayed explicitly; climate factor calculation is not implemented here.
+can be replayed explicitly, alongside separately selected climate scenario replay.
 
 ## Offline prepared data
 
@@ -66,7 +66,7 @@ paths, validate geometry/CRS, infer missing factors, or assess applicability. A 
 request is not an accepted calculation. Both input JSON documents have a 4 MiB limit.
 Data commands and manual-area calculation do not import optional GIS dependencies.
 
-## Preliminary candidate replay (draft integration)
+## Preliminary candidate replay
 
 Use a common-contract request with exactly one method and season. Supply explicit
 evidence-backed overrides (parameter ID, value, unit, reason and evidence ID);
@@ -242,7 +242,7 @@ applicability. Existing candidate, envelope and storm receipt shapes are unchang
 
 CLI automatic applicability requires the source-backed rule mapping/loader from
 #7/#25. Climate replay is available with explicitly selected historical cases
-and the appropriate admitted inputs. Reporting and model-specific export
-integration remain separate.
+and appropriate admitted inputs. Reporting and model-specific exports remain
+separate consumers.
 Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

@@ -21,6 +21,7 @@ PACKAGE_FILES = {
     "methods/gtsmr.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
+    "rainfall/model_exports.py",
     "rainfall/temporal.py",
     "rainfall/climate.py",
     "rainfall/seasonal.py",
@@ -115,6 +116,12 @@ def main() -> None:
                 "assert round_preliminary(75.0) == 80.0; "
                 "assert standard_durations(TableKind.SWWA_WINTER)[-1] == 345600; "
                 "from pmp_toolkit.core.models import DepthEstimate; "
+                "from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, prepare_rorb_inputs; "
+                "storm = GrossStorm('synthetic', 'historical', 'receipt', (0, 300), "
+                "(SubareaRainfall('A', 2.0, 3.0, (3.0,)),)); "
+                "assert storm.total_volume_m3 == 6000; "
+                "assert prepare_rorb_inputs(storm, ('A',), 200).pattern_basis == 'direct_depth_mm'; "
+                "from importlib.util import find_spec; assert find_spec('runoff_routing') is None; "
                 "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
@@ -145,6 +152,51 @@ def main() -> None:
         help_output = subprocess.check_output([cli, "--help"], cwd=workdir, env=env, text=True)
         if version_output != f"pmp-toolkit {installed_version}" or "usage: pmp-toolkit" not in help_output:
             raise RuntimeError("Installed console script returned unexpected output")
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--no-index",
+                "--find-links",
+                wheelhouse,
+                f"{wheel}[models]",
+            ],
+            cwd=workdir,
+            check=True,
+        )
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-c",
+                "import runoff_routing, sysconfig; "
+                "from importlib.metadata import version; from pathlib import Path; from decimal import Decimal; "
+                "assert Path(runoff_routing.__file__).resolve().is_relative_to("
+                "Path(sysconfig.get_path('purelib')).resolve()); "
+                "from runoff_routing.rorb_codec import parse_direct_design_stm, parse_design_stm; "
+                "from pmp_toolkit.rainfall.model_exports import "
+                "GrossStorm, SubareaRainfall, render_rorb_stm, render_tuflow_csv; "
+                "direct = GrossStorm('smoke', 'historical', 'receipt', (0, 450), "
+                "(SubareaRainfall('A', 1.0, 3.0, (3.0,)),)); "
+                "exported = render_rorb_stm(direct, ('A',), 200, title='Smoke direct'); "
+                "assert parse_direct_design_stm(exported.payload).model.interval_depths_mm == (Decimal(3),); "
+                "weighted = GrossStorm('smoke', 'scenario', 'receipt', (0, 450), "
+                "(SubareaRainfall('A', 1.0, 3.0, (3.0,)), SubareaRainfall('B', 2.0, 6.0, (6.0,)))); "
+                "exported = render_rorb_stm(weighted, ('B', 'A'), 200, title='Smoke weighted'); "
+                "assert parse_design_stm(exported.payload).model.depths_mm == (Decimal(6), Decimal(3)); "
+                "boundary = render_tuflow_csv(weighted, (('A', 'rain_a'), ('B', 'rain_b'))); "
+                "assert boundary.boundary.totals_mm == (Decimal(3), Decimal(6)); "
+                "assert boundary.boundary.time_edges_seconds == (0, 450); "
+                "assert boundary.to_csv() == 'Time_hours,rain_a,rain_b\\n0,0,0\\n0.125,3.0,6.0\\n0.25,0,0\\n'; "
+                "print('Installed optional PyRORB codec:', version('pyrorb')); ",
+            ],
+            cwd=workdir,
+            check=True,
+        )
         print(f"Verified {wheel.name} with Python {sys.version.split()[0]}")
 
 

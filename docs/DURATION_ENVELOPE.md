@@ -96,9 +96,49 @@ Synthetic controls exercise constraints, impossible fixed anchors, optional 12 h
 review/adoption, crossing/noncrossing scenarios and deterministic generated
 monotone/concave majorants. No numerical publisher tables are included.
 
-For integrated acceptance, replay the same September 2005 guidebook cases
-(Figs 5.3/5.5 and 5.8/5.10) after #8/#10 are integrated, using the qualified
-installed resource profile. Reuse the existing preliminary arithmetic evidence;
+## Follow-up: working depth policy and 12-hour diagnostic comparison
+
+The [working policy decision](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7253075667)
+retains the implemented long-duration majorant and selects log-area
+GTSMR input interpolation. Use current compatible integrated Toolkit and
+authorised-local candidate resources. Run the standard-duration replay
+without waiting for an automatic 12 h estimation policy. Keep the 12 h
+omission default and explicitly referenced supplied-curve route. No
+automatic engineering adoption.
+
+A separate desk comparison on the existing worksheet examples (Figs 5.3
+and 5.8) used the same fixed short anchors and long-duration majorant.
+For each case, use the existing bridge's bracketing pair (last eligible
+short anchor and 24 h, or first two long-duration nodes without GSDM).
+For pair (t1, d1), (t2, d2), define w = log(12/t1)/log(t2/t1).
+Compare semilog-duration depth d1 + (d2 - d1) * w and local power-law depth
+d1 * exp(log(d2/d1) * w) with the implemented linear-duration fit.
+Power-law comparison requires positive depths. This is a diagnostic
+evaluation of the three cases, not a production algorithm or a source
+prescription. Report nearest-10-mm half-up residuals (candidate minus
+published final, mm); no worksheet node tables redistributed.
+
+| Example | Linear duration | Semilog duration | Local power law |
+| --- | ---: | ---: | ---: |
+| A annual | +230 | +110 | +170 |
+| B annual | -10 | +20 | +10 |
+| B winter | +40 | -20 | +20 |
+
+All three alternatives stayed within the case's monotone depth bounds on
+these examples. Semilog duration reduces the maximum absolute residual
+but is still 110 mm above the published A estimate. No extrapolator is
+qualified by three hand-drawn examples, and a monotone interpolator does
+not ensure safe extrapolation. Investigate curvature-constrained and
+shape-preserving alternatives separately, with predeclared criteria,
+additional independent cases and explicit outside-domain behavior.
+Do not tune to these examples or change existing runtime policy on this
+evidence.
+
+For integrated diagnostic replay and subsequent engineering acceptance,
+use the same September 2005 guidebook cases (Figs 5.3/5.5 and 5.8/5.10)
+with the current compatible build and versioned authorised-local
+resources. Record actual wheel/commit/hash and resource identities per
+run. Reuse the existing preliminary arithmetic evidence;
 the hand-drawn curve need not equal this numerical candidate. The documented winter 36 h published final below
 preliminary (see #11 and #36) must be reported as a lower-bound violation, not
 tuned away. Retain the BoM [erratum](https://www.bom.gov.au/water/designRainfalls/pmp/gtsmr_cd.shtml).
@@ -106,3 +146,30 @@ Independent review under #20 must qualify the objective, 24 h priority,
 rounding, interpolation/extrapolation and any alternative policy before
 engineering use. Integration with #8/#10 and the installed authorised resources
 is separate. Do not admit source values or publish a release from this PR.
+
+## Replaying installed cases
+
+Run the verifier from an environment with a compatible Toolkit wheel and its GIS
+extra installed. The profile pins, case inputs, and resulting report stay in
+owner-local storage.
+
+```sh
+python -I scripts/verify_depth_envelope.py PINS_JSON PINS_SHA256 CASES_JSON CASES_SHA256 DATA_ROOT REPORT_JSON
+```
+
+The pins file contains a `profiles` list. Each entry gives an `index` path and
+its `index_sha256`, plus the `archive` path. Paths are relative to the pins file.
+The normal Toolkit installer checks the archive and manifest through the trusted
+index and enforces the manifest's declared distribution compatibility.
+The private case file is a JSON array using the verifier's `Case` fields. Use
+published worksheet area and stage values, a verified polygon in the working CRS,
+and independently bound native grid controls. Supply short-duration anchors only
+where eligible and cite their origin. Figure 5.8 gives B annual's rounded GSDM
+anchors. Reconstructing those depths from the DDA requires the original elevation
+and terrain inputs as well.
+
+The report retains per-duration comparisons for both worksheet and native
+factors, all three 12 h alternatives, and the published-envelope diagnostics.
+The verifier checks the omission and supplied-depth routes, fixed anchors, 24 h
+priority, long-duration bounds, and monotonicity and concavity. Published
+discrepancies appear in the report for review.

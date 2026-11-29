@@ -14,6 +14,7 @@ import pytest
 import rasterio
 from pyproj import Geod
 from rasterio.transform import Affine
+from runoff_routing.rorb_codec import parse_design_stm
 from shapely.geometry import box
 
 from pmp_toolkit.cli import main
@@ -54,6 +55,8 @@ from pmp_toolkit.methods.gtsmr import (
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
+from pmp_toolkit.rainfall.model_exports import render_rorb_stm, render_tuflow_csv, storm_from_spatial_depths
+from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
 from pmp_toolkit.workflow import (
     CandidateOptions,
     FactorRoute,
@@ -719,3 +722,56 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     assert refused.result.cases[0].availability is Availability.MISSING
     assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
     assert refused.result.cases[0].depths == ()
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path, normalize: bool) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    parent, children = _partition(-30.004)
+    selected_depth = SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%")
+    result = distribute_from_registry(
+        RegistrySet((registry,)),
+        selected_depth,
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        normalization_reference="synthetic conservative comparison" if normalize else None,
+    )
+    # An explicitly chosen synthetic parent pattern, not a BoM pattern or
+    # source applicability assertion. Preserve the native TAF receipt above.
+    pattern = TemporalPattern(
+        "synthetic", "individual", 100, 86400, "invented", (0, 0.25, 0.5, 0.75, 1), (0, 0.25, 0.25, 0.75, 1)
+    )
+    selection = SelectedPattern(
+        Method.GTSMR, "coastal", SeasonKind.ANNUAL, 86400, result.distribution.catchment_area_km2, pattern
+    )
+    storm = storm_from_spatial_depths(
+        event_id="synthetic spatial scenario",
+        depth_kind="scenario",
+        depth_reference="synthetic historical +25%",
+        subareas=result.gross_subareas,
+        duration_seconds=selected_depth.duration_s,
+        selection=selection,
+        timestep_seconds=21600,
+    )
+    assert storm.depth_kind == "scenario"
+    assert storm.time_edges_seconds == (0, 21600, 43200, 64800, 86400)
+    expected_volume = result.distribution.normalized_volume_m3 if normalize else result.distribution.raw_volume_m3
+    assert expected_volume is not None
+    assert storm.total_volume_m3 == pytest.approx(expected_volume, rel=1e-12)
+    assert storm.interval_volumes_m3 == pytest.approx(
+        (expected_volume / 4, 0, expected_volume / 2, expected_volume / 4), rel=1e-12
+    )
+    for shared, area in zip(result.gross_subareas, storm.subareas, strict=True):
+        assert shared.climate_factor == 1
+        assert area.gross_depth_mm == shared.gross_depth_mm
+        assert area.volume_m3 == pytest.approx(shared.gross_volume_mm_km2 * 1000, rel=1e-12)
+    rorb = render_rorb_stm(storm, ("south", "north"), 200, title="Synthetic TAF scenario")
+    parsed = parse_design_stm(rorb.payload).model
+    expected_depths = tuple(area.gross_depth_mm for area in reversed(storm.subareas))
+    assert tuple(map(float, parsed.depths_mm)) == pytest.approx(expected_depths, rel=1e-12)
+    tuflow = render_tuflow_csv(storm, (("south", "Rain_S"), ("north", "Rain_N")))
+    assert tuple(map(float, tuflow.boundary.totals_mm)) == pytest.approx(expected_depths, rel=1e-12)
+    assert tuflow.boundary.time_edges_seconds == storm.time_edges_seconds
+    assert tuflow.boundary.trailing_zero_added
+    assert tuflow.storm == rorb.inputs.storm == storm

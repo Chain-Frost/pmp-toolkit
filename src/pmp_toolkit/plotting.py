@@ -36,8 +36,10 @@ def depth_duration_figure(report: ReportData, *, record_id: str, stage: str, com
     depths = [float("nan") if (value := values.get(duration)) is None else value for duration in ordered]
     figure = Figure(figsize=(7, 4), layout="constrained")
     axes = figure.add_subplot()
-    axes.plot([duration / 3600 for duration in ordered], depths, marker="o")
-    axes.set_xlabel("Duration (h)")
-    axes.set_ylabel("Rainfall depth (mm)")
-    axes.set_title(f"{record_id}: {stage}" + (f" ({component})" if component is not None else ""))
+    # Matplotlib stubs leave artist keyword arguments untyped.
+    axes.plot([duration / 3600 for duration in ordered], depths, marker="o")  # pyright: ignore[reportUnknownMemberType]
+    axes.set_xlabel("Duration (h)")  # pyright: ignore[reportUnknownMemberType]
+    axes.set_ylabel("Rainfall depth (mm)")  # pyright: ignore[reportUnknownMemberType]
+    title = f"{record_id}: {stage}" + (f" ({component})" if component is not None else "")
+    axes.set_title(title)  # pyright: ignore[reportUnknownMemberType]
     return figure

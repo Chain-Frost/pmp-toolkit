@@ -6,7 +6,8 @@ import json
 import shutil
 import subprocess
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -14,6 +15,7 @@ from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
 from pmp_toolkit.rainfall.temporal import RainfallSeries
+from pmp_toolkit.workflow import CandidateRun, EnvelopeRun, StormRun
 
 if TYPE_CHECKING:
     from docx.document import Document as WordDocument
@@ -39,6 +41,8 @@ class ReportSection:
     name: str
     evidence: object
     rows: tuple[ReportDepthRow, ...]
+    applicability: str | None = None
+    availability: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +70,7 @@ class TemporalReportData:
     series: RainfallSeries
     manifest_json: str
     intervals_csv: str
+    workflow: StormRun | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +173,42 @@ def temporal_report_data(series: RainfallSeries, *, event_reference: str, depth_
     return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", stream.getvalue())
 
 
+def _receipt_record(value: object) -> object:
+    """Match WP14 JSON receipt projection; preserve nonfinite native NoData sentinel strings."""
+    if isinstance(value, dict):
+        return {
+            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _receipt_record(item)
+            for key, item in cast(dict[str, object], value).items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_receipt_record(item) for item in cast(list[object] | tuple[object, ...], value)]
+    return value
+
+
+def storm_report_data(run: StormRun, *, event_reference: str) -> TemporalReportData:
+    """Retain the merged workflow's exact request, gross depth identity and source receipt."""
+    appendix = temporal_report_data(
+        run.series, event_reference=event_reference, depth_reference=run.request.depth_reference
+    )
+    manifest = json.dumps(
+        {
+            "schema_version": 1,
+            "kind": "storm_report",
+            "event_reference": event_reference,
+            "depth_reference": run.request.depth_reference,
+            "record": {
+                "schema_version": 1,
+                "kind": "gross_rainfall_candidate",
+                "run": _receipt_record(asdict(run)),
+            },
+        },
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return replace(appendix, manifest_json=manifest + "\n", workflow=run)
+
+
 def _cell(value: object) -> str:
     return "Not recorded" if value is None else str(value)
 
@@ -254,7 +295,12 @@ def render_docx(
     for section in report.sections:
         first = section.rows[0]
         document.add_heading(section.name, 1)
-        status = document.add_paragraph(f"Calculation: {first.calculation}; review: {first.review}")
+        status_text = f"Calculation: {first.calculation}; review: {first.review}"
+        if section.applicability is not None:
+            status_text += f"; applicability: {section.applicability}"
+        if section.availability is not None:
+            status_text += f"; resources: {section.availability}"
+        status = document.add_paragraph(status_text)
         status.paragraph_format.keep_with_next = True
         document.add_heading("Depth estimates", 2)
         rows: list[tuple[object, ...]] = [
@@ -270,12 +316,16 @@ def render_docx(
             "Gross rainfall only. The selected depth reference is caller-supplied; "
             "this appendix does not establish adoption or verify a link to another report section."
         )
-        evidence = {
+        evidence: dict[str, object] = {
             "event_reference": appendix.event_reference,
             "depth_reference": appendix.depth_reference,
             "gross_depth_mm": series.gross_depth_mm,
             "selection": asdict(series.selection),
         }
+        if appendix.workflow is not None:
+            workflow_evidence = asdict(appendix.workflow)
+            del workflow_evidence["series"]
+            evidence["workflow_receipt"] = _receipt_record(workflow_evidence)
         _word_table(document, ("Field", "Recorded value"), _fields(evidence), (72, 108))
         document.add_heading("Rainfall intervals", 2)
         interval_rows: list[tuple[object, ...]] = [
@@ -295,7 +345,8 @@ def render_docx(
             caption.paragraph_format.keep_with_next = True
             picture = document.add_picture(io.BytesIO(figure.png), width=Mm(170))
             if picture.height > Mm(205):
-                picture.width = Emu(round(picture.width * Mm(205) / picture.height))
+                width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
+                picture.width = Emu(round(width * Mm(205) / picture.height))
                 picture.height = Mm(205)
     stream = io.BytesIO()
     document.save(stream)
@@ -375,6 +426,8 @@ def assessment_report_data(result: AssessmentResult) -> ReportData:
                 case.case_id,
                 case_evidence,
                 _rows(case.case_id, case.calculation, case.review, case.depths, result.request.durations_s),
+                case.applicability,
+                case.availability,
             )
         )
     return _bundle("PMP assessment worksheet", "assessment_result", canonical, evidence, tuple(sections))
@@ -433,3 +486,62 @@ def envelope_report_data(result: EnvelopeResult | AdoptedEnvelope | ScenarioEnve
         canonical = {"envelope": asdict(result)}
         kind = "adopted_envelope" if isinstance(result, AdoptedEnvelope) else "candidate_envelope"
     return _bundle("PMP duration envelope worksheet", kind, canonical, {"source_kind": kind}, sections)
+
+
+def _candidate_section(run: CandidateRun, record_id: str, name: str) -> ReportSection:
+    return ReportSection(
+        name,
+        _receipt_record(asdict(run)),
+        _rows(record_id, run.calculation, run.review, run.depths, run.request.durations_s),
+        run.applicability,
+        run.availability,
+    )
+
+
+def candidate_report_data(run: CandidateRun) -> ReportData:
+    """Project a WP14 preliminary candidate without asserting geographic applicability."""
+    record = {
+        "schema_version": 1,
+        "kind": "preliminary_candidate",
+        "run": _receipt_record(asdict(run)),
+        "depths": [asdict(depth) for depth in run.depths],
+    }
+    evidence = {
+        "toolkit_version": run.toolkit_version,
+        "catchment": asdict(run.catchment),
+        "options": asdict(run.options),
+    }
+    return _bundle(
+        "Preliminary PMP calculation worksheet",
+        "preliminary_candidate",
+        record,
+        evidence,
+        (_candidate_section(run, "preliminary", "Preliminary method calculation"),),
+    )
+
+
+def envelope_run_report_data(run: EnvelopeRun) -> ReportData:
+    """Retain both source calculations and the actual provisional fitted envelope."""
+    record = {
+        "schema_version": 1,
+        "kind": "duration_envelope_candidate",
+        "run": _receipt_record(asdict(run)),
+    }
+    sections: list[ReportSection] = []
+    if run.gsdm is not None:
+        sections.append(_candidate_section(run.gsdm, "gsdm_preliminary", "GSDM preliminary calculation"))
+    sections.append(_candidate_section(run.gtsmr, "gtsmr_preliminary", "GTSMR preliminary calculation"))
+    sections.append(_historical_section(run.envelope))
+    evidence = {
+        "toolkit_version": run.gtsmr.toolkit_version,
+        "catchment": asdict(run.gtsmr.catchment),
+        "review": run.review,
+        "no_gsdm_reason": run.no_gsdm_reason,
+    }
+    return _bundle(
+        "PMP preliminary and envelope worksheet",
+        "duration_envelope_candidate",
+        record,
+        evidence,
+        tuple(sections),
+    )

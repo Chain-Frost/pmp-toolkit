@@ -22,6 +22,7 @@ PACKAGE_FILES = {
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/temporal.py",
+    "workflow.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -101,7 +102,8 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
-                "from pmp_toolkit.reporting import assessment_report_data; "
+                "from pmp_toolkit.reporting import assessment_report_data, candidate_report_data; "
+                "assert callable(candidate_report_data); "
                 "from pmp_toolkit.plotting import depth_duration_figure; "
                 "assert callable(depth_duration_figure); "
                 "report = assessment_report_data(result); "

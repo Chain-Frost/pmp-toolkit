@@ -126,17 +126,31 @@ diagnostics and restricted derived values. Keep them local unless explicitly
 authorised. Notice paths are references, not permission. Import CSV text fields
 as text, not spreadsheet formulas.
 
-## Integration and acceptance remaining
+## Integrated preliminary workflow receipts
 
-After WP14 #42 merges, adapt its final CandidateRun/EnvelopeRun receipt without
-representing preliminary arithmetic as an applicable MethodCaseResult.
-Preserve the resolved catchment identity, factor route, native aggregation,
-coverage, method-specific raw/used factors, diagnostics, pinned resources
-and exact candidate status. Bind source cases and envelope through that
-receipt rather than guessing from durations.
+The merged WP14 workflow is available directly in Python. Use
+`candidate_report_data(candidate_run)` for `calculate_candidate` results,
+`envelope_run_report_data(envelope_run)` for `fit_candidate_envelope` results,
+and `storm_report_data(storm_run, event_reference="storm-1")` for
+`generate_storm` results. These preserve the actual workflow receipts,
+including the same versioned JSON record as the CLI, raw and used factors,
+geometry fingerprints, native grid aggregation and coverage, route and
+eligibility evidence, calculation and review states, exact pack pins, and
+historical/scenario gross depth identity. Native nonfinite NoData sentinels
+use the existing workflow JSON string representation; all rainfall
+numerics remain finite and full precision.
 
-Further WP15 work: bind temporal appendices to workflow receipts, add spatial
-appendices (#13/#14), climate worksheet (#15),
+Preliminary runs are not promoted to applicable MethodCaseResult records.
+Record IDs for plotting are `preliminary` for standalone candidates and
+`gsdm_preliminary`, `gtsmr_preliminary`, and `historical` for the paired
+envelope. The 12-hour estimate and candidate rounding remain separate.
+Storm appendices retain the actual depth reference from the workflow;
+a caller-supplied event reference does not independently qualify their
+relationship to the parent assessment.
+
+## Remaining acceptance
+
+Further WP15 work: add spatial appendices (#13/#14), climate worksheet (#15),
 diagnostic maps and GIS exports. Keep the public scientific data objects
 accessible without Word/PDF or Matplotlib. Verify actual DOCX reopening,
 PDF export and page layout on representative synthetic cases and permitted

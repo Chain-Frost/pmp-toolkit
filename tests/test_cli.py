@@ -13,7 +13,7 @@ def test_no_arguments_prints_help(
 ) -> None:
     monkeypatch.setenv("COLUMNS", "72")
     assert main([]) == 0
-    assert "Calculation commands are unavailable." in " ".join(capsys.readouterr().out.split())
+    assert "Preliminary candidate replay; no engineering adoption." in " ".join(capsys.readouterr().out.split())
 
 
 def test_version_matches_distribution_metadata(capsys: pytest.CaptureFixture[str]) -> None:
@@ -26,7 +26,7 @@ def test_version_matches_distribution_metadata(capsys: pytest.CaptureFixture[str
 
 def test_unknown_command_is_rejected(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        main(["calculate"])
+        main(["unknown-command"])
 
     assert exit_info.value.code == 2
-    assert "invalid choice: 'calculate'" in capsys.readouterr().err
+    assert "invalid choice: 'unknown-command'" in capsys.readouterr().err

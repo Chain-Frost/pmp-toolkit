@@ -260,12 +260,12 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
     depths = list(cast(Iterable[float], line.get_ydata()))
     assert depths[0] == _assessment().cases[0].depths[0].adjusted_mm
     assert isnan(depths[1])
-    axes.set_title("Custom engineering figure")
+    axes.set_title("Custom engineering figure")  # pyright: ignore[reportUnknownMemberType]
     svg = io.BytesIO()
-    figure.savefig(svg, format="svg")
+    figure.savefig(svg, format="svg")  # pyright: ignore[reportUnknownMemberType]
     assert b"<svg" in svg.getvalue()
     png = io.BytesIO()
-    figure.savefig(png, format="png")
+    figure.savefig(png, format="png")  # pyright: ignore[reportUnknownMemberType]
     contents = render_docx(report, figures=(ReportFigure("Selected case depth-duration", png.getvalue()),))
     document = Document(io.BytesIO(contents))
     assert len(document.inline_shapes) == 1

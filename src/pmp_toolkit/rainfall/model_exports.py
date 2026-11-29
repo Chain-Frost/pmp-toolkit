@@ -302,8 +302,8 @@ def prepare_rorb_inputs(
     the rainfall horizon. A shortened final bin is not padded or resampled.
     """
     _tuple(model_subarea_order)
-    if any(not isinstance(identifier, str) for identifier in model_subarea_order):
-        raise ValueError("RORB model order must contain subarea IDs")
+    for identifier in model_subarea_order:
+        _identity(identifier)
     by_id = {area.subarea_id: area for area in storm.subareas}
     if len(model_subarea_order) != len(by_id) or set(model_subarea_order) != set(by_id):
         raise ValueError("RORB model order must identify every storm subarea exactly once")

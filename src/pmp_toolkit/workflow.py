@@ -1,18 +1,21 @@
-"""Explicit preliminary candidate replay; never establish geographic eligibility or adoption."""
+"""Preliminary candidate replay and explicitly supplied qualified applicability decisions."""
 
 from __future__ import annotations
 
 # Shapely and PyProj have incomplete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
+    AssessmentResult,
     Availability,
     CalculationStatus,
     DepthEstimate,
@@ -20,19 +23,26 @@ from pmp_toolkit.core.models import (
     ManualCatchment,
     ManualOverride,
     Method,
+    MethodCaseResult,
     PackReference,
     PointAreaCatchment,
+    ResourceReference,
     ReviewStatus,
+    Season,
     SeasonKind,
     Severity,
     VectorCatchment,
 )
-from pmp_toolkit.data.contract import IncompatibleResource
+from pmp_toolkit.data.contract import AmbiguousResource, IncompatibleResource, MissingResource, NotAdmitted
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods import gtsmr as tropical
 from pmp_toolkit.methods.gsdm import dda, engine
 from pmp_toolkit.rainfall import envelope as duration_envelope
 from pmp_toolkit.rainfall import temporal
+
+if TYPE_CHECKING:
+    from pmp_toolkit.gis.applicability import ApplicabilityDecision, ZoneRule
+    from pmp_toolkit.gis.catchments import ResolvedCatchment
 
 
 def _nonblank(value: object, message: str) -> None:
@@ -127,7 +137,56 @@ def _required(overrides: dict[str, ManualOverride], name: str) -> ManualOverride
     return overrides[name]
 
 
-def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) -> tuple[CatchmentReceipt, str | None]:
+def _resolve_gis(request: AssessmentRequest, base: Path) -> ResolvedCatchment:
+    # The existing GIS resolver owns geometry validation, area and identity.
+    try:
+        from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
+        from pyproj.exceptions import ProjError
+
+        # Public PyProj API; its stub omits the re-export.
+        from pyproj.network import is_network_enabled  # pyright: ignore[reportPrivateImportUsage]
+        from shapely.errors import GEOSException
+
+        from pmp_toolkit.gis.catchments import resolve_catchment
+    except ImportError as error:
+        raise IncompatibleResource("Install pmp-toolkit[gis] for spatial inputs") from error
+    if is_network_enabled():
+        raise ValueError("Disable PROJ network access for offline candidate replay")
+    catchment = request.catchment
+    if isinstance(catchment, VectorCatchment):
+        catchment = replace(catchment, path=str(base / Path(catchment.path).expanduser()))
+    try:
+        return resolve_catchment(catchment)
+    except (ProjError, GEOSException, DataLayerError, DataSourceError, FeatureError, GeometryError, Warning) as error:
+        raise ValueError(f"Invalid spatial input or transformation: {error}") from error
+
+
+def _catchment_receipt(resolved: ResolvedCatchment) -> CatchmentReceipt:
+    if resolved.source_kind == "manual":
+        mode = "manual_area"
+    else:
+        mode = "screening" if resolved.screening else "polygon"
+    return CatchmentReceipt(
+        resolved.area_km2,
+        resolved.area_method,
+        mode,
+        resolved.geometry_sha256,
+        resolved.source_geometry_sha256,
+        resolved.source_crs_wkt,
+        tuple((item.name, item.sha256) for item in resolved.source_files),
+        resolved.layer,
+        resolved.feature_ids,
+        resolved.gis_versions,
+        resolved.footprint_area_km2,
+    )
+
+
+def _resolve(
+    request: AssessmentRequest,
+    options: CandidateOptions,
+    base: Path,
+    resolved: ResolvedCatchment | None = None,
+) -> tuple[CatchmentReceipt, str | None]:
     catchment = request.catchment
     if isinstance(catchment, ManualCatchment):
         if options.route is not FactorRoute.MANUAL:
@@ -137,45 +196,24 @@ def _resolve(request: AssessmentRequest, options: CandidateOptions, base: Path) 
         raise ValueError("Native polygon averaging cannot use point-area screening")
     if options.route is FactorRoute.POINT_EPW and not isinstance(catchment, PointAreaCatchment):
         raise ValueError("Point EPW requires a representative point-area input")
-    # Import optional GIS only for spatial inputs. The existing resolver owns area and identity.
-    try:
-        import shapely
-        from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
-        from pyproj.exceptions import ProjError
+    if resolved is None:
+        resolved = _resolve_gis(request, base)
+    receipt = _catchment_receipt(resolved)
+    if options.route is not FactorRoute.NATIVE:
+        return receipt, None
+    if resolved.geometry is None or resolved.screening:
+        raise ValueError("Native averaging requires a real resolved polygon")
 
-        # Public PyProj API; its stub omits the re-export.
-        from pyproj.network import is_network_enabled  # pyright: ignore[reportPrivateImportUsage]
-        from shapely.errors import GEOSException
+    import shapely
+    from pyproj.exceptions import ProjError
+    from shapely.errors import GEOSException
 
-        from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon, resolve_catchment
-    except ImportError as error:
-        raise IncompatibleResource("Install pmp-toolkit[gis] for spatial inputs") from error
-    if is_network_enabled():
-        raise ValueError("Disable PROJ network access for offline candidate replay")
-    if isinstance(catchment, VectorCatchment):
-        catchment = replace(catchment, path=str(base / Path(catchment.path).expanduser()))
+    from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon
+
     try:
-        resolved = resolve_catchment(catchment)
-        receipt = CatchmentReceipt(
-            resolved.area_km2,
-            resolved.area_method,
-            "screening" if resolved.screening else "polygon",
-            resolved.geometry_sha256,
-            resolved.source_geometry_sha256,
-            resolved.source_crs_wkt,
-            tuple((item.name, item.sha256) for item in resolved.source_files),
-            resolved.layer,
-            resolved.feature_ids,
-            resolved.gis_versions,
-            resolved.footprint_area_km2,
-        )
-        if options.route is not FactorRoute.NATIVE:
-            return receipt, None
-        if resolved.geometry is None or resolved.screening:
-            raise ValueError("Native averaging requires a real resolved polygon")
         native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
-    except (ProjError, GEOSException, DataLayerError, DataSourceError, FeatureError, GeometryError, Warning) as error:
+    except (ProjError, GEOSException, Warning) as error:
         raise ValueError(f"Invalid spatial input or transformation: {error}") from error
 
 
@@ -313,6 +351,17 @@ def calculate_candidate(
     Exceptions from validation/providers are left to the caller; duration-level refusals
     are retained in the candidate run where the engine supports independent durations.
     """
+    return _calculate_candidate(request, registries, options, base=base)
+
+
+def _calculate_candidate(
+    request: AssessmentRequest,
+    registries: RegistrySet,
+    options: CandidateOptions,
+    *,
+    base: Path,
+    resolved: ResolvedCatchment | None = None,
+) -> CandidateRun:
     method, season = _selection(request)
     if request.packs and set(request.packs) != set(registries.packs):
         raise IncompatibleResource("Selected registry profiles must match the request's exact pins")
@@ -320,7 +369,7 @@ def calculate_candidate(
         raise ValueError("Initial GSDM replay supports annual cases without a GTSMR zone")
     if method not in (Method.GSDM, Method.GTSMR):
         raise ValueError("No preliminary engine for the requested method")
-    receipt, wkt = _resolve(request, options, base)
+    receipt, wkt = _resolve(request, options, base, resolved)
     gs: tuple[engine.GsdmDepth, ...] = ()
     gt: tropical.RegistryCalculation | None = None
     if method is Method.GSDM:
@@ -349,6 +398,214 @@ def calculate_candidate(
         ),
         gsdm=gs,
         gtsmr=gt,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RuleAssessmentRun:
+    """Canonical result with per-duration rule decisions and original numerical traces.
+
+    The supplied rules and qualification reference are caller attestations, not
+    newly qualified source data. Every calculated case still requires review.
+    """
+
+    result: AssessmentResult
+    catchment: CatchmentReceipt
+    qualification_reference: str
+    decisions: tuple[ApplicabilityDecision, ...]
+    candidates: tuple[tuple[str, CandidateRun], ...]
+
+
+def _rule_reference_check(registries: RegistrySet, rules: tuple[ZoneRule, ...]) -> None:
+    for resource in dict.fromkeys(rule.resource for rule in rules):
+        registry = registries.resolve(resource.resource_id, pack=resource.pack)
+        registry.verify()
+        if registry.reference(resource.resource_id) != resource:
+            raise IncompatibleResource("Qualified rule resource does not match the selected installed identity")
+
+
+def _case_status(decisions: tuple[ApplicabilityDecision, ...]) -> Applicability:
+    states = {decision.applicability for decision in decisions}
+    if Applicability.APPLICABLE in states:
+        return Applicability.APPLICABLE
+    if Applicability.UNCERTAIN in states:
+        return Applicability.UNCERTAIN
+    if states == {Applicability.NOT_APPLICABLE}:
+        return Applicability.NOT_APPLICABLE
+    return Applicability.NOT_ASSESSED
+
+
+def _unavailable(error: Exception) -> Availability:
+    if isinstance(error, MissingResource):
+        return Availability.MISSING
+    if isinstance(error, NotAdmitted):
+        return Availability.NOT_ADMITTED
+    if isinstance(error, (AmbiguousResource, IncompatibleResource)):
+        return Availability.INCOMPATIBLE
+    return Availability.NOT_ASSESSED
+
+
+def _case_resources(run: CandidateRun) -> tuple[ResourceReference, ...]:
+    if run.gtsmr is not None:
+        return (run.gtsmr.table_reference, *(mean.resource for mean in run.gtsmr.grid_means))
+    return tuple(dict.fromkeys(resource for depth in run.gsdm for resource in depth.resources))
+
+
+def assess_with_rules(
+    request: AssessmentRequest,
+    registries: RegistrySet,
+    rules: tuple[ZoneRule, ...],
+    *,
+    qualification_reference: str,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
+    base: Path = Path("."),
+) -> RuleAssessmentRun:
+    """Evaluate all caller-qualified rules; calculate only explicitly configured applicable cases.
+
+    None method/season selections discover dimensions from these rules only. None
+    durations select the exact qualified axes for each zone. No national mapping,
+    duration interpolation, automatic factor assignment or adoption is inferred.
+    Requires the optional GIS extra. The caller must establish scientific rule
+    qualification; resource identity and installation are verified here.
+    """
+    _nonblank(qualification_reference, "Qualified rule evidence reference required")
+    if request.packs and set(request.packs) != set(registries.packs):
+        raise IncompatibleResource("Selected registry profiles must match the request's exact pins")
+    resolved = _resolve_gis(request, base)
+
+    from pmp_toolkit.gis.applicability import evaluate_candidates
+
+    methods = request.methods or tuple(dict.fromkeys(rule.method for rule in rules))
+    seasons = request.seasons or tuple(dict.fromkeys(rule.season for rule in rules if rule.method in methods))
+    if not methods or not seasons:
+        raise MissingResource("No qualified rule dimensions; supply explicit methods and seasons for blocked cases")
+    selected = tuple(rule for rule in rules if rule.method in methods and rule.season in seasons)
+    _rule_reference_check(registries, selected)
+    options = {} if case_options is None else case_options
+    request = replace(request, packs=registries.packs)
+    groups: dict[tuple[Method, Season, str | None], tuple[ApplicabilityDecision, ...]] = {}
+    for method in methods:
+        for season in seasons:
+            pair = tuple(rule for rule in selected if rule.method == method and rule.season == season)
+            if request.durations_s is not None:
+                decisions = evaluate_candidates(resolved, (method,), (season,), request.durations_s, pair)
+                for zone in dict.fromkeys(decision.zone_id for decision in decisions):
+                    groups[(method, season, zone)] = tuple(decision for decision in decisions if decision.zone_id == zone)
+            elif pair:
+                for zone in dict.fromkeys(rule.zone_id for rule in pair):
+                    zone_rules = tuple(rule for rule in pair if rule.zone_id == zone)
+                    durations = tuple(sorted({duration for rule in zone_rules for duration in rule.durations_s}))
+                    groups[(method, season, zone)] = evaluate_candidates(
+                        resolved, (method,), (season,), durations, zone_rules
+                    )
+            else:
+                groups[(method, season, None)] = ()
+    if any(key not in groups for key in options):
+        raise ValueError("Case options identify an unselected method, season or zone")
+    cases: list[MethodCaseResult] = []
+    candidates: list[tuple[str, CandidateRun]] = []
+    for (method, season, zone), decisions in groups.items():
+        case_id = f"{method.value}:{season.kind.value}:{season.month or 0}:" + (
+            "unresolved" if zone is None else f"zone:{zone}"
+        )
+        applicability = _case_status(decisions)
+        applicable = tuple(
+            decision.duration_s for decision in decisions if decision.applicability is Applicability.APPLICABLE
+        )
+        resources = tuple(
+            dict.fromkeys(decision.resource for decision in decisions if decision.resource is not None)
+        )
+        diagnostics = [
+            Diagnostic(
+                "applicability_decision",
+                Severity.INFO if decision.applicability is Applicability.APPLICABLE else Severity.WARNING,
+                f"{decision.duration_s} s: {decision.applicability.value}: {decision.reason}",
+            )
+            for decision in decisions
+        ]
+        availability = Availability.NOT_ASSESSED
+        calculation = CalculationStatus.BLOCKED
+        depths: tuple[DepthEstimate, ...] = ()
+        overrides: tuple[ManualOverride, ...] = ()
+        option = None if zone is None else options.get((method, season, zone))
+        if not decisions:
+            diagnostics.append(Diagnostic("no_qualified_zone_rule", Severity.WARNING, "No qualified duration axis"))
+            availability = Availability.MISSING
+        elif not applicable:
+            if all(decision.zone_availability is Availability.MISSING for decision in decisions):
+                availability = Availability.MISSING
+            if applicability is Applicability.NOT_APPLICABLE:
+                calculation = CalculationStatus.NOT_RUN
+        elif method not in (Method.GSDM, Method.GTSMR):
+            diagnostics.append(Diagnostic("external_method", Severity.WARNING, "No implemented preliminary engine"))
+        elif option is None:
+            diagnostics.append(Diagnostic("case_options_required", Severity.WARNING, "Explicit case factor route required"))
+        else:
+            try:
+                if method is Method.GTSMR:
+                    if option.zone is not None and option.zone != zone:
+                        raise ValueError("Case option zone conflicts with qualified rule zone")
+                    option = replace(option, zone=zone)
+                if option.route is FactorRoute.MANUAL and any(
+                    other_method == method and other_season != season and other.route is FactorRoute.MANUAL
+                    for (other_method, other_season, _), other in options.items()
+                ):
+                    raise ValueError("Separate requests are required for seasonal manual factor overrides")
+                case_request = replace(
+                    request,
+                    methods=(method,),
+                    seasons=(season,),
+                    durations_s=applicable,
+                    overrides=tuple(item for item in request.overrides if item.method in (None, method)),
+                )
+                run = _calculate_candidate(case_request, registries, option, base=base, resolved=resolved)
+                candidates.append((case_id, run))
+                resources = tuple(dict.fromkeys((*resources, *_case_resources(run))))
+                depths = run.depths
+                overrides = case_request.overrides
+                diagnostics.extend(run.diagnostics)
+                availability = run.availability
+                calculation = run.calculation
+                if depths and len(applicable) != len(decisions):
+                    calculation = CalculationStatus.PARTIAL
+                    diagnostics.append(
+                        Diagnostic(
+                            "eligible_subset",
+                            Severity.WARNING,
+                            "Only applicable durations calculated; see all duration decisions",
+                        )
+                    )
+            except (ValueError, OSError) as error:
+                availability = _unavailable(error)
+                diagnostics.append(Diagnostic("calculation_refused", Severity.ERROR, str(error)))
+        cases.append(
+            MethodCaseResult(
+                case_id,
+                method,
+                season,
+                applicability,
+                availability,
+                calculation,
+                ReviewStatus.REVIEW_REQUIRED,
+                zone_id=zone,
+                parameters=tuple(item.parameter for item in overrides),
+                depths=depths,
+                resources=resources,
+                diagnostics=tuple(diagnostics),
+            )
+        )
+    result = AssessmentResult(
+        request,
+        tuple(cases),
+        version("pmp-toolkit"),
+        (Diagnostic("qualified_rule_reference", Severity.INFO, qualification_reference),),
+    )
+    return RuleAssessmentRun(
+        result,
+        _catchment_receipt(resolved),
+        qualification_reference,
+        tuple(decision for decisions in groups.values() for decision in decisions),
+        tuple(candidates),
     )
 
 

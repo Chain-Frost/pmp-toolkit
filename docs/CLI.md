@@ -152,7 +152,9 @@ status. It does not represent scientific qualification or model-specific export.
 
 Successful commands emit JSON to stdout (help/version retain their existing format).
 Operation errors emit a JSON status and message to stderr without a success document.
-Argument parser errors use its ordinary usage diagnostic.
+Argument parser errors use its ordinary usage diagnostic. Native-grid coverage refusals
+retain provider centre, valid, NoData and invalid counts in the structured error;
+no partial raster mean or candidate is substituted.
 
 | Code | Meaning |
 | --- | --- |

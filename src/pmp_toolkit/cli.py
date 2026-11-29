@@ -24,6 +24,7 @@ from pmp_toolkit.data.contract import (
     read_limited,
 )
 from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
@@ -318,7 +319,7 @@ def _batch(args: _Arguments) -> int:
             failures |= run.calculation is not CalculationStatus.COMPUTED
         except (ValueError, OSError, RecursionError) as error:
             code, status = _error_status(error)
-            rows.append({"line": number, "exit_code": code, "status": status, "message": str(error)})
+            rows.append({"line": number, "exit_code": code, **_error_record(status, error)})
             failures = True
     _print_json({"kind": "preliminary_candidate_batch", "schema_version": 1, "rows": rows})
     return 8 if failures else 0
@@ -460,8 +461,21 @@ def _error_status(error: Exception) -> tuple[int, str]:
     return 2, "invalid_input"
 
 
+def _error_record(status: str, error: Exception) -> dict[str, object]:
+    record: dict[str, object] = {"status": status, "message": str(error)}
+    if isinstance(error, RasterCoverageError):
+        record["coverage"] = {
+            "status": "unavailable",
+            "centre_count": error.centre_count,
+            "valid_count": error.valid_count,
+            "nodata_count": error.nodata_count,
+            "invalid_count": error.invalid_count,
+        }
+    return record
+
+
 def _error(code: int, status: str, error: Exception) -> int:
-    print(json.dumps({"status": status, "message": str(error)}, sort_keys=True), file=sys.stderr)
+    print(json.dumps(_error_record(status, error), sort_keys=True), file=sys.stderr)
     return code
 
 

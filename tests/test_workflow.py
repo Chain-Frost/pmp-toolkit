@@ -1,6 +1,7 @@
 """Preliminary workflow integration and per-request CLI failure isolation."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
     CalculationStatus,
+    GeometryCatchment,
     ManualCatchment,
     ManualOverride,
     Method,
@@ -168,3 +170,78 @@ def test_storm_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert scenario["run"]["series"] == historical["run"]["series"]
     assert main([*args, "--depth-kind", "scenario", "--pattern-id", "missing"]) == 2
     assert json.loads(capsys.readouterr().err)["status"] == "invalid_input"
+
+
+def test_nested_and_screening_batch_config_replay(
+    tmp_path: Path,
+    prepared: tuple[TrustedIndex, Registry],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trusted, registry = prepared
+    config = tmp_path / "project.json"
+    config.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "data_root": "installed",
+                "indices": [{"path": trusted.path.name, "sha256": trusted.sha256}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Nested 4 km² and 1 km² polygons in the equal-area working CRS.
+    parent = GeometryCatchment(
+        "POLYGON ((1147000 -4213000,1149000 -4213000,1149000 -4211000,1147000 -4211000,1147000 -4213000))",
+        "EPSG:9473",
+    )
+    child = GeometryCatchment(
+        "POLYGON ((1147500 -4212500,1148500 -4212500,1148500 -4211500,1147500 -4211500,1147500 -4212500))",
+        "EPSG:9473",
+    )
+    request = replace(_request(), packs=(registry.pack,))
+    missing = replace(registry.pack, manifest_sha256="0" * 64)
+    batch = tmp_path / "nested.jsonl"
+    batch.write_text(
+        "\n".join(
+            request_to_json(row)
+            for row in (
+                replace(request, catchment=parent),
+                replace(request, packs=(missing,)),
+                replace(request, catchment=child),
+                replace(request, catchment=PointAreaCatchment(145, -38, "EPSG:7844", 1)),
+            )
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path.parent)
+    args = [
+        "batch",
+        str(batch),
+        "--config",
+        str(config),
+        "--allow-synthetic",
+        "--route",
+        "manual",
+        "--area-evidence",
+        "invented",
+    ]
+    assert main(args) == 8
+    output = capsys.readouterr().out
+    outer, absent, inner, screening = json.loads(output)["rows"]
+    assert [outer["line"], absent["line"], inner["line"], screening["line"]] == [1, 2, 3, 4]
+    assert absent["status"] == "missing"
+    assert absent["exit_code"] == 3
+    outer_run, inner_run, screening_run = (row["candidate"]["run"] for row in (outer, inner, screening))
+    assert outer_run["catchment"]["area_km2"] == 4
+    assert inner_run["catchment"]["area_km2"] == 1
+    assert outer_run["catchment"]["geometry_sha256"] != inner_run["catchment"]["geometry_sha256"]
+    assert screening_run["catchment"]["mode"] == "screening"
+    assert screening_run["applicability"] == "uncertain"
+    assert screening_run["catchment"]["geometry_sha256"] is None
+    assert outer_run["packs"] == inner_run["packs"] == screening_run["packs"]
+    assert all(run["calculation"] == "computed" for run in (outer_run, inner_run, screening_run))
+    assert outer["candidate"]["depths"][0]["adjusted_mm"] < inner["candidate"]["depths"][0]["adjusted_mm"]
+    assert inner["candidate"]["depths"] == screening["candidate"]["depths"]
+    assert main(args) == 8
+    assert capsys.readouterr().out == output

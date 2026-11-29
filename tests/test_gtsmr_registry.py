@@ -411,3 +411,57 @@ def test_candidate_envelope_replay(tmp_path: Path, capsys: pytest.CaptureFixture
     assert json.loads(first)["run"]["envelope"]["rounded_candidate_mm"] == [240, 240, 240, 240]
     assert main(args) == 0
     assert capsys.readouterr().out == first
+
+
+def test_cli_native_coverage_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path / "installed"
+    numeric_index, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
+    spatial_index, spatial = install_fixture(
+        tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283", missing=True
+    )
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    request = AssessmentRequest(
+        geometry,
+        methods=(Method.GTSMR,),
+        seasons=(Season(SeasonKind.ANNUAL),),
+        durations_s=(86400,),
+        packs=(numeric.pack, spatial.pack),
+    )
+    path = tmp_path / "request.json"
+    path.write_text(request_to_json(request), encoding="utf-8")
+    options = [
+        "--data-root",
+        str(root),
+        "--index",
+        str(numeric_index.path),
+        numeric_index.sha256,
+        "--index",
+        str(spatial_index.path),
+        spatial_index.sha256,
+        "--allow-synthetic",
+        "--route",
+        "native",
+        "--zone",
+        "coastal",
+        "--area-evidence",
+        "invented",
+    ]
+    assert main(["calculate", str(path), *options]) == 7
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    error = json.loads(captured.err)
+    assert error["status"] == "data_error"
+    assert error["coverage"] == {
+        "status": "unavailable",
+        "centre_count": 4,
+        "valid_count": 3,
+        "nodata_count": 1,
+        "invalid_count": 0,
+    }
+    assert main(["batch", str(path), *options]) == 8
+    row = json.loads(capsys.readouterr().out)["rows"][0]
+    assert row == {"line": 1, "exit_code": 7, **error}
+    assert "candidate" not in row

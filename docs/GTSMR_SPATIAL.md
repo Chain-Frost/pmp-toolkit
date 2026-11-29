@@ -44,7 +44,9 @@ of child centre counts over the parent count, and do not reassign centres
 or force the child counts to equal the parent count. Source-specific
 boundary convention is not newly scientifically qualified here.
 Optional `expected_catchment_taf` verifies that an upstream receipt
-matches the current native grid, exact WKB fingerprint and selected mean.
+matches every field of the current native receipt, including exact WKB,
+selection counts, coverage, masks and mean (matching NaN NoData markers
+are treated as equal).
 
 ## Depth and physical volume accounting
 
@@ -83,18 +85,25 @@ normalization_factor and normalized_volume_m3. Method-specific TAF and
 geometry receipts remain separate. These are provisional in-memory records,
 not a new common wire schema or automatically adopted depths. Coordinate
 with WP11 (#13, draft #44), reports (#17), model export (#18) and workflow
-(#42). Once the proposed shared spatial receipt is agreed and merged, the
-adapter can use raw_volume_mm_km2 = area_km2 * raw_depth_mm, the explicit
-normalization factor (identity 1 when not requested), and climate_factor = 1
-because the selected event depth is already adjusted. Preserve the exact
-native TAF calculation and selected event identity separately. Do not create
-a competing common receipt or treat a scenario-selected raw depth as a
-historical depth.
+(#42). The native result's `gross_subareas` property returns the shared
+`rainfall.spatial.SubareaGrossDepth` receipt, reused unchanged from WP11
+PR #44 at `7c5806b46e55efbb9ef815d0efeb4aae234977d6`. It retains the
+working geometry fingerprint, raw_volume_mm_km2 = area_km2 * raw_depth_mm,
+the explicit normalization factor (identity 1 when not requested), and
+climate_factor = 1 because the selected event depth is already adjusted.
+Use it with the original method-specific result and selected event identity;
+it is not a second climate adjustment or implicit adoption. The exact raw
+TAF formula depth remains in the method result. The shared file is the
+same Git blob as WP11's reviewed file; neither WP11's method engine nor
+source data is imported into this PR.
 
 Synthetic tests check nonuniform and uniform factors, unequal physical
 areas, explicit normalization, zero depth, upstream scenario scaling,
 invalid bounds and topology, shared-centre selection, pinned resource
-identity, and provider coverage refusals. A small fractional raster-row
+identity, hole and multipart geometries, and provider coverage refusals.
+An exact rational reference tests 64 independently weighted nonuniform
+partitions, and the adapter verifies shared receipt geometry, units,
+normalization and single scenario scaling. A small fractional raster-row
 example checks physical volume independently using GRS80 area integration,
 not a substitute for native means. The package and offline base-wheel
 smoke exercise the pure kernel without optional GIS dependencies.

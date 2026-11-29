@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from math import fsum, isclose, isfinite
+from dataclasses import dataclass, replace
+from math import fsum, isclose, isfinite, isnan
 from typing import TYPE_CHECKING
 
 from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods.gtsmr import GRID_SCHEMA, TAF_ID
+from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 
 if TYPE_CHECKING:
     from pmp_toolkit.gis.catchments import ResolvedCatchment
@@ -32,6 +33,13 @@ def _number(value: object, name: str, *, allow_zero: bool = False) -> float:
 def _text(value: object, name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be nonblank text")
+
+
+def _require_inputs(selected_depth: object, subareas: object) -> None:
+    if not isinstance(selected_depth, SelectedGrossDepth):
+        raise ValueError("Expected a SelectedGrossDepth")
+    if not isinstance(subareas, tuple) or not all(isinstance(item, TAFSubarea) for item in subareas):
+        raise ValueError("Expected a tuple of TAFSubarea records")
 
 
 def _taf(value: object) -> float:
@@ -132,6 +140,7 @@ def distribute_taf(
     A nonblank normalization reference explicitly opts into a separate candidate
     conserving the selected catchment volume. It does not qualify that policy.
     """
+    _require_inputs(selected_depth, subareas)
     area = _number(catchment_area_km2, "catchment area")
     mean = _taf(catchment_taf_mean)
     if not subareas or len({item.identifier for item in subareas}) != len(subareas):
@@ -201,6 +210,36 @@ class NativeTAFDistribution:
     subareas: tuple[tuple[str, NativeTAFReceipt], ...]
     shared_boundary_centre_excess: int
 
+    @property
+    def gross_subareas(self) -> tuple[SubareaGrossDepth, ...]:
+        """Shared consumer receipts; selected event depth is already climate-adjusted."""
+        factor = self.distribution.normalization_factor
+        rows: list[SubareaGrossDepth] = []
+        for row, (identifier, receipt) in zip(self.distribution.subareas, self.subareas, strict=True):
+            geometry_hash = receipt.geometry.geometry_sha256
+            if identifier != row.identifier or geometry_hash is None or row.area_km2 != receipt.geometry.area_km2:
+                raise ValueError("Subarea depth and geometry receipts do not agree")
+            rows.append(
+                SubareaGrossDepth(
+                    identifier=identifier,
+                    geometry_sha256=geometry_hash,
+                    area_km2=row.area_km2,
+                    raw_volume_mm_km2=row.raw_depth_mm * row.area_km2,
+                    normalisation_factor=1.0 if factor is None else factor,
+                    climate_factor=1.0,
+                )
+            )
+        return tuple(rows)
+
+
+def _same_native_receipt(expected: NativePointMean, actual: NativePointMean) -> bool:
+    # NaN is valid as a raster NoData marker, even though all selected values
+    # must be finite. Treat matching NaN markers as equal; compare every other
+    # field exactly, including masks, coverage, selection and resource identity.
+    left, right = expected.nodata, actual.nodata
+    same_nodata = left == right or (left is not None and right is not None and isnan(left) and isnan(right))
+    return same_nodata and replace(expected, nodata=None) == replace(actual, nodata=None)
+
 
 # Shapely's WKT parser lacks complete type information.
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
@@ -251,16 +290,7 @@ def distribute_from_registry(
         return receipt
 
     catchment_mean = sample(catchment_wkt)
-    if expected_catchment_taf is not None and (
-        expected_catchment_taf.resource != catchment_mean.resource
-        or expected_catchment_taf.crs != catchment_mean.crs
-        or expected_catchment_taf.geometry_wkb_sha256 != catchment_mean.geometry_wkb_sha256
-        or expected_catchment_taf.centre_count != catchment_mean.centre_count
-        or expected_catchment_taf.valid_count != catchment_mean.valid_count
-        or expected_catchment_taf.mean != catchment_mean.mean
-        or expected_catchment_taf.affine != catchment_mean.affine
-        or expected_catchment_taf.raster_shape != catchment_mean.raster_shape
-    ):
+    if expected_catchment_taf is not None and not _same_native_receipt(expected_catchment_taf, catchment_mean):
         raise ValueError("Selected catchment TAF receipt does not match the native replay")
     child_receipts: list[tuple[str, NativeTAFReceipt]] = []
     factors: list[TAFSubarea] = []

@@ -285,6 +285,15 @@ def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Pa
     assert distribution.target_volume_m3 == pytest.approx(expected_target, rel=1e-6)
     assert distribution.raw_volume_imbalance_m3 > 0
     assert distribution.normalized_volume_m3 == pytest.approx(distribution.target_volume_m3, rel=1e-12)
+    for row, shared, (_, receipt) in zip(distribution.subareas, result.gross_subareas, result.subareas, strict=True):
+        assert shared.identifier == row.identifier
+        assert shared.geometry_sha256 == receipt.geometry.geometry_sha256
+        assert shared.area_km2 == row.area_km2
+        assert shared.raw_depth_mm == pytest.approx(row.raw_depth_mm)
+        assert shared.gross_depth_mm == pytest.approx(row.normalized_depth_mm)
+        assert shared.raw_volume_mm_km2 * 1000 == pytest.approx(row.raw_volume_m3)
+        assert shared.gross_volume_mm_km2 * 1000 == pytest.approx(row.normalized_volume_m3)
+        assert shared.climate_factor == 1
     replay = distribute_from_registry(
         registries,
         SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%"),
@@ -296,15 +305,24 @@ def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Pa
     )
     assert replay.distribution.raw_volume_m3 == pytest.approx(1.25 * distribution.raw_volume_m3)
     assert replay.distribution.normalized_volume_m3 == pytest.approx(1.25 * distribution.target_volume_m3)
-    with pytest.raises(ValueError, match="receipt does not match"):
-        distribute_from_registry(
-            registries,
-            depth,
-            catchment_wkt=parent,
-            subareas=children,
-            crs="EPSG:4283",
-            expected_catchment_taf=replace(result.catchment.native_mean, mean=1.5),
-        )
+    for historical, scenario in zip(result.gross_subareas, replay.gross_subareas, strict=True):
+        assert scenario.climate_factor == 1
+        assert scenario.gross_depth_mm == pytest.approx(1.25 * historical.gross_depth_mm)
+    for changed in (
+        replace(result.catchment.native_mean, mean=1.5),
+        replace(result.catchment.native_mean, coverage="partial"),
+        replace(result.catchment.native_mean, nodata_count=1),
+        replace(result.catchment.native_mean, boundary_rule="strict contains"),
+    ):
+        with pytest.raises(ValueError, match="receipt does not match"):
+            distribute_from_registry(
+                registries,
+                depth,
+                catchment_wkt=parent,
+                subareas=children,
+                crs="EPSG:4283",
+                expected_catchment_taf=changed,
+            )
 
 
 def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
@@ -316,6 +334,8 @@ def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
     assert result.shared_boundary_centre_excess == 2
     assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
     assert [row.raw_depth_mm for row in result.distribution.subareas] == [80, 100]
+    assert [row.gross_depth_mm for row in result.gross_subareas] == pytest.approx([80, 100])
+    assert all(row.normalisation_factor == row.climate_factor == 1 for row in result.gross_subareas)
     with pytest.raises(ValueError, match="cover the parent"):
         distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children[:1], crs="EPSG:4283")
     with pytest.raises(ValueError, match="overlap"):
@@ -348,3 +368,39 @@ def test_spatial_taf_invalid_native_data(tmp_path: Path, values: tuple[float, fl
             subareas=children,
             crs="EPSG:4283",
         )
+
+
+def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
+    _, registry = install_fixture(
+        tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=(1, 1.25, 1.5, 2)
+    )
+    registries = RegistrySet((registry,))
+    depth = SelectedGrossDepth(86400, 100, "synthetic")
+    west = "(140 -30,140.004 -30,140.004 -30.01,140 -30.01,140 -30)"
+    east = "(140.006 -30,140.01 -30,140.01 -30.01,140.006 -30.01,140.006 -30)"
+    result = distribute_from_registry(
+        registries,
+        depth,
+        catchment_wkt=f"MULTIPOLYGON (({west}),({east}))",
+        subareas=(("west", f"POLYGON ({west})"), ("east", f"POLYGON ({east})")),
+        crs="EPSG:4283",
+    )
+    assert result.catchment.native_mean.centre_count == 4
+    assert result.catchment.native_mean.mean == 1.4375
+    assert [receipt.native_mean.mean for _, receipt in result.subareas] == [1.25, 1.625]
+    assert [row.raw_depth_mm for row in result.distribution.subareas] == pytest.approx(
+        [100 * 1.25 / 1.4375, 100 * 1.625 / 1.4375]
+    )
+    assert result.shared_boundary_centre_excess == 0
+    # Exclude the northwest native centre using a hole fully within its cell.
+    polygon = (
+        "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30),"
+        "(140.002 -30.002,140.003 -30.002,140.003 -30.003,140.002 -30.003,140.002 -30.002))"
+    )
+    hole = distribute_from_registry(
+        registries, depth, catchment_wkt=polygon, subareas=(("whole", polygon),), crs="EPSG:4283"
+    )
+    assert hole.catchment.native_mean.centre_count == 3
+    assert hole.catchment.native_mean.mean == pytest.approx((1.25 + 1.5 + 2) / 3)
+    assert hole.distribution.subareas[0].raw_depth_mm == 100
+    assert hole.distribution.raw_volume_imbalance_m3 == 0

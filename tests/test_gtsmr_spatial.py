@@ -1,6 +1,9 @@
 """Synthetic arithmetic checks; no optional GIS packages are needed."""
 
+from fractions import Fraction
 from math import inf, nan
+from random import Random
+from typing import cast
 
 import pytest
 
@@ -97,3 +100,44 @@ def test_missing_identity_and_bad_partition() -> None:
         distribute_taf(DEPTH, 3, 1.25, FACTORS, normalization_reference="")
     with pytest.raises(ValueError, match="volume"):
         distribute_taf(SelectedGrossDepth(86400, 1e308, "synthetic"), 3, 1.25, FACTORS)
+
+
+def test_rational_reference_for_nonuniform_partitions() -> None:
+    """Independent exact rational reference, with unrelated point and area weights."""
+    random = Random(14)
+    for _ in range(64):
+        count = random.randint(2, 12)
+        areas = [random.randint(1, 1000) for _ in range(count)]
+        means = [Fraction(random.randint(16, 32), 16) for _ in range(count)]
+        points = [random.randint(1, 100) for _ in range(count)]
+        total_area = sum(areas)
+        native_mean = sum((mean * n for mean, n in zip(means, points, strict=True)), Fraction(0)) / sum(points)
+        depth = random.randint(1, 3000)
+        selected = SelectedGrossDepth(86400, depth, "invented rational case")
+        factors = tuple(
+            TAFSubarea(str(i), area, float(mean)) for i, (area, mean) in enumerate(zip(areas, means, strict=True))
+        )
+        expected_depths = [depth * mean / native_mean for mean in means]
+        expected_volumes = [1000 * area * value for area, value in zip(areas, expected_depths, strict=True)]
+        expected_total = sum(expected_volumes, Fraction(0))
+        expected_factor = Fraction(1000 * total_area * depth) / expected_total
+        result = distribute_taf(
+            selected, total_area, float(native_mean), factors, normalization_reference="exact rational comparison"
+        )
+        assert [row.raw_depth_mm for row in result.subareas] == pytest.approx(
+            [float(value) for value in expected_depths], rel=1e-12
+        )
+        assert [row.raw_volume_m3 for row in result.subareas] == pytest.approx(
+            [float(value) for value in expected_volumes], rel=1e-12
+        )
+        assert result.raw_volume_m3 == pytest.approx(float(expected_total), rel=1e-12)
+        assert result.normalization_factor == pytest.approx(float(expected_factor), rel=1e-12)
+        assert result.normalized_volume_m3 == pytest.approx(1000 * total_area * depth, rel=1e-12)
+
+
+def test_untyped_inputs_are_rejected() -> None:
+    with pytest.raises(ValueError, match="SelectedGrossDepth"):
+        distribute_taf(cast(SelectedGrossDepth, object()), 3, 1.25, FACTORS)
+    for invalid in ([*FACTORS], (object(),)):
+        with pytest.raises(ValueError, match="tuple of TAFSubarea"):
+            distribute_taf(DEPTH, 3, 1.25, cast(tuple[TAFSubarea, ...], invalid))

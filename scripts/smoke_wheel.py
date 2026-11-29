@@ -23,6 +23,7 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/temporal.py",
     "rainfall/gtsmr_spatial.py",
+    "rainfall/spatial.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -118,6 +119,8 @@ def main() -> None:
                 "spatial = distribute_taf(SelectedGrossDepth(86400, 100, 'synthetic'), 3, 1.25, "
                 "(TAFSubarea('a', 1, 1), TAFSubarea('b', 2, 1.5)), normalization_reference='synthetic'); "
                 "assert spatial.target_volume_m3 == 300000 and spatial.normalized_volume_m3 == 300000; "
+                "from pmp_toolkit.rainfall.spatial import SubareaGrossDepth; "
+                "assert SubareaGrossDepth('a', 'synthetic', 2, 100).gross_depth_mm == 50; "
                 "print(installed_version)",
             ],
             cwd=workdir,

@@ -469,6 +469,7 @@ def test_cli_native_coverage_refusal(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert row == {"line": 1, "exit_code": 7, **error}
     assert "candidate" not in row
 
+
 def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
     # Node the parent at the endpoints of the shared edge before area projection.
     parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"

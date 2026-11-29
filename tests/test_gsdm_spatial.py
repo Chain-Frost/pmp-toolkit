@@ -344,3 +344,31 @@ def test_invalid_grid_resolution(resolution: float) -> None:
 def test_grid_budget() -> None:
     with pytest.raises(GsdmError, match="cell budget"):
         GridSpec(0, 0, 1, 1, 1001, 1001)
+
+
+def test_finite_volume_cannot_hide_infinite_catchment_depth(dda: LoadedDda) -> None:
+    parent = resolve_geometry(box(-5, -3_000_005, 5, -2_999_995), "EPSG:9473")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    extreme = SpatialScaling(climate_factor=1e307, climate_evidence="synthetic overflow test")
+    with pytest.raises(GsdmError, match="gross depth"):
+        calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE, scaling=extreme)
+    baseline = calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE)
+    # A caller-created receipt must not allow grid calculations to emit inf.
+    invalid = replace(baseline, scaling=extreme)
+    with pytest.raises(GsdmError, match="gross grid depth"):
+        grid_rainfall(invalid, GridSpec(-5, -2_999_995, 10, 10, 1, 1))
+
+
+def test_finite_catchment_depth_cannot_hide_infinite_ring_depth(dda: LoadedDda) -> None:
+    parent = resolve_geometry(box(-20, -3_000_020, 20, -2_999_980), "EPSG:9473")
+    template = SpatialTemplate(
+        (
+            TemplateEllipse("inner", box(-5, -5, 5, 5)),
+            TemplateEllipse("outer", box(-50, -50, 50, 50)),
+        ),
+        "synthetic small contours",
+    )
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    extreme = SpatialScaling(climate_factor=8e305, climate_evidence="synthetic overflow test")
+    with pytest.raises(GsdmError, match="gross ring depth"):
+        calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE, scaling=extreme)

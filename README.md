@@ -1,16 +1,33 @@
 # PMP Toolkit
 
-Australian Probable Maximum Precipitation (PMP) assessment toolkit — planned Python API and command-line application.
+Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-**Status: pre-alpha. The Python package foundation, offline prepared-pack CLI and explicit preliminary candidate replay are available in this draft integration; no engineering-qualified assessment is available yet.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
+**Status: pre-alpha (`0.1.0.dev1`). The integrated source provides offline prepared-pack access, GSDM/GTSMR preliminary depth candidates, provisional envelopes, temporal series, native GTSMR spatial calculations, seasonal and climate scenarios, qualified-rule workflow interfaces and gross rainfall model exports. No public data pack, PyPI release or engineering-qualified assessment is available.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
 
-## Scope
+## Scope and current capabilities
+
+See the [current supported-feature matrix](docs/STATUS.md) for what is implemented, which private diagnostic resources have been replayed and what is still gated. GSDM spatial reporting and editable Word reports remain integration work; automated terrain and GSAM are outside the initial release.
+
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate plus area screening, manual factors, and batch input.
 - GSDM and GTSMR depth estimates, catchment characterisation, applicability, seasonal cases, reviewed envelopes, temporal and spatial rainfall distributions.
 - Auditable outputs and gross rainfall exports for PyRORB/RORB and TUFLOW.
 - GSAM is a separately qualified extension; WCTas and further features are deferred.
 
 The coordinate-plus-area route is a screening approximation, not a surveyed catchment. PMP is rainfall, not PMF; no rainfall loss, runoff, AEP or flood certification is implied.
+
+## Getting started
+
+From a reviewed source checkout using Python 3.11–3.14:
+
+```sh
+python -m venv .venv
+# Activate the virtual environment for your operating system.
+python -m pip install -e ".[gis,models]"
+pmp-toolkit --version
+pmp-toolkit --help
+```
+
+The base installation omits GIS and model-export extras. Normal users need only an installed Toolkit and compatible prepared profiles, not the Datapack source checkout or conversion tools. Once dependencies and approved profiles are installed, calculations run offline. Follow the [pinned profile and replay examples](docs/CLI.md) and [model export examples](docs/MODEL_EXPORTS.md); all resource IDs, hashes and evidence references must be obtained from the reviewed input set. The examples do not establish applicability or adopt an estimate.
 
 ## Development
 - [Programme and work packages](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
@@ -20,7 +37,7 @@ The coordinate-plus-area route is a screening approximation, not a surveyed catc
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 
 ## Licence and reference data
-Original project software is provided under the [Sustainable Use License 1.0](LICENSE), a source-available licence, not an OSI-approved open-source licence. Third-party reference publications, data, tables, derived datasets and software retain their own applicable terms. PMP Toolkit will convert all required BoM reference inputs once during development into qualified, versioned, runtime-ready data. Calculations must never require original BoM PDF, XLS/XLSX, ASCII raster, shapefile or archive files, nor source extraction tools. Use JSON/typed arrays for curves and tables, GeoPackage for vector layers and efficient losslessly compressed tiled GeoTIFF (or an equivalently verified binary format) for grids. The proposed separate `Chain-Frost/pmp-datapack` repository (#28) is the canonical prepared-data project, with independent versions. Track small cleared resources in ordinary Git and distribute large prepared raster assets and bundles in versioned GitHub Releases, not Git history. Do not enable Git LFS initially. Toolkit may reproducibly bundle small admitted resources from an exact pinned datapack version; no independently maintained duplicate dataset. Users install prepared data, not source archives; calculations run offline. Preserve original source bytes separately for future validation. Every distributed resource carries traceable BoM attribution, source record, applicable copyright/licence/disclaimer and checksums. Original files and prepared resources require separate rights review; attribution alone does not grant permission to redistribute. See [source admission](docs/SOURCES.md) and [resource specification](docs/DATA_RESOURCES.md) before contributing.
+Original project software is provided under the [Sustainable Use License 1.0](LICENSE), a source-available licence, not an OSI-approved open-source licence. Third-party reference publications, data, tables, derived datasets and software retain their own applicable terms. PMP Toolkit will convert all required BoM reference inputs once during development into qualified, versioned, runtime-ready data. Calculations must never require original BoM PDF, XLS/XLSX, ASCII raster, shapefile or archive files, nor source extraction tools. Use JSON/typed arrays for curves and tables, GeoPackage for vector layers and efficient losslessly compressed tiled GeoTIFF (or an equivalently verified binary format) for grids. The separate `Chain-Frost/pmp-datapack` repository (#28) is the canonical prepared-data project, with independent versions. Track small cleared resources in ordinary Git and distribute large prepared raster assets and bundles in versioned GitHub Releases, not Git history. Do not enable Git LFS initially. Toolkit may reproducibly bundle small admitted resources from an exact pinned datapack version; no independently maintained duplicate dataset. Users install prepared data, not source archives; calculations run offline. Preserve original source bytes separately for future validation. Every distributed resource must carry traceable attribution, original copyright/licence/disclaimer, an official link to the unmodified source, a transformation disclosure and checksums. Original files and prepared resources require separate rights review; attribution alone does not grant permission to redistribute. See [source admission](docs/SOURCES.md) and [resource specification](docs/DATA_RESOURCES.md) before contributing.
 
 No PyPI release or engineering-qualified capability is claimed.
 

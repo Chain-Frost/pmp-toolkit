@@ -1,6 +1,6 @@
 # Scientific and software verification
 
-No calculation is currently qualified. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
+No engineering-qualified calculation is currently advertised. See [current capability status](STATUS.md) and the single [independent acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolkit/issues/20); existing private diagnostic replays are evidence, not an adopted result. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
 
 | Capability | Reference/acceptance |
 |---|---|
@@ -9,7 +9,7 @@ No calculation is currently qualified. An independent reviewer must review exact
 | GTSMR depth | 2005 guide §§5.1–5.2 worked examples; independently verified raw tables/factors, winter errata and source precision |
 | GTSMR spatial | §3 TAF ratios; synthetic nonuniform field, subarea partition, volume consistency and coverage |
 | Zones | Official zone definitions; boundary/transition/multipart, seasons, exact area and duration limits, point approximation |
-| GIS | Known geometry/CRS, grid centres and NoData, source versus derived raster agreement; DEM roughness algorithm independently qualified |
+| GIS | Known geometry/CRS, grid centres and NoData, source versus derived raster agreement; automatic DEM roughness algorithm independently qualified only for its deferred scope; manual terrain remains the initial route |
 | Envelope | Lower bounds, nondecreasing depths, GSDM anchors, 24 h priority, 12 h candidate, infeasibility and departures; explicit adoption |
 | Temporal | Source pattern, nonnegative increments, total depth and exact duration, explicit interval timing, supported area and season |
 | Model export | Independent format consumer or local native check when authorised; mass, units, first/last intervals, gross vs excess; no runoff/PMF qualification |

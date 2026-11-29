@@ -3,8 +3,13 @@
 import csv
 import io
 import json
+import shutil
 from dataclasses import asdict
+from pathlib import Path
 from typing import cast
+
+import pytest
+from docx import Document
 
 from pmp_toolkit.core.codec import result_from_json
 from pmp_toolkit.core.models import (
@@ -28,7 +33,7 @@ from pmp_toolkit.core.models import (
     Severity,
 )
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
-from pmp_toolkit.reporting import render_assessment, render_envelope
+from pmp_toolkit.reporting import assessment_report_data, envelope_report_data, export_pdf, render_docx
 
 
 def _assessment() -> AssessmentResult:
@@ -77,8 +82,8 @@ def _manifest(document: str) -> dict[str, object]:
 
 def test_assessment_roundtrip_precision_and_determinism() -> None:
     result = _assessment()
-    bundle = render_assessment(result)
-    assert bundle == render_assessment(result)
+    bundle = assessment_report_data(result)
+    assert bundle == assessment_report_data(result)
     record = _manifest(bundle.manifest_json)["record"]
     assert result_from_json(json.dumps(record)) == result
     rows = _csv(bundle.depths_csv)
@@ -92,11 +97,21 @@ def test_assessment_roundtrip_precision_and_determinism() -> None:
     assert missing == [("synthetic<&>", "7200"), ("blocked", "3600"), ("blocked", "7200")]
 
 
-def test_worksheet_evidence_and_escaping() -> None:
-    html = render_assessment(_assessment()).worksheet_html
+def _docx_text(contents: bytes) -> str:
+    document = Document(io.BytesIO(contents))
+    return "\n".join(
+        [paragraph.text for paragraph in document.paragraphs]
+        + [cell.text for table in document.tables for row in table.rows for cell in row.cells]
+    )
+
+
+def test_word_worksheet_evidence_and_literal_text() -> None:
+    report = assessment_report_data(_assessment())
+    contents = render_docx(report)
+    text = _docx_text(contents)
     for expected in (
-        "synthetic&lt;&amp;&gt;",
-        "Missing duration &lt;script&gt;alert(1)&lt;/script&gt;",
+        "synthetic<&>",
+        "Missing duration <script>alert(1)</script>",
         "review_required",
         "partial",
         "blocked",
@@ -105,19 +120,50 @@ def test_worksheet_evidence_and_escaping() -> None:
         "NOTICE",
         "manual evidence",
         "Not recorded",
-        "@page",
         str(42.123456789012345),
     ):
-        assert expected in html
-    assert "<script>" not in html
-    assert "not an adopted design value" in html
+        assert expected in text
+    assert "not an adopted design value" in text
+
+
+def test_plot_data_is_numerical_and_matches_canonical_record() -> None:
+    result = _assessment()
+    report = assessment_report_data(result)
+    rows = [row for row in report.depth_rows if row.record_id == "synthetic<&>" and row.stage == "raw"]
+    assert [(row.duration_s, row.depth_mm) for row in rows] == [
+        (3600, result.cases[0].depths[0].raw_depths[0].depth_mm)
+    ]
+    assert any(row.depth_mm is None for row in report.depth_rows if row.stage == "no_estimate")
+
+
+def test_missing_pdf_converter_is_explicit(tmp_path: Path) -> None:
+    source = tmp_path / "report.docx"
+    source.write_bytes(render_docx(assessment_report_data(_assessment())))
+    destination = tmp_path / "report.pdf"
+    with pytest.raises(RuntimeError, match="Install LibreOffice"):
+        export_pdf(source, destination, executable=tmp_path / "nonexistent-soffice")
+    assert not destination.exists()
+
+
+def test_pdf_export_from_actual_docx(tmp_path: Path) -> None:
+    if shutil.which("soffice") is None:
+        pytest.skip("LibreOffice not installed")
+    source = tmp_path / "report.docx"
+    source.write_bytes(render_docx(assessment_report_data(_assessment())))
+    destination = tmp_path / "report.pdf"
+    original = source.read_bytes()
+    assert export_pdf(source, destination) == destination
+    assert destination.read_bytes().startswith(b"%PDF-")
+    assert source.read_bytes() == original
+    with pytest.raises(FileExistsError):
+        export_pdf(source, destination)
 
 
 def test_empty_assessment_has_visible_absence() -> None:
     result = AssessmentResult(AssessmentRequest(ManualCatchment(1.0)), (), "synthetic")
-    bundle = render_assessment(result)
+    bundle = assessment_report_data(result)
     assert _csv(bundle.depths_csv) == []
-    assert "No method cases recorded" in bundle.worksheet_html
+    assert "No method cases recorded" in _docx_text(render_docx(bundle))
 
 
 def test_envelope_preserves_candidate_rounded_adopted_and_scenario() -> None:
@@ -127,23 +173,23 @@ def test_envelope_preserves_candidate_rounded_adopted_and_scenario() -> None:
         case_reference="synthetic-case",
         eligibility_reference="synthetic-eligibility",
     )
-    bundle = render_envelope(candidate)
-    assert bundle == render_envelope(candidate)
+    bundle = envelope_report_data(candidate)
+    assert bundle == envelope_report_data(candidate)
     rows = _csv(bundle.depths_csv)
     assert all(row["depth_mm"] == "" for row in rows if row["stage"] == "adopted")
     assert [float(row["depth_mm"]) for row in rows if row["stage"] == "candidate_rounded"] == list(
         candidate.rounded_candidate_mm
     )
-    assert "synthetic-eligibility" in bundle.worksheet_html
+    assert "synthetic-eligibility" in _docx_text(render_docx(bundle))
     adopted = adopt_envelope(candidate, {86400: 110, 172800: 140}, adoption_reference="synthetic-signoff")
     scenario = check_scenario_envelope(adopted, {86400: 111.12345678901234, 172800: 150}, scenario_reference="test")
-    bundle = render_envelope(scenario)
+    bundle = envelope_report_data(scenario)
     rows = _csv(bundle.depths_csv)
     assert [float(row["depth_mm"]) for row in rows if row["stage"] == "candidate"] == [100, 130]
     assert [float(row["depth_mm"]) for row in rows if row["stage"] == "adopted"] == [110, 140]
     assert [float(row["depth_mm"]) for row in rows if row["stage"] == "scenario"] == [111.12345678901234, 150]
     assert all(row["review"] == "review_required" for row in rows if row["record_id"] == "scenario")
-    assert "synthetic-signoff" in bundle.worksheet_html
-    assert "Climate scenario (not adopted)" in bundle.worksheet_html
+    assert "synthetic-signoff" in _docx_text(render_docx(bundle))
+    assert "Climate scenario (not adopted)" in _docx_text(render_docx(bundle))
     record = _manifest(bundle.manifest_json)["record"]
     assert record == json.loads(json.dumps({"historical_kind": "adopted", "envelope": asdict(scenario)}))

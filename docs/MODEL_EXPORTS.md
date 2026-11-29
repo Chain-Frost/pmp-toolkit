@@ -1,4 +1,4 @@
-# WP16 — model exports (first increment)
+# WP16 — model exports (neutral and codec preparation)
 
 `pmp_toolkit.rainfall.model_exports` is the model-neutral, gross interval-depth boundary.
 It accepts explicitly chosen historical or scenario depth identity, a stable event ID,
@@ -27,6 +27,46 @@ uses exclusive creation. This is **not** a TUFLOW BC database/BC data CSV, or a 
 No terminal dry interval or initial placeholder is inserted in the neutral data.
 An independent CSV consumer reconstructs the subarea series in the synthetic controls.
 
+## Workflow and RORB argument preparation
+
+The merged WP14 workflow (#42) returns a typed `StormRun` from an explicit
+historical/scenario depth and a pinned prepared temporal resource. The export
+consumer uses `run.series`, `run.request.depth_kind.value` and
+`run.request.depth_reference` with the caller's event ID, physical subarea ID
+and area. The source run retains its exact pack, selected pattern and review
+state; the export does not adopt the candidate. A new integrated synthetic
+test replays a scenario from an installed pack through this public workflow.
+
+`prepare_rorb_inputs(storm, model_subarea_order, calculation_increments)`
+prepares arguments for the canonical PyRORB DESIGN codecs, without importing
+or writing them. The caller must provide the independently verified complete
+CATG subarea order. All source IDs must occur exactly once; ordinal IDs
+(`area_1`, `area_2`, ...) are derived in that order for the legacy codec.
+The receipt keeps the original storm, source-ID order and ordered physical
+depth totals. It does not infer correspondence with a CATG or verify that a
+model's geometry/areas equal the supplied partition.
+
+For identical interval vectors (including all-zero storms) use direct mm
+increments. Otherwise choose the largest-total series as relative weights,
+retain exact decimal sums of the original interval depths per model subarea,
+and independently reconstruct each interval using exact rational arithmetic.
+Every reconstructed bin must agree within 1e-12 relative tolerance, with
+exact preservation of dry versus wet bins; arbitrary nonproportional
+patterns are refused. Nonnegative area weighting preserves aggregate
+interval volume under that bound. The weights are not rounded to integer
+percentages, and no climate, ARF or loss factor is applied again.
+
+Only uniform integer-second clocks and the qualified 1–2,000 increment
+RORBwin 6.52 run-horizon domain are admitted; the chosen run horizon must
+cover every rainfall bin. Convert the fixed timestep to decimal hours
+rounded to 15 decimal places (half-even). Check both that decimal and its
+binary64 step over the entire selected routing horizon against a one
+microsecond encoding bound; this is not a native engine clock-precision
+claim. Short final bins, invalid horizons, unmatched subarea order and
+nonproportional rainfall fail without a file. The prepared object is not
+a native STM; canonical parser/writer integration and its independent
+format tests follow a qualified released wheel.
+
 ## Native codec qualification and reuse
 
 Readback at preparation:
@@ -47,8 +87,10 @@ Readback at preparation:
   `440410d18502b1966804047b1be6696717a263f6`. Its public `build_tuflow_rainfall`
   consumes printed RORB OUT reports, not prepared PMP storms. `RainfallBoundary.to_csv`
   is a serializer of a report-derived record; do not invent OUT report hashes, reported
-  totals or provenance to reuse it. Coordinate a public neutral-input writer or a
-  supported projection from the upstream codec before native integration.
+  totals or provenance to reuse it. The prepared-input public writer was implemented in [PyRORB #259](https://github.com/Chain-Frost/pyrorb/pull/259)
+  at `f10192aa999a3fe212740e756b1ac4b342146842`, with source/installed-wheel CI and independent review passed.
+  Its supported clock is uniform integer seconds; it shares the existing serializer. No release pin until
+  the published distribution is verified.
 - The upstream [TUFLOW contract](https://github.com/Chain-Frost/pyrorb/blob/8409ea4a23ca32d803f6ab541d38d8298f0c13c1/docs/TUFLOW_RAINFALL_EXPORT.md)
   specifies metric STEPPED interval-end depths in simulation hours: a zero anchor
   at time zero; first wet depth at the first end; dry interiors preserved;
@@ -62,8 +104,8 @@ Readback at preparation:
   the reverse converter remains owned there. Do not duplicate it.
 
 Next: verify a released compatible PyRORB wheel (exact version, source commit,
-wheel hash and license); qualify direct and proportional weighted projections with
-independent expected bytes/reader, and neutral TUFLOW writer entry point. Compare
+wheel hash and license); pass the prepared direct and proportional weighted inputs
+through canonical codecs with independent expected bytes/reader, and integrate the prepared TUFLOW writer. Compare
 first/last bins, gross-only refusal, clock and per-series/aggregate closure. Record
 exact model subarea mapping and caller-selected run horizon. No actual native
 model files are produced by this increment. Native acceptance only if additional

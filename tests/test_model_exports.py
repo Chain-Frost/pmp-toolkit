@@ -3,13 +3,20 @@
 import csv
 import io
 from dataclasses import replace
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
 
-from pmp_toolkit.core.models import Method
-from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, storm_from_series
+from pmp_toolkit.core.models import Method, ReviewStatus, SeasonKind
+from pmp_toolkit.data.contract import TrustedIndex, file_digest
+from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, prepare_rorb_inputs, storm_from_series
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
+from pmp_toolkit.workflow import DepthKind, StormRequest, generate_storm
+from scripts.synthetic_pack import make_pack, stage_temporal
 
 
 def _storm(depth_kind: str = "historical") -> GrossStorm:
@@ -153,3 +160,115 @@ def test_invalid_mass_and_identity() -> None:
         replace(storm, depth_reference="")
     with pytest.raises(ValueError):
         SubareaRainfall("A", 1e308, 1e308, (1e308,))
+
+
+def test_workflow_storm_projection_preserves_selected_scenario(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_temporal(staged, "0.1.0-synthetic.2")
+    index, archive = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, archive, root)
+    registry = Registry(root, trusted, allow_synthetic=True)
+    request = StormRequest(
+        method=Method.GSDM,
+        season=SeasonKind.ANNUAL,
+        area_km2=10.0,
+        duration_s=1200,
+        timestep_s=300,
+        gross_depth_mm=120.0,
+        pattern_id="fixture",
+        depth_kind=DepthKind.SCENARIO,
+        depth_reference="explicit adjusted depth receipt",
+        eligibility_reference="synthetic",
+    )
+    run = generate_storm(request, RegistrySet((registry,)))
+    storm = storm_from_series(
+        event_id="workflow-scenario",
+        depth_kind=run.request.depth_kind.value,
+        depth_reference=run.request.depth_reference,
+        series=(("whole", request.area_km2, run.series),),
+    )
+    assert run.review is ReviewStatus.REVIEW_REQUIRED
+    assert run.series.selection.resource == registry.reference("gsdm.temporal")
+    assert storm.depth_kind == "scenario"
+    assert storm.depth_reference == request.depth_reference
+    assert storm.time_edges_seconds == (0, 300, 600, 900, 1200)
+    assert storm.subareas[0].depths_mm == (30.0, 0.0, 60.0, 30.0)
+    assert storm.total_volume_m3 == 1200000.0
+    prepared = prepare_rorb_inputs(storm, ("whole",), 200)
+    assert prepared.storm == storm
+    assert prepared.pattern_basis == "direct_depth_mm"
+    assert prepared.pattern == tuple(map(Decimal, (30, 0, 60, 30)))
+    assert prepared.subarea_depths_mm == (Decimal(120),)
+
+
+def test_rorb_proportional_order_and_independent_interval_mass() -> None:
+    storm = GrossStorm(
+        "scenario",
+        "scenario",
+        "already scaled",
+        (0, 300, 600, 900),
+        (
+            SubareaRainfall("B", 3.0, 12.0, (3.0, 0.0, 9.0)),
+            SubareaRainfall("A", 2.0, 4.0, (1.0, 0.0, 3.0)),
+            SubareaRainfall("C", 1.0, 0.0, (0.0, 0.0, 0.0)),
+        ),
+    )
+    with localcontext() as context:
+        context.prec = 4
+        prepared = prepare_rorb_inputs(storm, ("A", "B", "C"), 200)
+    assert prepared.model_subarea_order == ("A", "B", "C")
+    assert prepared.canonical_subarea_ids == ("area_1", "area_2", "area_3")
+    assert prepared.pattern_basis == "relative_weights"
+    assert prepared.pattern == tuple(map(Decimal, (3, 0, 9)))
+    assert prepared.subarea_depths_mm == tuple(map(Decimal, (4, 12, 0)))
+    assert prepared.timestep_hours == Decimal("0.083333333333333")
+    assert prepared.calculation_increments == 200
+    assert abs(Fraction(prepared.timestep_hours) * 3600 * 200 - 60000) <= Fraction(1, 1000000)
+    weights = tuple(map(Fraction, prepared.pattern))
+    values = tuple(
+        tuple(weight * Fraction(total) / sum(weights) for weight in weights) for total in prepared.subarea_depths_mm
+    )
+    assert values == ((1, 0, 3), (3, 0, 9), (0, 0, 0))
+    volumes = tuple(
+        sum(depth * area * 1000 for depth, area in zip(interval, (2, 3, 1), strict=True))
+        for interval in zip(*values, strict=True)
+    )
+    assert volumes == storm.interval_volumes_m3 == (11000, 0, 33000)
+    assert sum(volumes) == storm.total_volume_m3 == 44000
+
+
+@pytest.mark.parametrize("depths", [(0.0, 0.0, 0.0), (2.0, 0.0, 3.0), (0.0, 5.0, 0.0)])
+def test_rorb_direct_unchanged_wet_and_dry_bins(depths: tuple[float, ...]) -> None:
+    total = sum(depths)
+    storm = GrossStorm(
+        "E",
+        "historical",
+        "ref",
+        (0, 450, 900, 1350),
+        (SubareaRainfall("A", 1.0, total, depths), SubareaRainfall("B", 2.0, total, depths)),
+    )
+    prepared = prepare_rorb_inputs(storm, ("B", "A"), 2000)
+    assert prepared.pattern_basis == "direct_depth_mm"
+    assert prepared.pattern == tuple(Decimal(str(depth)) for depth in depths)
+    assert prepared.timestep_hours == Decimal("0.125")
+    assert prepared.subarea_depths_mm == (Decimal(str(total)),) * 2
+
+
+def test_rorb_refuses_nonproportional_pattern_and_invalid_model_mapping() -> None:
+    storm = _storm()
+    with pytest.raises(ValueError, match="common proportional"):
+        prepare_rorb_inputs(storm, ("A", "B"), 200)
+    for order in (("A",), ("A", "A"), ("B", "unknown"), ("B", "A", "extra")):
+        with pytest.raises(ValueError, match="exactly once"):
+            prepare_rorb_inputs(storm, order, 200)
+    for horizon in (2, 2001, True):
+        with pytest.raises(ValueError, match="run horizon"):
+            prepare_rorb_inputs(storm, ("A", "B"), horizon)
+    nonuniform = replace(storm, time_edges_seconds=(0, 300, 600, 720))
+    with pytest.raises(ValueError, match="uniform timestep"):
+        prepare_rorb_inputs(nonuniform, ("A", "B"), 200)
+    huge = GrossStorm("E", "historical", "ref", (0, 2**53 + 1), (SubareaRainfall("A", 1.0, 1.0, (1.0,)),))
+    with pytest.raises(ValueError, match="clock"):
+        prepare_rorb_inputs(huge, ("A",), 1)

@@ -23,6 +23,7 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/temporal.py",
+    "workflow.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -110,10 +111,11 @@ def main() -> None:
                 "assert round_preliminary(75.0) == 80.0; "
                 "assert standard_durations(TableKind.SWWA_WINTER)[-1] == 345600; "
                 "from pmp_toolkit.core.models import DepthEstimate; "
-                "from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall; "
+                "from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, prepare_rorb_inputs; "
                 "storm = GrossStorm('synthetic', 'historical', 'receipt', (0, 300), "
                 "(SubareaRainfall('A', 2.0, 3.0, (3.0,)),)); "
                 "assert storm.total_volume_m3 == 6000; "
+                "assert prepare_rorb_inputs(storm, ('A',), 200).pattern_basis == 'direct_depth_mm'; "
                 "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "

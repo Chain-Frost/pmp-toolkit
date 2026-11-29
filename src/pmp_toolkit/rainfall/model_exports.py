@@ -3,9 +3,12 @@
 import csv
 import io
 from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact, localcontext
+from fractions import Fraction
 from itertools import pairwise
 from math import fsum, isclose, isfinite
 from pathlib import Path
+from typing import Literal
 
 from pmp_toolkit.rainfall.temporal import RainfallSeries
 
@@ -228,3 +231,102 @@ def storm_from_series(
     if edges is None:
         raise ValueError("At least one rainfall series required")
     return GrossStorm(event_id, depth_kind, depth_reference, edges, tuple(subareas))
+
+
+@dataclass(frozen=True, slots=True)
+class RorbStormInputs:
+    """Prepared codec arguments with original event and explicit model mapping.
+
+    This is not an STM file or an assertion of native model acceptance.
+    For a uniform event, pattern contains direct mm increments; otherwise it
+    contains the unnormalised relative weights of one admitted source series.
+    """
+
+    storm: GrossStorm
+    model_subarea_order: tuple[str, ...]
+    timestep_hours: Decimal
+    calculation_increments: int
+    pattern_basis: Literal["direct_depth_mm", "relative_weights"]
+    pattern: tuple[Decimal, ...]
+    subarea_depths_mm: tuple[Decimal, ...]
+
+    @property
+    def canonical_subarea_ids(self) -> tuple[str, ...]:
+        """Legacy STM maps depths by model order, not arbitrary source names."""
+        return tuple(f"area_{index}" for index in range(1, len(self.model_subarea_order) + 1))
+
+
+def _rorb_timestep(step_seconds: int, calculation_increments: int) -> Decimal:
+    """Bound the encoded decimal-hour step over the complete routing horizon."""
+    try:
+        with localcontext(Context(prec=1000, rounding=ROUND_HALF_EVEN)):
+            hours = (Decimal(step_seconds) / 3600).quantize(Decimal("0.000000000000001")).normalize()
+        expected = step_seconds * calculation_increments
+        limit = Fraction(1, 1_000_000)
+        if (
+            abs(Fraction(hours) * 3600 * calculation_increments - expected) > limit
+            or abs(Fraction(float(hours)) * 3600 * calculation_increments - expected) > limit
+        ):
+            raise ValueError("RORB decimal-hour clock exceeds the one-microsecond routing-horizon bound")
+    except (DecimalException, OverflowError) as exc:
+        raise ValueError("RORB timestep cannot be represented in decimal hours") from exc
+    return hours
+
+
+def _relative_pattern(
+    series: tuple[tuple[Decimal, ...], ...], totals: tuple[Decimal, ...]
+) -> tuple[Decimal, ...]:
+    # Prefer the largest positive total. The source increments are the weights;
+    # there is no rounding to percentages or redistribution to force closure.
+    reference = max(range(len(series)), key=lambda index: totals[index])
+    weights = series[reference]
+    denominator = Fraction(totals[reference])
+    relative_tolerance = Fraction(1, 10**12)
+    fractions = tuple(Fraction(weight) / denominator for weight in weights)
+    for values, total in zip(series, totals, strict=True):
+        for expected, fraction in zip(values, fractions, strict=True):
+            original = Fraction(expected)
+            reconstructed = fraction * Fraction(total)
+            if (original == 0) != (reconstructed == 0) or abs(reconstructed - original) > (
+                relative_tolerance * max(original, reconstructed)
+            ):
+                raise ValueError("RORB weighted DESIGN requires one common proportional rainfall pattern")
+    return weights
+
+
+def prepare_rorb_inputs(
+    storm: GrossStorm, model_subarea_order: tuple[str, ...], calculation_increments: int
+) -> RorbStormInputs:
+    """Prepare direct or weighted DESIGN inputs without invoking a native codec.
+
+    The caller must supply the verified complete CATG subarea order; no spatial
+    mapping is inferred. The bounded RORBwin 6.52 run horizon is separate from
+    the rainfall horizon. A shortened final bin is not padded or resampled.
+    """
+    _tuple(model_subarea_order)
+    if any(not isinstance(identifier, str) for identifier in model_subarea_order):
+        raise ValueError("RORB model order must contain subarea IDs")
+    by_id = {area.subarea_id: area for area in storm.subareas}
+    if len(model_subarea_order) != len(by_id) or set(model_subarea_order) != set(by_id):
+        raise ValueError("RORB model order must identify every storm subarea exactly once")
+    step_seconds = storm.uniform_timestep_seconds
+    if step_seconds is None:
+        raise ValueError("RORB DESIGN requires a uniform timestep")
+    count = len(storm.time_edges_seconds) - 1
+    if type(calculation_increments) is not int or not count <= calculation_increments <= 2000:
+        raise ValueError("RORB run horizon must cover every rainfall bin and not exceed 2000 increments")
+    hours = _rorb_timestep(step_seconds, calculation_increments)
+    series = tuple(
+        tuple(Decimal(str(depth)) for depth in by_id[identifier].depths_mm) for identifier in model_subarea_order
+    )
+    # All finite binary64 decimal spellings fit in this context even when the
+    # event combines the smallest and largest magnitudes; reject inexact sums.
+    with localcontext(Context(prec=1000)) as context:
+        context.traps[Inexact] = True
+        totals = tuple(sum(values, Decimal(0)) for values in series)
+    if all(values == series[0] for values in series):
+        return RorbStormInputs(
+            storm, model_subarea_order, hours, calculation_increments, "direct_depth_mm", series[0], totals
+        )
+    weights = _relative_pattern(series, totals)
+    return RorbStormInputs(storm, model_subarea_order, hours, calculation_increments, "relative_weights", weights, totals)

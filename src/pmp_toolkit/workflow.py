@@ -490,7 +490,9 @@ def assess_with_rules(
             if request.durations_s is not None:
                 decisions = evaluate_candidates(resolved, (method,), (season,), request.durations_s, pair)
                 for zone in dict.fromkeys(decision.zone_id for decision in decisions):
-                    groups[(method, season, zone)] = tuple(decision for decision in decisions if decision.zone_id == zone)
+                    groups[(method, season, zone)] = tuple(
+                        decision for decision in decisions if decision.zone_id == zone
+                    )
             elif pair:
                 for zone in dict.fromkeys(rule.zone_id for rule in pair):
                     zone_rules = tuple(rule for rule in pair if rule.zone_id == zone)
@@ -539,7 +541,9 @@ def assess_with_rules(
         elif method not in (Method.GSDM, Method.GTSMR):
             diagnostics.append(Diagnostic("external_method", Severity.WARNING, "No implemented preliminary engine"))
         elif option is None:
-            diagnostics.append(Diagnostic("case_options_required", Severity.WARNING, "Explicit case factor route required"))
+            diagnostics.append(
+                Diagnostic("case_options_required", Severity.WARNING, "Explicit case factor route required")
+            )
         else:
             try:
                 if method is Method.GTSMR:
@@ -563,7 +567,10 @@ def assess_with_rules(
                 resources = tuple(dict.fromkeys((*resources, *_case_resources(run))))
                 depths = run.depths
                 overrides = case_request.overrides
-                diagnostics.extend(run.diagnostics)
+                diagnostics.extend(item for item in run.diagnostics if item.code != "candidate_only")
+                diagnostics.append(
+                    Diagnostic("review_required", Severity.WARNING, "Calculated depths are not engineering-adopted")
+                )
                 availability = run.availability
                 calculation = run.calculation
                 if depths and len(applicable) != len(decisions):

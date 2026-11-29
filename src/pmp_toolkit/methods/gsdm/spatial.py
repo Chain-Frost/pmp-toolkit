@@ -54,8 +54,8 @@ class TemplateEllipse:
 
     def __post_init__(self) -> None:
         _evidence(self.identifier)
-        validate_polygon(self.polygon)
-        if not isinstance(self.polygon, Polygon) or self.polygon.interiors:
+        validated = validate_polygon(self.polygon)
+        if not isinstance(validated, Polygon) or validated.interiors:
             raise GsdmError("template contours must be simple polygons without holes")
         if self.nominal_area_km2 is not None:
             positive_number(self.nominal_area_km2, "nominal ellipse area")

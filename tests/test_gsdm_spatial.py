@@ -185,3 +185,30 @@ def test_missing_table_and_invalid_scaling(dda: LoadedDda) -> None:
         SpatialScaling(100)
     with pytest.raises(GsdmError, match="scenario evidence"):
         SpatialScaling(climate_factor=1.1)
+
+
+def test_full_outer_contour_retains_table2_residual(dda: LoadedDda) -> None:
+    parent = resolve_geometry(box(-500, -3_000_500, 500, -2_999_500), "EPSG:9473")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE)
+    assert result.fit.outer_index == 0
+    assert len(result.rings) == 1
+    assert result.raw_depth_mm == pytest.approx(240)
+    assert result.raw_minus_adjusted_mm == pytest.approx(48)
+    assert result.gross_depth_mm == result.raw_depth_mm
+
+
+def test_nonuniform_partition_exact_cell_volumes(dda: LoadedDda) -> None:
+    parent = parent_box()
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE)
+    centre = resolve_geometry(box(-500, -3_000_500, 500, -2_999_500), "EPSG:9473")
+    assert parent.geometry is not None
+    assert centre.geometry is not None
+    remainder = resolve_geometry(parent.geometry.difference(centre.geometry), "EPSG:9473")
+    inner, outer = aggregate_subareas(result, (("centre", centre), ("remainder", remainder)))
+    assert inner.raw_volume_mm_km2 == pytest.approx(240)
+    assert inner.area_km2 == pytest.approx(1)
+    assert outer.area_km2 == pytest.approx(3.5)
+    assert outer.raw_volume_mm_km2 == pytest.approx(result.raw_volume_mm_km2 - 240)
+    assert outer.raw_depth_mm < inner.raw_depth_mm

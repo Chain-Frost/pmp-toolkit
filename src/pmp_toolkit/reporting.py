@@ -314,7 +314,10 @@ def render_docx(
     page.left_margin = page.right_margin = Mm(15)
     # Only the caption variants are custom. Leave Word's built-in styles unchanged.
     for name in ("Caption Table", "Caption Figure"):
-        caption_style = cast(ParagraphStyle, document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH))
+        caption_style = cast(
+            ParagraphStyle,
+            document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH),  # pyright: ignore[reportUnknownMemberType]
+        )
         caption_style.base_style = document.styles["Caption"]
         caption_style.paragraph_format.keep_with_next = name == "Caption Table"
     document.core_properties.title = report.title

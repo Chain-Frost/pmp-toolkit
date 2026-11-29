@@ -14,6 +14,7 @@ import pytest
 from docx import Document
 from docx.shared import Pt
 from docx.styles.style import ParagraphStyle
+from docx.text.paragraph import Paragraph
 
 from pmp_toolkit.core.codec import result_from_json
 from pmp_toolkit.core.models import (
@@ -152,6 +153,11 @@ def test_plot_data_is_numerical_and_matches_canonical_record() -> None:
     assert any(row.depth_mm is None for row in report.depth_rows if row.stage == "no_estimate")
 
 
+def _paragraph_style(paragraph: Paragraph) -> str | None:
+    style = paragraph.style
+    return None if style is None else style.name
+
+
 def test_docx_uses_named_styles_without_direct_font_formatting() -> None:
     contents = render_docx(assessment_report_data(_assessment()))
     document = Document(io.BytesIO(contents))
@@ -169,18 +175,19 @@ def test_docx_uses_named_styles_without_direct_font_formatting() -> None:
         for property_name in ("rFonts", "sz", "szCs", "color", "b", "i"):
             assert xml.find(f".//{namespace}rPr/{namespace}{property_name}") is None
 
-    assert document.paragraphs[0].style.name == "Title"
-    styles = {paragraph.style.name for paragraph in document.paragraphs}
+    assert _paragraph_style(document.paragraphs[0]) == "Title"
+    styles = {_paragraph_style(paragraph) for paragraph in document.paragraphs}
     assert {"Heading 1", "Heading 2", "Body Text", "Caption Table"} <= styles
-    captions = [paragraph for paragraph in document.paragraphs if paragraph.style.name == "Caption Table"]
+    captions = [paragraph for paragraph in document.paragraphs if _paragraph_style(paragraph) == "Caption Table"]
     assert len(captions) == len(document.tables)
     for table in document.tables:
-        assert table.style.name == "Table Grid"
+        table_style = table.style
+        assert table_style is not None and table_style.name == "Table Grid"
         for index, row in enumerate(table.rows):
             for cell in row.cells:
                 for paragraph in cell.paragraphs:
-                    assert paragraph.style.name == "Normal"
-                    assert paragraph.paragraph_format.space_after is None
+                    assert _paragraph_style(paragraph) == "Normal"
+                    assert paragraph.paragraph_format.space_after is None  # pyright: ignore[reportUnknownMemberType]
                     for run in paragraph.runs:
                         assert run.bold is None and run.font.size is None
                         if index == 0:
@@ -195,7 +202,10 @@ def test_docx_uses_named_styles_without_direct_font_formatting() -> None:
     stream = io.BytesIO()
     document.save(stream)
     restyled = Document(stream)
-    assert restyled.styles["Caption Table"].name != restyled.styles["Caption Figure"].name
+    restyled_table = cast(ParagraphStyle, restyled.styles["Caption Table"])
+    restyled_figure = cast(ParagraphStyle, restyled.styles["Caption Figure"])
+    assert restyled_table.font.size == Pt(8)
+    assert restyled_figure.font.size == Pt(12)
     assert _docx_text(stream.getvalue()) == _docx_text(contents)
 
 
@@ -299,9 +309,9 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
     document = Document(io.BytesIO(contents))
     assert len(document.inline_shapes) == 1
     assert "Selected case depth-duration" in _docx_text(contents)
-    captions = [p for p in document.paragraphs if p.style.name == "Caption Figure"]
+    captions = [p for p in document.paragraphs if _paragraph_style(p) == "Caption Figure"]
     assert [p.text for p in captions] == ["Selected case depth-duration"]
-    assert sum(p.style.name == "Caption Table" for p in document.paragraphs) == len(document.tables)
+    assert sum(_paragraph_style(p) == "Caption Table" for p in document.paragraphs) == len(document.tables)
     with pytest.raises(ValueError, match="No recorded values"):
         depth_duration_figure(report, record_id="synthetic<&>", stage="adopted")
     with pytest.raises(ValueError, match="PNG"):

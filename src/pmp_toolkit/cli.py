@@ -442,7 +442,10 @@ def _scenario_warming(args: _Arguments, registries: RegistrySet) -> Warming:
 
 def _scenario(args: _Arguments) -> None:
     document = _input_bytes(args.request.expanduser())
-    assessment = result_from_json(document.decode("utf-8"))
+    try:
+        assessment = result_from_json(document.decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"Invalid historical assessment document: {error}") from error
     # Historical resource identities are retained from the validated document.
     # Climate profiles are independently selected; do not silently replace historical pins.
     registries = _open_registries(args)

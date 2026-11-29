@@ -217,6 +217,7 @@ compatibility and scientific admission requirements.
 ## Remaining WP14 scope
 
 Formal applicable-case assessment using qualified zone rules, mixed-case selection,
-scenario factor calculation, reporting and model-specific export integration remain pending.
+reporting and model-specific export integration remain pending. Climate replay is
+available only with the explicitly selected historical case and admitted inputs.
 Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

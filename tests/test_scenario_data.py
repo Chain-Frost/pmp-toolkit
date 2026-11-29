@@ -22,11 +22,10 @@ from pmp_toolkit.core.models import (
     Season,
     SeasonKind,
 )
-from pmp_toolkit.data.contract import TrustedIndex, file_digest, json_bytes, parse_manifest
+from pmp_toolkit.data.contract import TrustedIndex, file_digest, json_bytes
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.rainfall.climate import (
-    RATE_NODES_S,
     DepthStage,
     Evidence,
     HistoricalDepth,
@@ -39,11 +38,8 @@ from pmp_toolkit.rainfall.climate import (
 from pmp_toolkit.rainfall.scenario_data import (
     HORIZONS,
     MONTHLY_ID,
-    MONTHLY_SCHEMA,
     PROJECTION_ID,
-    PROJECTION_SCHEMA,
     RATE_ID,
-    RATE_SCHEMA,
     SSPS,
     decode_monthly,
     decode_projections,
@@ -52,58 +48,16 @@ from pmp_toolkit.rainfall.scenario_data import (
     load_projections,
     load_rates,
 )
-from scripts.synthetic_pack import make_pack, stage_synthetic
+from scripts.synthetic_pack import make_pack, monthly_payload, projection_payload, rate_payload, stage_scenario
 
 EVIDENCE = Evidence("invented", "fixture")
 BASELINE = Period(1961, 1990)
 
 
-def rate_payload() -> dict[str, object]:
-    return {"rows": [{"duration_s": d, "lower": 2, "central": 8, "upper": 20} for d in RATE_NODES_S]}
-
-
-def projection_payload() -> dict[str, object]:
-    return {
-        "reference_period": {"start_year": 1961, "end_year": 1990},
-        "rows": [
-            {
-                "ssp": ssp,
-                "horizon": {"start_year": horizon.start_year, "end_year": horizon.end_year},
-                "lower_c": 1,
-                "central_c": 2,
-                "upper_c": 3,
-            }
-            for ssp in SSPS
-            for horizon in HORIZONS
-        ],
-    }
-
-
-def monthly_payload() -> dict[str, object]:
-    return {"rows": [{"month": m, "moisture_percent": 50 + m} for m in range(4, 12)]}
-
-
 @pytest.fixture
 def scenario_registry(tmp_path: Path) -> Registry:
     staged = tmp_path / "staged"
-    stage_synthetic(staged, "0.1.0-synthetic.1", profile="scenario")
-    manifest_path = staged / "manifest.json"
-    manifest = parse_manifest(manifest_path.read_bytes())
-    template = manifest["resources"].pop()
-    del manifest["files"][template["path"]]
-    (staged / template["path"]).unlink()
-    for identifier, schema, units, payload in (
-        (RATE_ID, RATE_SCHEMA, "%/degC", rate_payload()),
-        (PROJECTION_ID, PROJECTION_SCHEMA, "degC", projection_payload()),
-        (MONTHLY_ID, MONTHLY_SCHEMA, "%", monthly_payload()),
-    ):
-        path = f"resources/{identifier}.json"
-        (staged / path).write_bytes(json_bytes(payload))
-        manifest["files"][path] = file_digest(staged / path)
-        resource = template.copy()
-        resource.update(id=identifier, schema=schema, units=units, path=path)
-        manifest["resources"].append(resource)
-    manifest_path.write_bytes(json_bytes(manifest))
+    stage_scenario(staged, "0.1.0-synthetic.1")
     index, bundle = make_pack(staged, tmp_path)
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"

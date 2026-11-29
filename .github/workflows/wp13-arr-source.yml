@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install "pypdf>=5,<7" --quiet
+          python -m pip install "pypdf>=5,<7" -e . --quiet
           work="$(mktemp -d)"
           export ARR_PDF="$work/ARR_190514_Book1_V4.2.pdf"
           trap 'rm -rf "$work"' EXIT
@@ -61,18 +61,27 @@ jobs:
           from pmp_toolkit.core.models import DepthEstimate, Method, Season, SeasonKind
           evidence = Evidence("ARR v4.2 source verification","v4.2")
           rate_payload={"rows":rows}
-          temp_payload={"reference_period":{"start_year":1961,"end_year":1990},"rows":table}
+          temp_payload={"reference_period":{"start_year":1961,"end_year":1990},"rows":sorted(table,key=lambda row:(row["ssp"],row["horizon"]["start_year"]))}
           rate_table=decode_rates(rate_payload,evidence)
           temp_table=decode_projections(temp_payload,evidence)
           def digest(payload):
               return hashlib.sha256((json.dumps(payload,sort_keys=True,indent=2,ensure_ascii=False,allow_nan=False)+"\n").encode()).hexdigest()
+          assert digest(rate_payload) == "fc0cfe84ae1daad8ecc48d3a2a5e185b8d91ff5473dba5b784a7bda7383c3667", "Rate transcription mismatch"
+          assert digest(temp_payload) == "eca68615c601c4396a3b7006c33fc14a0d02937b450cc91493a14d11e249c76e", "Projection transcription mismatch"
           print("Rate candidate SHA256",digest(rate_payload),"rows",len(rows))
           print("Projection candidate SHA256",digest(temp_payload),"rows",len(table))
           baseline=HistoricalDepth("example",Method.GTSMR,Season(SeasonKind.ANNUAL),DepthEstimate(86400,adjusted_mm=300),DepthStage.ADJUSTED,Period(1961,1990),evidence)
           warming=temp_table.warming("example","SSP2-4.5",Period(2081,2100),TemperatureChoice.CENTRAL,baseline_offset_c=0)
           result=calculate_scenario(baseline,warming,rate_table,RateChoice.CENTRAL,development_only=True)
           assert round(result.depth_mm)==361
-          print("Published equation anchor passed; no payload uploaded or admission inferred")
+          from dataclasses import replace
+          from pmp_toolkit.rainfall.climate import Warming
+          for b,w,expected in (
+              (baseline,Warming("1b",3.0,Period(1850,1900),0.3,evidence,evidence),369),
+              (replace(baseline,baseline=Period(1951,2020)),temp_table.warming("1c","SSP2-4.5",Period(2081,2100),TemperatureChoice.CENTRAL,baseline_offset_c=0.2,offset_evidence=evidence),355),
+          ):
+              assert round(calculate_scenario(b,w,rate_table,RateChoice.CENTRAL,development_only=True).depth_mm)==expected
+          print("All three published equation anchors passed; no payload uploaded or admission inferred")
           PY
         env:
           PYTHONPATH: src

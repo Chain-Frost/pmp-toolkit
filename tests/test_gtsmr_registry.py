@@ -15,11 +15,14 @@ import rasterio
 from pyproj import Geod
 from rasterio.transform import Affine
 from runoff_routing.rorb_codec import parse_design_stm
+from shapely.geometry import box
 
 from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
+    Applicability,
     AssessmentRequest,
+    Availability,
     CalculationStatus,
     GeometryCatchment,
     ManualCatchment,
@@ -33,6 +36,8 @@ from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_di
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gtsmr import (
     ANNUAL_EPW_ID,
     DAF_ID,
@@ -52,8 +57,14 @@ from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import render_rorb_stm, render_tuflow_csv, storm_from_spatial_depths
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate, fit_candidate_envelope
-from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    FactorRoute,
+    assess_with_rules,
+    calculate_candidate,
+    fit_candidate_envelope,
+)
+from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic, stage_synthetic_gsdm
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
 
@@ -649,6 +660,68 @@ def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
     assert hole.distribution.subareas[0].raw_depth_mm == 100
     assert hole.distribution.raw_volume_imbalance_m3 == 0
 
+
+def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
+    root = tmp_path / "installed"
+    _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
+    _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
+    zones_work = tmp_path / "zones"
+    zones_work.mkdir()
+    stage_synthetic(zones_work / "staged", "0.1.0-synthetic.1")
+    index, archive = make_pack(zones_work / "staged", zones_work)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(trusted, archive, root)
+    zones = Registry(root, trusted, allow_synthetic=True)
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    resolved = resolve_catchment(geometry)
+    assert resolved.geometry is not None
+    west, south, east, north = resolved.geometry.bounds
+    season = Season(SeasonKind.ANNUAL)
+    rule = ZoneRule(
+        Method.GTSMR,
+        season,
+        "coastal",
+        box(west - 100, south - 100, east + 100, north + 100),
+        box(west - 200, south - 200, east + 200, north + 200),
+        (86400,),
+        1,
+        100,
+        0,
+        zones.reference(DATASET),
+    )
+    # The GTSMR fixture's minimum area is 1 km²; this source polygon is larger.
+    assert 1 < resolved.area_km2 < 100
+    request = AssessmentRequest(geometry, methods=(Method.GTSMR,), seasons=(season,), durations_s=(86400,))
+    options = {(Method.GTSMR, season, "coastal"): CandidateOptions(FactorRoute.NATIVE, "invented")}
+    registries = RegistrySet((numeric, spatial, zones))
+    run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
+    (case,) = run.result.cases
+    assert case.applicability is Applicability.APPLICABLE
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert case.availability is Availability.READY
+    assert case.depths[0].adopted_mm is None
+    assert case.resources[0] == rule.resource
+    assert {resource.resource_id for resource in case.resources} == {
+        DATASET,
+        resource_id(TableKind.COASTAL_ANNUAL),
+        ANNUAL_EPW_ID,
+        DAF_ID,
+        TAF_ID,
+    }
+    ((_, candidate),) = run.candidates
+    assert candidate.gtsmr is not None
+    assert candidate.options.zone == "coastal"
+    assert tuple(mean.centre_count for mean in candidate.gtsmr.grid_means) == (4, 4, 4)
+    assert candidate.catchment == run.catchment
+    refused = assess_with_rules(
+        request, RegistrySet((numeric, zones)), (rule,), qualification_reference="invented", case_options=options
+    )
+    assert refused.result.cases[0].availability is Availability.MISSING
+    assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert refused.result.cases[0].depths == ()
 
 @pytest.mark.parametrize("normalize", [False, True])
 def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path, normalize: bool) -> None:

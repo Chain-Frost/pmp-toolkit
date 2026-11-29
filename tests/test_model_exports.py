@@ -5,15 +5,24 @@ import io
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import pytest
+from runoff_routing.rorb_codec import parse_design_stm, parse_direct_design_stm
 
 from pmp_toolkit.core.models import Method, ReviewStatus, SeasonKind
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
-from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, prepare_rorb_inputs, storm_from_series
+from pmp_toolkit.rainfall import model_exports
+from pmp_toolkit.rainfall.model_exports import (
+    GrossStorm,
+    SubareaRainfall,
+    prepare_rorb_inputs,
+    render_rorb_stm,
+    storm_from_series,
+)
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
 from pmp_toolkit.workflow import DepthKind, StormRequest, generate_storm
 from scripts.synthetic_pack import make_pack, stage_temporal
@@ -272,3 +281,94 @@ def test_rorb_refuses_nonproportional_pattern_and_invalid_model_mapping() -> Non
     huge = GrossStorm("E", "historical", "ref", (0, 2**53 + 1), (SubareaRainfall("A", 1.0, 1.0, (1.0,)),))
     with pytest.raises(ValueError, match="clock"):
         prepare_rorb_inputs(huge, ("A",), 1)
+
+
+def test_rorb_stm_direct_literal_and_roundtrip(tmp_path: Path) -> None:
+    storm = GrossStorm(
+        "event-direct",
+        "historical",
+        "explicit depth",
+        (0, 450, 900, 1350),
+        (
+            SubareaRainfall("A", 1.0, 5.0, (2.0, 0.0, 3.0)),
+            SubareaRainfall("B", 2.0, 5.0, (2.0, 0.0, 3.0)),
+        ),
+    )
+    exported = render_rorb_stm(storm, ("B", "A"), 200, title="SYNTHETIC DIRECT")
+    expected = (
+        b"SYNTHETIC DIRECT\nDESIGN\n"
+        b"C time increment (hours), run increments, bursts, pluviographs, uniform flag\n"
+        b"0.125,200,1,1,0,-99\n"
+        b"C start and finish increment of the single rainfall burst\n"
+        b"0,3\nPluviograph 1\n2.0\n0.0\n3.0\n-99\n"
+    )
+    assert exported.payload == expected
+    assert exported.inputs.storm == storm
+    assert exported.inputs.model_subarea_order == ("B", "A")
+    assert exported.pyrorb_version == version("pyrorb")
+    # Independently consume the actual legacy records, not only the round-trip model.
+    lines = exported.payload.decode("utf-8").splitlines()
+    assert lines[3].split(",") == ["0.125", "200", "1", "1", "0", "-99"]
+    assert lines[5] == "0,3"
+    assert tuple(map(Decimal, lines[7:-1])) == (Decimal(2), Decimal(0), Decimal(3))
+    parsed = parse_direct_design_stm(exported.payload).model
+    assert parsed.finish_increment == 3
+    assert parsed.calculation_increments == 200
+    assert parsed.interval_depths_mm == tuple(map(Decimal, (2, 0, 3)))
+    path = tmp_path / "event.stm"
+    exported.write_stm(path)
+    assert path.read_bytes() == expected
+    with pytest.raises(FileExistsError):
+        exported.write_stm(path)
+    with pytest.raises(ValueError, match="extension"):
+        exported.write_stm(tmp_path / "event.csv")
+    assert path.read_bytes() == expected
+
+
+def test_rorb_stm_weighted_literal_and_independent_reconstruction() -> None:
+    storm = GrossStorm(
+        "event-weighted",
+        "scenario",
+        "adjusted upstream",
+        (0, 450, 900, 1350),
+        (
+            SubareaRainfall("B", 3.0, 12.0, (3.0, 0.0, 9.0)),
+            SubareaRainfall("A", 2.0, 4.0, (1.0, 0.0, 3.0)),
+        ),
+    )
+    exported = render_rorb_stm(storm, ("A", "B"), 200, title="SYNTHETIC WEIGHTED")
+    assert exported.payload == (
+        b"SYNTHETIC WEIGHTED\nDESIGN\n0.125,200,1,1,1,-99\n0,3\nTemporal weights\n"
+        b"3.0, 0.0, 9.0, -99\nC Sub-area rainfall depths\n4.0, 12.0, -99\n"
+    )
+    parsed = parse_design_stm(exported.payload).model
+    assert parsed.subarea_ids == ("area_1", "area_2")
+    assert parsed.pattern_basis == "relative_weights"
+    assert exported.inputs.model_subarea_order == ("A", "B")
+    assert exported.inputs.storm.depth_kind == "scenario"
+    assert exported.inputs.storm.depth_reference == "adjusted upstream"
+    lines = exported.payload.decode("utf-8").splitlines()
+    weights = tuple(Fraction(token.strip()) for token in lines[5].split(",")[:-1])
+    totals = tuple(Fraction(token.strip()) for token in lines[7].split(",")[:-1])
+    series = tuple(tuple(weight * total / sum(weights) for weight in weights) for total in totals)
+    assert series == ((1, 0, 3), (3, 0, 9))
+    volumes = tuple(
+        sum(depth * area * 1000 for depth, area in zip(interval, (2, 3), strict=True))
+        for interval in zip(*series, strict=True)
+    )
+    assert volumes == storm.interval_volumes_m3
+    assert sum(volumes) == storm.total_volume_m3
+
+
+def test_rorb_stm_requires_compatible_released_optional_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    storm = GrossStorm("E", "historical", "ref", (0, 450), (SubareaRainfall("A", 1.0, 2.0, (2.0,)),))
+
+    def absent(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(model_exports, "version", absent)
+    with pytest.raises(ValueError, match=r"pmp-toolkit\[models\]"):
+        render_rorb_stm(storm, ("A",), 200, title="Synthetic")
+    monkeypatch.setattr(model_exports, "version", lambda name: "26.11.24.1")
+    with pytest.raises(ValueError, match="upgrade"):
+        render_rorb_stm(storm, ("A",), 200, title="Synthetic")

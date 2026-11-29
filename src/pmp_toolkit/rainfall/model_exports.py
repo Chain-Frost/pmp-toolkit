@@ -5,10 +5,13 @@ import io
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact, localcontext
 from fractions import Fraction
+from importlib.metadata import PackageNotFoundError, version
 from itertools import pairwise
 from math import fsum, isclose, isfinite
 from pathlib import Path
 from typing import Literal
+
+from packaging.version import Version
 
 from pmp_toolkit.rainfall.temporal import RainfallSeries
 
@@ -330,3 +333,71 @@ def prepare_rorb_inputs(
     return RorbStormInputs(
         storm, model_subarea_order, hours, calculation_increments, "relative_weights", weights, totals
     )
+
+
+@dataclass(frozen=True, slots=True)
+class RorbStormExport:
+    """Canonical STM bytes and the associated original event/mapping receipt."""
+
+    inputs: RorbStormInputs
+    pyrorb_version: str
+    payload: bytes
+
+    def write_stm(self, path: Path) -> None:
+        """Write a new STM without overwriting any existing model file."""
+        if path.suffix.lower() != ".stm":
+            raise ValueError("RORB storm output requires a .stm extension")
+        with path.open("xb") as stream:
+            stream.write(self.payload)
+
+
+def render_rorb_stm(
+    storm: GrossStorm,
+    model_subarea_order: tuple[str, ...],
+    calculation_increments: int,
+    *,
+    title: str,
+) -> RorbStormExport:
+    """Render the bounded direct/weighted DESIGN STM using released PyRORB.
+
+    This is a format adapter, not a model run or a physical CATG association
+    check. Keep the returned receipt with the caller's verified model mapping.
+    """
+    inputs = prepare_rorb_inputs(storm, model_subarea_order, calculation_increments)
+    _identity(title)
+    if len(title) > 68 or not title.isascii() or not title.isprintable() or "," in title:
+        raise ValueError("RORB title must be a printable ASCII single line, at most 68 characters, without commas")
+    try:
+        installed = version("pyrorb")
+    except PackageNotFoundError as exc:
+        raise ValueError("Install pmp-toolkit[models] for RORB STM export") from exc
+    if Version(installed) < Version("26.11.29.1"):
+        raise ValueError("RORB STM export requires PyRORB >= 26.11.29.1; upgrade pmp-toolkit[models]")
+    try:
+        from runoff_routing.rorb_codec import serialize_design_stm, serialize_direct_design_stm
+        from runoff_routing.rorb_model import DirectDepthStorm, StormModel
+    except ImportError as exc:
+        raise ValueError("The installed PyRORB lacks the supported DESIGN STM codecs") from exc
+
+    with localcontext(Context(prec=1000)):
+        if inputs.pattern_basis == "direct_depth_mm":
+            direct = DirectDepthStorm(
+                title=title,
+                timestep_hours=inputs.timestep_hours,
+                calculation_increments=inputs.calculation_increments,
+                interval_depths_mm=inputs.pattern,
+            )
+            payload = serialize_direct_design_stm(direct)
+        else:
+            weighted = StormModel(
+                title=title,
+                timestep_hours=inputs.timestep_hours,
+                calculation_increments=inputs.calculation_increments,
+                start_increment=0,
+                percentages=inputs.pattern,
+                depths_mm=inputs.subarea_depths_mm,
+                subarea_ids=inputs.canonical_subarea_ids,
+                pattern_basis="relative_weights",
+            )
+            payload = serialize_design_stm(weighted)
+    return RorbStormExport(inputs, installed, payload)

@@ -63,17 +63,57 @@ rounded to 15 decimal places (half-even). Check both that decimal and its
 binary64 step over the entire selected routing horizon against a one
 microsecond encoding bound; this is not a native engine clock-precision
 claim. Short final bins, invalid horizons, unmatched subarea order and
-nonproportional rainfall fail without a file. The prepared object is not
-a native STM; canonical parser/writer integration and its independent
-format tests follow a qualified released wheel.
+nonproportional rainfall fail without a file. The prepared object itself is
+not a native STM. The released-codec adapter below produces native-format
+bytes and retains the original event and mapping in its receipt.
+
+## Optional RORB STM export
+
+Install the optional `models` extra (no PyRORB dependency in a base installation).
+The released [v26.11.29.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.29.1)
+contains the qualified direct/weighted codecs. Its reviewed source is
+`dcfd6942eefa8071220d67714df06ed5980f49e8`; the protected
+[publication](https://github.com/Chain-Frost/pyrorb/actions/runs/46240016700) succeeded.
+The released wheel SHA-256 is
+`d45e99485cfa723d62749da1b15ec295269741014750192eaa6166986aea6e85`.
+The minimum version is 26.11.29.1, not an exact lock; CI checks the
+actual compatible version installed from the package index, including
+the base wheel (no extra) and a separate offline optional-extra check.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_rorb_stm
+
+storm = GrossStorm(
+    "event-1", "historical", "selected depth receipt", (0, 450, 900),
+    (SubareaRainfall("A", 1.0, 5.0, (2.0, 3.0)),),
+)
+exported = render_rorb_stm(storm, ("A",), 200, title="Example PMP storm")
+exported.write_stm(Path("event-1.stm"))
+```
+
+`RorbStormExport` retains the actual PyRORB distribution version, exact
+serialized bytes and prepared inputs (including original scenario/depth
+identity and verified model order). No-clobber STM creation is explicit.
+The adapter delegates both layouts to the canonical serializers; independent
+literal byte and parsing controls verify the expected timing, order, dry bins,
+per-series and area-weighted interval volume. No native solver run or
+CATG geometry/area verification is implied. Uniform direct format support
+does not establish executable PyRORB RunModel support; use the separately
+qualified native format where appropriate.
+
+For offline wheel smoke, include the optional dependency in the wheelhouse
+alongside the base runtime wheels: `python -m pip download --only-binary=:all:
+--dest wheelhouse "pyrorb>=26.11.29.1"`.
 
 ## Native codec qualification and reuse
 
-Readback at preparation:
+Historical readback at first preparation (superseded for STM by the release above):
 - PyRORB main `8409ea4a23ca32d803f6ab541d38d8298f0c13c1` uses Sustainable Use License 1.0
   (same license family as Toolkit) and Python >=3.11; checkout metadata is 0.0.0.dev0.
   The latest GitHub release [v26.11.24.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.24.1)
-  lacks the direct codec and TUFLOW export. **No dependency pin or native writer admitted.**
+  lacks the direct codec and TUFLOW export. This older release is not used for model export.
 - [#252](https://github.com/Chain-Frost/pyrorb/pull/252) merged at
   `175feac7b525e96eb7be1750f16926ef6d270e50`: `DirectDepthStorm` and
   `serialize_direct_design_stm` / `parse_direct_design_stm` are public explicit APIs.
@@ -89,8 +129,9 @@ Readback at preparation:
   is a serializer of a report-derived record; do not invent OUT report hashes, reported
   totals or provenance to reuse it. The prepared-input public writer was implemented in [PyRORB #259](https://github.com/Chain-Frost/pyrorb/pull/259)
   at `f10192aa999a3fe212740e756b1ac4b342146842`, with source/installed-wheel CI and independent review passed.
-  Its supported clock is uniform integer seconds; it shares the existing serializer. No release pin until
-  the published distribution is verified.
+  It was squash-merged at `4911c83d7ee23d9dffadd39b66ca0889fa20073b`.
+  Its supported clock is uniform integer seconds; it shares the existing serializer.
+  The v26.11.29.1 release predates this merge; the prepared TUFLOW adapter remains deferred.
 - The upstream [TUFLOW contract](https://github.com/Chain-Frost/pyrorb/blob/8409ea4a23ca32d803f6ab541d38d8298f0c13c1/docs/TUFLOW_RAINFALL_EXPORT.md)
   specifies metric STEPPED interval-end depths in simulation hours: a zero anchor
   at time zero; first wet depth at the first end; dry interiors preserved;
@@ -103,12 +144,10 @@ Readback at preparation:
   Its paired native RORBwin 6.52 direct/weighted case is prior supporting evidence;
   the reverse converter remains owned there. Do not duplicate it.
 
-Next: verify a released compatible PyRORB wheel (exact version, source commit,
-wheel hash and license); pass the prepared direct and proportional weighted inputs
-through canonical codecs with independent expected bytes/reader, and integrate the prepared TUFLOW writer. Compare
+Next: verify a new released PyRORB wheel containing #259 (exact version,
+source commit, wheel hash and license), and integrate the prepared TUFLOW writer. Compare
 first/last bins, gross-only refusal, clock and per-series/aggregate closure. Record
-exact model subarea mapping and caller-selected run horizon. No actual native
-model files are produced by this increment. Native acceptance only if additional
+exact model subarea mapping and caller-selected run horizon. RORB STM output is admitted as a bounded format adapter only; no model execution is performed. Native acceptance only if additional
 evidence is needed and authorized; no duplicate native execution required merely
 to recheck the previously accepted upstream control. Gridded NetCDF and other
 formats remain deferred. No PMF certification or loss/runoff claim.

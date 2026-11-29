@@ -13,6 +13,12 @@ jobs:
         with:
           ref: 7e396da9387f61890039454ba607b6797db22816
           persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: Chain-Frost/pmp-datapack
+          ref: 4e618e9886b8b4747359967251b4d70cd97b73de
+          path: build/datapack
+          persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: "3.11"
@@ -25,6 +31,7 @@ jobs:
           export ARR_PDF="$work/ARR_190514_Book1_V4.2.pdf"
           trap 'rm -rf "$work"' EXIT
           curl --fail --location --retry 2 --connect-timeout 15 --max-time 90 --output "$ARR_PDF" https://www.arr-software.org/pdfs/ARR_190514_Book1_V4.2.pdf
+          (cd build/datapack && python -m tools.preparation.arr_v42 "$ARR_PDF" "$work/prepared")
           python - <<'PY'
           import hashlib, json, os, re
           from pathlib import Path

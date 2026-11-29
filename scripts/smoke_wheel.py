@@ -24,6 +24,7 @@ PACKAGE_FILES = {
     "rainfall/temporal.py",
     "rainfall/climate.py",
     "rainfall/seasonal.py",
+    "rainfall/scenario_data.py",
     "workflow.py",
     "core/__init__.py",
     "core/models.py",
@@ -119,6 +120,8 @@ def main() -> None:
                 "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
                 "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
                 "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "
+                "from pmp_toolkit.rainfall.scenario_data import load_rates; "
+                "assert callable(load_rates); "
                 "print(installed_version)",
             ],
             cwd=workdir,

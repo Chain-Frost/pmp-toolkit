@@ -64,3 +64,54 @@ workflow remains annual-only. Do not combine the winter route with Figure 7.
 Native winter admission, boundary verification and actual replay remain open. Figure 7
 staged private factors require #24/#3 review and installed replay; do not copy
 them into public Git. No engineering release or acceptance is claimed.
+
+
+## Prepared resource handoff (#3/#6/#24)
+
+The registry loaders in `pmp_toolkit.rainfall.scenario_data` retain the manifest
+resource hash, exact pack/profile, source IDs, notice paths and review locator.
+Synthetic resources always require explicit development-only calculations.
+No source value or permission is inferred from structural validation.
+
+| Resource ID | Schema | Manifest units | Payload |
+| --- | --- | --- | --- |
+| arr.climate.rainfall-rates | arr.climate.rainfall-rates-v1 | %/degC | rows: duration_s, lower, central, upper |
+| arr.climate.global-warming | arr.climate.global-warming-v1 | degC | reference_period; rows: ssp, horizon, lower_c, central_c, upper_c |
+| gsdm.monthly-moisture | gsdm.monthly-moisture-v1 | % | rows: month, moisture_percent |
+
+Periods are objects with integer start_year/end_year. ARR rates must use the
+ten ordered duration classes already listed in RESEARCH_EXISTING_PMP.md §11.
+Projection payloads must cover the complete four-pathway, three-horizon Table
+1.6.2 grid with the 1961–1990 reference. Monthly factors must cover eight ordered
+April–November graph nodes, retaining the actual source reading precision.
+No additional keys, duplicate/missing axes, implicit percentage conversion,
+month extrapolation or interpolation are accepted. The separate manual inputs
+remain available for independently documented alternative sources.
+
+Source desk verification: ARR Book 1 v4.2 printed pp. 165, 166 and 174 were
+checked against rendered publisher pages on 29 November 2026. Table 1.6.1
+explicitly includes one hour; the appendix supplies standard intermediate
+rates but no explicit equation for unlisted durations. The source copyright
+page identifies CC BY 4.0 with exceptions for marked third-party content,
+attributed to © Commonwealth of Australia (Geoscience Australia) 2019.
+Table 1.6.2 explicitly adapts IPCC AR6 material; review the actual applicable
+third-party terms as well as ARR before admission. Do not conflate the
+approximately 66% rainfall-rate range with the 90% temperature range.
+GSDM June 2003 p. 16 confirms the Figure 7 month axis, geographic scope and
+winter area limit; the source does not specify an enlarged shoulder-month
+limit. Keep the current conservative domain until reviewed. The existing
+private Figure 7 digitisation is already independently compared (#24); do
+not repeat the extraction. Use the existing source-bound staging, exact
+source digests and notices. Actual source admission remains #3/#24/#20.
+
+`ProjectionTable.warming` selects an exact SSP/horizon and a TemperatureChoice
+separate from RateChoice. Retain the entire selected lower/central/upper
+projection row as well as the selected value, source and baseline offset.
+There is no default pathway, projection interpolation, joint confidence
+interval or inferred temperature reference. `calculate_assessment_scenario`
+consumes one explicitly selected complete historical AssessmentResult case;
+optionally select a nonempty subset of existing durations, otherwise use
+all durations. Keep the original assessment and its method/season/zone,
+resource and adoption provenance intact. An unreviewed assessment requires
+development mode. No mutation of the common schema, no automatic scenario
+adoption and no rerun of baseline engines. Scenario crossings remain visible.

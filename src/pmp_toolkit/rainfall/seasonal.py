@@ -7,6 +7,7 @@ from pmp_toolkit.rainfall.climate import (
     Evidence,
     HistoricalDepth,
     require_instance,
+    require_items,
     require_number,
     require_positive_int,
     require_review,
@@ -56,8 +57,8 @@ def gsdm_monthly_depth(
     require_number(northernmost_latitude_deg, "northernmost latitude")
     if not -90 <= northernmost_latitude_deg < -30:
         raise ValueError("Figure 7 requires a catchment entirely south of 30 degrees south")
-    if annual.estimate.duration_s > 21600:
-        raise ValueError("GSDM duration exceeds six hours")
+    if not 900 <= annual.estimate.duration_s <= 21600:
+        raise ValueError("GSDM duration must be between fifteen minutes and six hours")
     require_text(eligibility_reference, "reviewed catchment and duration eligibility")
     require_number(moisture_percent, "monthly moisture percentage")
     if not 0 < moisture_percent <= 100:
@@ -75,3 +76,53 @@ def gsdm_monthly_depth(
         annual.depth_mm * (moisture_percent / 100),
         development_only,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyFactor:
+    month: int
+    moisture_percent: float
+
+    def __post_init__(self) -> None:
+        require_positive_int(self.month, "month")
+        if not 4 <= self.month <= 11:
+            raise ValueError("Figure 7 only provides April through November")
+        require_number(self.moisture_percent, "monthly moisture percentage")
+        if not 0 < self.moisture_percent <= 100:
+            raise ValueError("Monthly moisture percentage must be in (0, 100]")
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyFactors:
+    rows: tuple[MonthlyFactor, ...]
+    evidence: Evidence
+
+    def __post_init__(self) -> None:
+        require_items(self.rows, MonthlyFactor, "monthly factors")
+        require_instance(self.evidence, Evidence, "monthly evidence")
+        if tuple(row.month for row in self.rows) != tuple(range(4, 12)):
+            raise ValueError("Supply the eight Figure 7 months in order")
+
+    def calculate(
+        self,
+        annual: HistoricalDepth,
+        *,
+        month: int,
+        area_km2: float,
+        northernmost_latitude_deg: float,
+        eligibility_reference: str,
+        development_only: bool = False,
+    ) -> MonthlyDepth:
+        require_positive_int(month, "month")
+        if not 4 <= month <= 11:
+            raise ValueError("Figure 7 only provides April through November")
+        return gsdm_monthly_depth(
+            annual,
+            month=month,
+            area_km2=area_km2,
+            northernmost_latitude_deg=northernmost_latitude_deg,
+            eligibility_reference=eligibility_reference,
+            moisture_percent=self.rows[month - 4].moisture_percent,
+            factor_evidence=self.evidence,
+            development_only=development_only,
+        )

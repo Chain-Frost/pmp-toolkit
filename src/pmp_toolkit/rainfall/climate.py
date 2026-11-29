@@ -5,7 +5,15 @@ from enum import StrEnum
 from math import fsum, isclose, isfinite
 from typing import cast
 
-from pmp_toolkit.core.models import DepthEstimate, Method, Season
+from pmp_toolkit.core.models import (
+    AssessmentResult,
+    CalculationStatus,
+    DepthEstimate,
+    Method,
+    ResourceReference,
+    ReviewStatus,
+    Season,
+)
 
 # ARR v4.2 Table 1.6.5 duration classes, not a bundled rate table.
 RATE_NODES_S = (3600, 5400, 7200, 10800, 16200, 21600, 32400, 43200, 64800, 86400)
@@ -64,12 +72,20 @@ class Evidence:
     source: str
     edition: str
     review_reference: str | None = None
+    resource: ResourceReference | None = None
+    distribution: str | None = None
 
     def __post_init__(self) -> None:
         require_text(self.source, "source")
         require_text(self.edition, "edition")
         if self.review_reference is not None:
             require_text(self.review_reference, "review reference")
+        if (self.resource is None) != (self.distribution is None):
+            raise ValueError("Resource and distribution must be provided together")
+        if self.resource is not None:
+            require_instance(self.resource, ResourceReference, "source resource")
+            if self.distribution not in ("public", "authorised-local", "synthetic"):
+                raise ValueError("Unknown source distribution")
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +180,39 @@ class RateTable:
         raise ValueError("Unlisted storm duration: no qualified climate interpolation policy")
 
 
+class TemperatureChoice(StrEnum):
+    LOWER = "lower"
+    CENTRAL = "central"
+    UPPER = "upper"
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectionRow:
+    """One global temperature projection, not rainfall-rate uncertainty."""
+
+    ssp: str
+    horizon: Period
+    lower_c: float
+    central_c: float
+    upper_c: float
+
+    def __post_init__(self) -> None:
+        require_text(self.ssp, "SSP")
+        require_instance(self.horizon, Period, "scenario horizon")
+        for value in (self.lower_c, self.central_c, self.upper_c):
+            require_number(value, "temperature projection", nonnegative=True)
+        if not self.lower_c <= self.central_c <= self.upper_c:
+            raise ValueError("Temperature projection bounds must be ordered")
+
+    def select(self, choice: TemperatureChoice) -> float:
+        require_instance(choice, TemperatureChoice, "temperature choice")
+        return {
+            TemperatureChoice.LOWER: self.lower_c,
+            TemperatureChoice.CENTRAL: self.central_c,
+            TemperatureChoice.UPPER: self.upper_c,
+        }[choice]
+
+
 @dataclass(frozen=True, slots=True)
 class Warming:
     """Global warming from a stated reference, with separate baseline correction.
@@ -180,6 +229,8 @@ class Warming:
     offset_evidence: Evidence | None = None
     ssp: str | None = None
     horizon: Period | None = None
+    projection: ProjectionRow | None = None
+    temperature_choice: TemperatureChoice | None = None
 
     def __post_init__(self) -> None:
         require_text(self.scenario_id, "scenario ID")
@@ -194,6 +245,16 @@ class Warming:
         if self.ssp is not None:
             require_text(self.ssp, "SSP")
             require_instance(self.horizon, Period, "scenario horizon")
+        if (self.projection is None) != (self.temperature_choice is None):
+            raise ValueError("Projection and temperature choice must be supplied together")
+        if self.projection is not None and self.temperature_choice is not None:
+            require_instance(self.projection, ProjectionRow, "projection")
+            if (self.ssp, self.horizon, self.global_delta_c) != (
+                self.projection.ssp,
+                self.projection.horizon,
+                self.projection.select(self.temperature_choice),
+            ):
+                raise ValueError("Warming does not match selected projection")
 
     def relative_to(self, baseline: Period) -> float:
         require_instance(baseline, Period, "historical baseline")
@@ -205,6 +266,50 @@ class Warming:
         delta = self.global_delta_c - self.baseline_offset_c
         require_number(delta, "incremental warming", nonnegative=True)
         return delta
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectionTable:
+    reference_period: Period
+    rows: tuple[ProjectionRow, ...]
+    evidence: Evidence
+
+    def __post_init__(self) -> None:
+        require_instance(self.reference_period, Period, "temperature reference")
+        require_items(self.rows, ProjectionRow, "projection rows")
+        require_instance(self.evidence, Evidence, "projection evidence")
+        keys = {(row.ssp, row.horizon) for row in self.rows}
+        if not self.rows or len(keys) != len(self.rows):
+            raise ValueError("Projection rows must be nonempty and unique")
+
+    def warming(
+        self,
+        scenario_id: str,
+        ssp: str,
+        horizon: Period,
+        choice: TemperatureChoice,
+        *,
+        baseline_offset_c: float,
+        offset_evidence: Evidence | None = None,
+    ) -> Warming:
+        """Exact pathway and horizon selection; no inferred/interpolated projection."""
+        require_text(ssp, "SSP")
+        require_instance(horizon, Period, "scenario horizon")
+        for row in self.rows:
+            if (row.ssp, row.horizon) == (ssp, horizon):
+                return Warming(
+                    scenario_id,
+                    row.select(choice),
+                    self.reference_period,
+                    baseline_offset_c,
+                    self.evidence,
+                    offset_evidence,
+                    ssp,
+                    horizon,
+                    row,
+                    choice,
+                )
+        raise ValueError("Requested SSP/horizon projection is unavailable")
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,7 +327,9 @@ class ScenarioDepth:
 
 def require_review(evidence: tuple[Evidence, ...], development_only: bool) -> None:
     require_instance(development_only, bool, "development-only flag")
-    if not development_only and any(item.review_reference is None for item in evidence):
+    if not development_only and any(
+        item.review_reference is None or item.distribution == "synthetic" for item in evidence
+    ):
         raise ValueError("Unreviewed inputs require explicit development-only mode")
 
 
@@ -278,7 +385,7 @@ class ScaledDepths:
 def _closure(actual: float, expected: float) -> None:
     require_number(actual, "mass total", nonnegative=True)
     require_number(expected, "expected mass total", nonnegative=True)
-    if not isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-9):
+    if not isclose(actual, expected, rel_tol=1e-12, abs_tol=0):
         raise ValueError("Gross depth/volume closure failed")
 
 
@@ -358,3 +465,53 @@ def envelope_crossings(scenarios: tuple[ScenarioDepth, ...]) -> tuple[tuple[int,
         if right.depth_mm < left.depth_mm:
             crossings.append((a, b))
     return tuple(crossings)
+
+
+@dataclass(frozen=True, slots=True)
+class AssessmentScenario:
+    """Separate scenario result linked to the complete, untouched historical assessment."""
+
+    assessment: AssessmentResult
+    case_id: str
+    depths: tuple[ScenarioDepth, ...]
+    crossings: tuple[tuple[int, int], ...]
+
+
+def calculate_assessment_scenario(
+    assessment: AssessmentResult,
+    case_id: str,
+    stage: DepthStage,
+    baseline: Period,
+    evidence: Evidence,
+    warming: Warming,
+    rates: RateTable,
+    choice: RateChoice,
+    *,
+    durations_s: tuple[int, ...] | None = None,
+    development_only: bool = False,
+) -> AssessmentScenario:
+    """Calculate a separate case projection, with no re-execution or adoption."""
+    require_instance(assessment, AssessmentResult, "historical assessment")
+    require_text(case_id, "case ID")
+    case = next((item for item in assessment.cases if item.case_id == case_id), None)
+    if case is None or case.calculation is not CalculationStatus.COMPUTED:
+        raise ValueError("Select an existing complete computed historical case")
+    if not development_only and case.review not in (ReviewStatus.REVIEWED, ReviewStatus.ADOPTED):
+        raise ValueError("Unreviewed historical assessment requires development-only mode")
+    available = {estimate.duration_s: estimate for estimate in case.depths}
+    if durations_s is None:
+        durations_s = tuple(sorted(available))
+    require_items(durations_s, int, "duration selection")
+    if not durations_s or len(set(durations_s)) != len(durations_s) or not set(durations_s) <= available.keys():
+        raise ValueError("Select unique available historical durations")
+    result = tuple(
+        calculate_scenario(
+            HistoricalDepth(case.case_id, case.method, case.season, available[duration], stage, baseline, evidence),
+            warming,
+            rates,
+            choice,
+            development_only=development_only,
+        )
+        for duration in sorted(durations_s)
+    )
+    return AssessmentScenario(assessment, case_id, result, envelope_crossings(result))

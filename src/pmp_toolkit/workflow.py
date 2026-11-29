@@ -514,9 +514,7 @@ def assess_with_rules(
         applicable = tuple(
             decision.duration_s for decision in decisions if decision.applicability is Applicability.APPLICABLE
         )
-        resources = tuple(
-            dict.fromkeys(decision.resource for decision in decisions if decision.resource is not None)
-        )
+        resources = tuple(dict.fromkeys(decision.resource for decision in decisions if decision.resource is not None))
         diagnostics = [
             Diagnostic(
                 "applicability_decision",

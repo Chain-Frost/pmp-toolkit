@@ -138,9 +138,7 @@ def test_boundary_and_screening_do_not_calculate(prepared: tuple[RegistrySet, Zo
         PointAreaCatchment(X + 100, Y + 100, "EPSG:9473", 1),
     ):
         request = replace(_request(), catchment=catchment, methods=(Method.GSDM,), durations_s=(3600,))
-        run = assess_with_rules(
-            request, registries, (rule,), qualification_reference="invented", case_options=options
-        )
+        run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
         (case,) = run.result.cases
         assert case.applicability is Applicability.UNCERTAIN
         assert case.calculation is CalculationStatus.BLOCKED

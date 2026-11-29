@@ -18,6 +18,7 @@ from pmp_toolkit.methods.gsdm.dda import GsdmError, LoadedDda, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
 from pmp_toolkit.methods.gsdm.spatial import (
+    EllipseParameters,
     Placement,
     RingInput,
     SpatialScaling,
@@ -246,7 +247,9 @@ def test_projected_input_defaults_to_native_placement_and_output(dda: LoadedDda,
     assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == epsg
     assert result.fit.outer_index == 2
     assert [ring.source for ring in result.rings] == ["table2", "dda", "dda"]
-    assert result.output.contours[0].equals(box(x - 500, y - 500, x + 500, y + 500))
+    assert result.fit.ellipses[0].polygon.area / 1e6 == pytest.approx(1, rel=1e-9)
+    assert result.output.contours[0].centroid.x == pytest.approx(x, abs=0.1)
+    assert result.output.contours[0].centroid.y == pytest.approx(y, abs=0.1)
     assert all(ring is not None and ring.is_valid for ring in result.output.rings)
     assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
 
@@ -396,3 +399,39 @@ def test_finite_catchment_depth_cannot_hide_infinite_ring_depth(dda: LoadedDda) 
     extreme = SpatialScaling(climate_factor=8e305, climate_evidence="synthetic overflow test")
     with pytest.raises(GsdmError, match="gross ring depth"):
         calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE, scaling=extreme)
+
+
+def test_parametric_calibration_and_prescribed_areas(dda: LoadedDda) -> None:
+    # Deliberately biased traced sizes, independently displaced/rotated centres.
+    params = EllipseParameters(0, 0, 620, 480, 30)
+    inner = TemplateEllipse.from_parameters("inner", params, 0.8)
+    outer = TemplateEllipse.from_parameters("outer", EllipseParameters(0, 100, 2100, 1800, 20), 10)
+    assert inner.parameters == params
+    assert inner.polygon.area / 1e6 == pytest.approx(0.8, rel=1e-12)
+    a, b = params.axes(0.8)
+    assert a / b == pytest.approx(620 / 480)
+    assert a * b * np.pi / 1e6 == pytest.approx(0.8)
+    template = SpatialTemplate((inner, outer), "synthetic fitted ellipses")
+    parent = parent_box()
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE)
+    assert result.rings[0].area_km2 == 0.8
+    assert result.rings[0].enclosed_area_km2 == 0.8
+    assert result.rings[1].area_km2 == pytest.approx(3.7)
+    assert result.rings[0].source == "table2"
+    assert result.rings[1].source == "dda"
+    assert result.raw_volume_mm_km2 == pytest.approx(estimate.depth.adjusted_mm * parent.area_km2)
+    grid = grid_rainfall(result, GridSpec(-2000, -2_999_000, 1000, 1000, 4, 3))
+    assert grid.raw_volume_mm_km2.sum() == pytest.approx(result.raw_volume_mm_km2)
+
+
+def test_uncalibrated_trace_is_diagnostic_only(dda: LoadedDda) -> None:
+    inner = TemplateEllipse("inner", box(-500, -500, 500, 500), 0.97)
+    template = SpatialTemplate((inner, *TEMPLATE.ellipses[1:]), "invented uncalibrated trace")
+    parent = parent_box()
+    fit = fit_template(parent, template, PLACEMENT)
+    assert fit.ellipses[0].polygon.area / 1e6 == pytest.approx(1)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    with pytest.raises(GsdmError, match="uncalibrated nominal ellipse area"):
+        calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE)
+

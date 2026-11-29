@@ -14,6 +14,7 @@ from pmp_toolkit.gis.catchments import resolve_geometry
 from pmp_toolkit.methods.gsdm.dda import DURATIONS_MIN, GsdmError, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.spatial import (
+    PARAMETRIC_SCHEMA_ID,
     TABLE2_RESOURCE_ID,
     TABLE2_SCHEMA_ID,
     TEMPLATE_RESOURCE_ID,
@@ -21,7 +22,12 @@ from pmp_toolkit.methods.gsdm.spatial import (
     Placement,
     calculate_spatial,
 )
-from pmp_toolkit.methods.gsdm.spatial_resources import decode_table2, decode_template, load_spatial_resources
+from pmp_toolkit.methods.gsdm.spatial_resources import (
+    decode_parametric_template,
+    decode_table2,
+    decode_template,
+    load_spatial_resources,
+)
 from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm
 
 
@@ -40,6 +46,28 @@ def template_payload() -> dict[str, object]:
         "schema": TEMPLATE_SCHEMA_ID,
         "coordinate_units": "m",
         "anchor_evidence": "invented local anchor and scale",
+        "contours": contours,
+    }
+
+
+def parametric_payload() -> dict[str, object]:
+    contours: list[dict[str, object]] = []
+    for i in range(1, 11):
+        contours.append(
+            {
+                "ellipse_id": f"synthetic-{i}",
+                "nominal_area_km2": (0.2 * i) ** 2 if i <= 8 else None,
+                "center_x_m": 0,
+                "center_y_m": 0,
+                "fitted_semi_major_m": 130 * i,
+                "fitted_semi_minor_m": 125 * i,
+                "major_axis_deg": 15,
+            }
+        )
+    return {
+        "schema": PARAMETRIC_SCHEMA_ID,
+        "coordinate_units": "m",
+        "anchor_evidence": "invented fitted axes and offsets",
         "contours": contours,
     }
 
@@ -133,12 +161,17 @@ def test_unequal_short_columns_preserved_but_refused() -> None:
 
 
 def stage_spatial(
-    staged: Path, *, bad_units: bool = False, bad_membership: bool = False, missing_table_area: bool = False
+    staged: Path,
+    *,
+    bad_units: bool = False,
+    bad_membership: bool = False,
+    missing_table_area: bool = False,
+    parametric: bool = False,
 ) -> None:
     stage_synthetic_gsdm(staged, "0.1.0-synthetic.1")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
-    template = template_payload()
+    template = parametric_payload() if parametric else template_payload()
     rows = cast(list[dict[str, object]], template["contours"])
     for row in rows[8:]:
         row["nominal_area_km2"] = None
@@ -147,7 +180,12 @@ def stage_spatial(
     if missing_table_area:
         rows[0]["nominal_area_km2"] = None
     for identifier, schema, units, payload in (
-        (TEMPLATE_RESOURCE_ID, TEMPLATE_SCHEMA_ID, "km" if bad_units else "m", template),
+        (
+            TEMPLATE_RESOURCE_ID,
+            PARAMETRIC_SCHEMA_ID if parametric else TEMPLATE_SCHEMA_ID,
+            "km" if bad_units else "m",
+            template,
+        ),
         (TABLE2_RESOURCE_ID, TABLE2_SCHEMA_ID, "mm", table_payload()),
     ):
         entry = deepcopy(manifest["resources"][0])
@@ -163,14 +201,16 @@ def stage_spatial(
     manifest_path.write_bytes(json_bytes(manifest))
 
 
+@pytest.mark.parametrize("parametric", [False, True])
 @pytest.mark.parametrize("defect", [None, "units", "membership", "missing-table-area"])
-def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> None:
+def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None, parametric: bool) -> None:
     staged = tmp_path / "staged"
     stage_spatial(
         staged,
         bad_units=defect == "units",
         bad_membership=defect == "membership",
         missing_table_area=defect == "missing-table-area",
+        parametric=parametric,
     )
     index, bundle = make_pack(staged, tmp_path)
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
@@ -210,3 +250,28 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> 
         registry.reference(TABLE2_RESOURCE_ID),
     )
     assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+
+
+def test_parametric_payload_preserves_outer_fit_and_nominal_areas() -> None:
+    template = decode_parametric_template(parametric_payload())
+    assert len(template.ellipses) == 10
+    for ellipse in template.ellipses:
+        assert ellipse.parameters is not None
+        assert ellipse.polygon.area / 1e6 == pytest.approx(ellipse.target_area_km2, rel=1e-12)
+    assert template.ellipses[-1].nominal_area_km2 is None
+
+
+@pytest.mark.parametrize("field,value", [
+    ("center_x_m", True),
+    ("fitted_semi_major_m", -1),
+    ("fitted_semi_minor_m", 100000),
+    ("major_axis_deg", 180),
+    ("nominal_area_km2", 0),
+])
+def test_parametric_payload_refusals(field: str, value: object) -> None:
+    payload = parametric_payload()
+    rows = cast(list[dict[str, object]], payload["contours"])
+    rows[0][field] = value
+    with pytest.raises(PackError):
+        decode_parametric_template(payload)
+

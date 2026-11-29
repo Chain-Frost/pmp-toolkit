@@ -13,10 +13,12 @@ from pmp_toolkit.data.registry import Registry
 
 from .dda import DURATIONS_MIN, GsdmError, finite_number, positive_number, validate_duration
 from .spatial import (
+    PARAMETRIC_SCHEMA_ID,
     TABLE2_RESOURCE_ID,
     TABLE2_SCHEMA_ID,
     TEMPLATE_RESOURCE_ID,
     TEMPLATE_SCHEMA_ID,
+    EllipseParameters,
     SpatialTemplate,
     Table2Depths,
     Table2Row,
@@ -80,6 +82,50 @@ def decode_template(value: object) -> SpatialTemplate:
         return SpatialTemplate(tuple(contours), _text(fields["anchor_evidence"]))
     except ValueError as exc:
         raise PackError(f"Invalid spatial template: {exc}") from exc
+
+
+def decode_parametric_template(value: object) -> SpatialTemplate:
+    """Read compact fitted parameters; preserve the trace-derived axes and nominal area."""
+    fields = _object(value, {"schema", "coordinate_units", "anchor_evidence", "contours"})
+    if fields["schema"] != PARAMETRIC_SCHEMA_ID or fields["coordinate_units"] != "m":
+        raise PackError("Incorrect parametric template schema or coordinate units")
+    contours: list[TemplateEllipse] = []
+    try:
+        for item in _array(fields["contours"], 1, 64):
+            row = _object(
+                item,
+                {
+                    "ellipse_id",
+                    "nominal_area_km2",
+                    "center_x_m",
+                    "center_y_m",
+                    "fitted_semi_major_m",
+                    "fitted_semi_minor_m",
+                    "major_axis_deg",
+                },
+            )
+            parameters = EllipseParameters(
+                finite_number(row["center_x_m"], "centre x"),
+                finite_number(row["center_y_m"], "centre y"),
+                positive_number(row["fitted_semi_major_m"], "fitted semi-major"),
+                positive_number(row["fitted_semi_minor_m"], "fitted semi-minor"),
+                finite_number(row["major_axis_deg"], "major axis angle"),
+            )
+            nominal = row["nominal_area_km2"]
+            contours.append(
+                TemplateEllipse.from_parameters(
+                    _text(row["ellipse_id"]),
+                    parameters,
+                    None if nominal is None else positive_number(nominal, "nominal area"),
+                )
+            )
+        areas = tuple(item.target_area_km2 for item in contours)
+        known = tuple(area for area in areas if area is not None)
+        if any(left >= right for left, right in zip(known, known[1:])):
+            raise PackError("Calibrated ellipse areas must strictly increase")
+        return SpatialTemplate(tuple(contours), _text(fields["anchor_evidence"]))
+    except ValueError as exc:
+        raise PackError(f"Invalid parametric spatial template: {exc}") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +214,11 @@ def load_spatial_resources(registry: Registry) -> LoadedSpatialResources:
         raise PackError("Spatial template must declare metre coordinates")
     if registry.metadata(TABLE2_RESOURCE_ID)["units"] != "mm":
         raise PackError("Table 2 must declare mm")
-    template = registry.json_lookup(TEMPLATE_RESOURCE_ID, TEMPLATE_SCHEMA_ID, decode_template)
+    schema = registry.metadata(TEMPLATE_RESOURCE_ID)["schema"]
+    if schema == PARAMETRIC_SCHEMA_ID:
+        template = registry.json_lookup(TEMPLATE_RESOURCE_ID, PARAMETRIC_SCHEMA_ID, decode_parametric_template)
+    else:
+        template = registry.json_lookup(TEMPLATE_RESOURCE_ID, TEMPLATE_SCHEMA_ID, decode_template)
     catalogue = registry.json_lookup(TABLE2_RESOURCE_ID, TABLE2_SCHEMA_ID, decode_table2)
     table_contours = template.ellipses[:8]
     if tuple(row.ellipse_id for row in catalogue.durations[0].rows) != tuple(

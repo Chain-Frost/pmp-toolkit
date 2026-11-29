@@ -8,10 +8,16 @@ adoption.
 
 ## Geometry and arithmetic
 
-Supply nested, ordered, simple polygons in metres relative to an explicit
-template anchor. Figure 6 contours are not assumed concentric. Retain
-source nominal area separately from geometric area; no implicit scaling or
-ellipse reconstruction. Specify the anchor as `Placement(x, y, clockwise_deg,
+Use fitted ellipse parameters from the already extracted Figure 6
+contours, relative to an explicit local-metre anchor. No shared aspect
+ratio, centre law or common axis angle is assumed. Preserve the fitted
+semi-axes, centre and angle. For A–H, scale both fitted axes by the
+same factor to enforce the published Table 2 area analytically; for
+I/J, retain fitted dimensions and null nominal areas. The runtime
+generates 2048 angular vertices per ellipse with an explicit correction
+for polygon tessellation area. The v1 trace remains a diagnostic
+reference; calculations refuse uncalibrated nominal areas.
+Specify the anchor as `Placement(x, y, clockwise_deg,
 evidence, crs=None)`. If no placement CRS is supplied, x/y are in the original
 catchment input CRS, including a vector file's CRS. For a projected CRS
 (e.g. MGA94 or MGA2020), the template is placed in that grid using the CRS
@@ -26,9 +32,16 @@ No angle is silently converted between grid north and true north.
 Transform placed contours to the existing internal EPSG:9473 equal-area
 calculation plane for catchment intersection and physical volumes. All CRS
 transformations use the common GIS helpers and PROJ, with the existing
-source-edge segmentization convention. Record placement input CRS, placement
-frame CRS, angle reference, and area CRS in the fit. Retain the original
-frame polygons separately from the area-plane polygons. No user has to
+source-edge segmentization convention. A contour already calibrated in
+local coordinates is corrected isotropically about its projected centroid
+for the small residual physical-area error after projection. The recorded
+area_calibration_factor is a length factor; if projection changes area by
+over 1%, refuse and request a more suitable local CRS. The 1% bound is a
+provisional numerical safeguard, not a BoM tolerance. The correction is
+not rainfall normalization. Validate nesting after every transformation.
+Record placement input CRS, placement frame CRS, angle reference, and
+area CRS in the fit. Retain the original frame polygons separately from
+the calibrated area-plane polygons. No user has to
 convert their input files to Australian Albers. Source scale, projection
 distortion and orientation sensitivity still require independent
 qualification. The anchor is not inferred from the catchment centroid.
@@ -44,8 +57,9 @@ explicit output CRS WKT. The default output CRS is the original catchment
 input CRS, independently of the placement CRS; supply an explicit CRS to
 override it. A zero-area ring has no output polygon (None); boundary-only
 contacts are excluded. For the calculation CRS, return the canonical area-plane contours and
-annuli. For other CRSs, transform contours from the placement frame and
-the parent from the calculation plane. Form bands between the projected
+annuli. For other CRSs, transform calibrated/parametric contours from the
+canonical area plane and legacy uncorrected contours from the placement
+frame. Transform the parent from the calculation plane. Form bands between the projected
 contours before clipping them to the projected parent. The canonical
 enclosing contour determines the final enclosure of the output parent;
 refuse changes to ring occupancy or nesting rather than guessing a
@@ -71,13 +85,21 @@ result = calculate_spatial(parent, template, placement, estimate, dda, table2, o
 ```
 
 For each occupied annulus, intersect its actual polygon with the real
-catchment (including holes and multipart components). A completely filled
-ellipse selects the explicit Table 2 initial mean components; partial
-coverage uses the matching Figure 4 DDA and duration. Reuse the engine's
+catchment (including holes and multipart components). In Section 6 Step 2,
+a fully filled interval uses the prescribed enclosed-area difference,
+not a measurement of the printed contour. A partly filled interval uses
+its GIS intersection area. Require the prescribed area to agree with the
+calibrated physical area to numerical tolerance and require catchment
+area closure. A completely filled ellipse selects the explicit Table 2
+initial mean components; partial coverage uses the matching Figure 4
+DDA and duration. Reuse the engine's
 terrain weighting and used MAF/EAF, without rounding intermediate depths.
 The full-coverage test uses topology; approximate agreement with a printed
-nominal area is not a coverage test. Differences between geometric and
-printed areas remain evidence for independent source qualification. Missing
+nominal area is not a coverage test. The uncalibrated trace and fit residuals remain evidence for independent
+source qualification. Report prescribed ring area/depth separately from
+physical_ring_areas_km2 and physical_ring_depths_mm: the latter integrates
+the same raw prescribed volume over the actual polygon, so numerical
+tessellation/overlay differences cannot lose rainfall volume. Missing
 full-ellipse data refuse; no automatic substitution of DDA or interpolation
 of Table 2. Table 2 entries at short durations use the combined component
 after independent equality checks between the printed terrain categories.
@@ -124,7 +146,7 @@ large-grid performance are not part of this initial increment.
   targeted installed GIS-wheel and independent numerical/geometry validation.
 
 
-## Prepared resources (proposed v1 handoff)
+## Prepared resources (versioned handoff)
 
 The two JSON resources are resolved with the existing Registry's pinned
 manifest, source notice, hash and admission checks. They belong to the
@@ -141,6 +163,16 @@ agreement and source admission remain outstanding.
   contours require printed nominal areas. For outer contours I and J, use
   null when a printed nominal area is unavailable. Validate topology and
   nesting; preserve nonconcentric offsets. No ellipse dimensions inferred.
+- gsdm.spatial-template / gsdm.spatial-template-v2, manifest units m.
+  Same top-level keys as v1; each contour has ellipse_id,
+  nominal_area_km2 (null for I/J), center_x_m, center_y_m,
+  fitted_semi_major_m, fitted_semi_minor_m, and major_axis_deg (degrees
+  counterclockwise from positive x, in [0, 180)). Source-derived
+  fitted axes are retained, not overwritten by nominal-area calibration.
+  The fitted local area and nominal area are independent. The producer
+  must retain the trace hash, fitting algorithm, residual and uncertainty
+  evidence in the authorised preparation receipt. Use v2 for corrected
+  calculations; the old v1 format remains readable for diagnostics.
 - gsdm.table2 / gsdm.table2-v1, manifest units mm. Top-level keys schema
   and durations (ordered native Figure 4 duration minutes). Each duration
   has duration_minutes and rows (eight source-ordered ellipse categories).

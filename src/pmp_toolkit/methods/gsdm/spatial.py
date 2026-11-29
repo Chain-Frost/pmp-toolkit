@@ -3,7 +3,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass, replace
-from math import fsum, isclose
+from math import cos, fsum, isclose, pi, radians, sin, sqrt
 from typing import Literal
 
 import shapely
@@ -30,6 +30,9 @@ from .engine import GsdmDepth, calculate_gsdm, calculate_manual
 
 TEMPLATE_RESOURCE_ID = "gsdm.spatial-template"
 TEMPLATE_SCHEMA_ID = "gsdm.spatial-template-v1"
+PARAMETRIC_SCHEMA_ID = "gsdm.spatial-template-v2"
+_ELLIPSE_VERTICES = 2048
+_MAX_PROJECTION_AREA_RELATIVE_ERROR = 0.01
 TABLE2_RESOURCE_ID = "gsdm.table2"
 TABLE2_SCHEMA_ID = "gsdm.table2-v1"
 
@@ -63,12 +66,79 @@ def require_real_polygon(catchment: ResolvedCatchment) -> Polygonal:
 
 
 @dataclass(frozen=True, slots=True)
+class EllipseParameters:
+    """Fitted Figure 6 parameters in local metres; angle is CCW from positive x."""
+
+    center_x_m: float
+    center_y_m: float
+    fitted_semi_major_m: float
+    fitted_semi_minor_m: float
+    major_axis_deg: float
+
+    def __post_init__(self) -> None:
+        finite_number(self.center_x_m, "ellipse centre x")
+        finite_number(self.center_y_m, "ellipse centre y")
+        major = positive_number(self.fitted_semi_major_m, "fitted semi-major axis")
+        minor = positive_number(self.fitted_semi_minor_m, "fitted semi-minor axis")
+        if major < minor:
+            raise GsdmError("ellipse semi-major axis must be at least its semi-minor axis")
+        if not 0 <= finite_number(self.major_axis_deg, "ellipse axis angle") < 180:
+            raise GsdmError("ellipse axis angle must be in [0, 180) degrees")
+        positive_number(self.fitted_area_km2, "fitted ellipse area")
+
+    @property
+    def fitted_area_km2(self) -> float:
+        return pi * self.fitted_semi_major_m * self.fitted_semi_minor_m / _M2_PER_KM2
+
+    def axes(self, nominal_area_km2: float | None) -> tuple[float, float]:
+        """Keep the fitted aspect ratio, substituting a prescribed continuous ellipse area."""
+        if nominal_area_km2 is None:
+            return self.fitted_semi_major_m, self.fitted_semi_minor_m
+        factor = sqrt(positive_number(nominal_area_km2, "nominal area") / self.fitted_area_km2)
+        return (
+            positive_number(self.fitted_semi_major_m * factor, "calibrated semi-major axis"),
+            positive_number(self.fitted_semi_minor_m * factor, "calibrated semi-minor axis"),
+        )
+
+    def polygon(self, nominal_area_km2: float | None) -> Polygon:
+        """Use a regular angular tessellation with the exact continuous-area correction."""
+        a, b = self.axes(nominal_area_km2)
+        n = _ELLIPSE_VERTICES
+        step = 2 * pi / n
+        # The regular inscribed polygon has area n*a*b*sin(step)/2.
+        correction = sqrt(2 * pi / (n * sin(step)))
+        angle = radians(self.major_axis_deg)
+        c, s = cos(angle), sin(angle)
+        points: list[tuple[float, float]] = []
+        for index in range(n):
+            u, v = a * correction * cos(index * step), b * correction * sin(index * step)
+            points.append((self.center_x_m + c * u - s * v, self.center_y_m + s * u + c * v))
+        polygon = Polygon(points)
+        validate_polygon(polygon)
+        require_closure(polygon.area / _M2_PER_KM2, pi * a * b / _M2_PER_KM2, "ellipse tessellation area")
+        return polygon
+
+
+@dataclass(frozen=True, slots=True)
 class TemplateEllipse:
-    """One supplied local-metre polygon; the source nominal area is not its GIS area."""
+    """A local contour, with optional independent fitted parameters and prescribed area."""
 
     identifier: str
     polygon: Polygon
     nominal_area_km2: float | None = None
+    parameters: EllipseParameters | None = None
+
+    @classmethod
+    def from_parameters(
+        cls, identifier: str, parameters: EllipseParameters, nominal_area_km2: float | None
+    ) -> "TemplateEllipse":
+        return cls(identifier, parameters.polygon(nominal_area_km2), nominal_area_km2, parameters)
+
+    @property
+    def target_area_km2(self) -> float | None:
+        if self.nominal_area_km2 is not None:
+            return self.nominal_area_km2
+        return None if self.parameters is None else self.parameters.fitted_area_km2
 
     def __post_init__(self) -> None:
         _evidence(self.identifier)
@@ -135,6 +205,7 @@ class EllipseFit:
     completely_filled: bool
     encloses_catchment: bool
     frame_polygon: Polygonal
+    area_calibration_factor: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +220,7 @@ class TemplateFit:
 
 
 def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
-    """Evaluate one explicit placement; no automatic centre/orientation search or rescaling."""
+    """Evaluate one placement, including bounded projection-area correction when calibrated."""
     polygon = require_real_polygon(parent)
     source = _input_crs(parent) if placement.crs is None else validated_crs(placement.crs)
     orientation: Literal["grid", "true_north_at_anchor"] = "grid"
@@ -174,6 +245,20 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
             "placed template grid area",
         )
         placed = reproject_polygon(in_frame, frame, AREA_CRS, densify=True)
+        factor = 1.0
+        target_area = ellipse.target_area_km2
+        # Only already area-calibrated local geometry may receive a projection
+        # correction. Uncalibrated v1 traces remain available for diagnostics.
+        if target_area is not None and isclose(
+            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=1e-9, abs_tol=1e-12
+        ):
+            actual = placed.area / _M2_PER_KM2
+            if abs(actual / target_area - 1) > _MAX_PROJECTION_AREA_RELATIVE_ERROR:
+                raise GsdmError("placement projection area distortion exceeds 1%; choose a suitable local CRS")
+            if not isclose(actual, target_area, rel_tol=1e-12, abs_tol=1e-12):
+                factor = sqrt(target_area / actual)
+                placed = validate_polygon(scale(placed, xfact=factor, yfact=factor, origin="centroid"))
+            require_closure(placed.area / _M2_PER_KM2, target_area, "calibrated physical ellipse area")
         if fits and not placed.covers(fits[-1].polygon):
             raise GsdmError("placed contours are no longer nested")
         encloses = placed.covers(polygon)
@@ -186,6 +271,7 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
                 polygon.covers(placed),
                 encloses,
                 in_frame,
+                factor,
             )
         )
         if encloses and outer_index is None:
@@ -359,7 +445,10 @@ def _geometry_output(
     parent: ResolvedCatchment, fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS
 ) -> SpatialGeometryOutput:
     contours = tuple(
-        reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True) for item in fit.ellipses
+        reproject_polygon(item.polygon, AREA_CRS, target, densify=True)
+        if item.ellipse.parameters is not None or item.area_calibration_factor != 1
+        else reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True)
+        for item in fit.ellipses
     )
     if target == AREA_CRS:
         # Preserve exact canonical geometry in the calculation CRS.
@@ -403,6 +492,18 @@ class GsdmSpatialResult:
     normalisation_factor: float
     resources: tuple[ResourceReference, ...]
     output: SpatialGeometryOutput
+
+    @property
+    def physical_ring_areas_km2(self) -> tuple[float, ...]:
+        return tuple(geometry.area / _M2_PER_KM2 for geometry in self.ring_geometries)
+
+    @property
+    def physical_ring_depths_mm(self) -> tuple[float | None, ...]:
+        """Equivalent depths on the actual polygons, preserving prescribed annular volume."""
+        return tuple(
+            None if area == 0 else ring.volume_mm_km2 / area
+            for area, ring in zip(self.physical_ring_areas_km2, self.rings, strict=True)
+        )
 
     @property
     def raw_volume_mm_km2(self) -> float:
@@ -458,7 +559,7 @@ def calculate_spatial(
     if template.resource is not None and table2.resource is not None:
         if (
             template.resource.resource_id != TEMPLATE_RESOURCE_ID
-            or template.resource.resource_schema != TEMPLATE_SCHEMA_ID
+            or template.resource.resource_schema not in (TEMPLATE_SCHEMA_ID, PARAMETRIC_SCHEMA_ID)
             or table2.resource.resource_id != TABLE2_RESOURCE_ID
             or table2.resource.resource_schema != TABLE2_SCHEMA_ID
             or template.resource.pack != table2.resource.pack
@@ -470,6 +571,12 @@ def calculate_spatial(
     if any(item.pack.pack_version != dda.reference.pack.pack_version for item in references):
         raise GsdmError("spatial and depth resources must use the same pack version")
 
+    for ellipse in template.ellipses:
+        target_area = ellipse.target_area_km2
+        if target_area is not None and not isclose(
+            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=1e-9, abs_tol=1e-12
+        ):
+            raise GsdmError("uncalibrated nominal ellipse area; prepare an area-constrained parametric template")
     fit = fit_template(parent, template, placement)
     if fit.outer_index is None:
         raise GsdmError("no supplied ellipse encloses the catchment at this placement")
@@ -480,7 +587,15 @@ def calculate_spatial(
     for item in fit.ellipses[: fit.outer_index + 1]:
         enclosed = polygon if item.encloses_catchment else polygon.intersection(item.polygon)
         ring = enclosed.difference(previous)
-        area = ring.area / _M2_PER_KM2
+        physical_area = ring.area / _M2_PER_KM2
+        area = physical_area
+        if item.completely_filled and item.ellipse.nominal_area_km2 is not None:
+            # BoM section 6 step 2: use the published enclosed area difference
+            # for fully filled intervals; partial intervals use GIS intersections.
+            area = _nonnegative(item.ellipse.nominal_area_km2 - fsum(areas), "prescribed ring area")
+            require_closure(physical_area, area, "prescribed versus physical ring area")
+        if (area == 0) != (physical_area == 0):
+            raise GsdmError("prescribed and physical ring occupancy differ")
         geometries.append(ring)
         areas.append(area)
         cumulative = fsum(areas)
@@ -528,13 +643,17 @@ def calculate_spatial(
     finite_number(result.normalised_volume_mm_km2 / parent.area_km2, "normalised depth")
     finite_number(result.gross_volume_mm_km2, "gross volume")
     finite_number(result.gross_depth_mm, "gross depth")
-    for ring in rings:
+    for ring, physical_depth in zip(rings, result.physical_ring_depths_mm, strict=True):
         if ring.area_km2 == 0:
             continue
         normalised = finite_number(ring.volume_mm_km2 * factor, "normalised ring volume")
         gross = finite_number(normalised * scaling.climate_factor, "gross ring volume")
         finite_number(normalised / ring.area_km2, "normalised ring depth")
         finite_number(gross / ring.area_km2, "gross ring depth")
+        if physical_depth is None:
+            raise GsdmError("missing physical ring depth")
+        finite_number(physical_depth, "physical ring depth")
+        finite_number(physical_depth * factor * scaling.climate_factor, "gross physical ring depth")
     if scaling.adopted_depth_mm is not None:
         require_closure(
             result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume"
@@ -549,13 +668,14 @@ def aggregate_subareas(
     validate_partition(result.parent, children)
     depths: list[SubareaGrossDepth] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
+    physical_depths = result.physical_ring_depths_mm
     for identifier, child in children:
         polygon = require_real_polygon(child)
         areas = tuple(polygon.intersection(ring).area / _M2_PER_KM2 for ring in result.ring_geometries)
         require_closure(fsum(areas), child.area_km2, f"ring coverage for {identifier}")
         for parts, area in zip(per_ring, areas, strict=True):
             parts.append(area)
-        volume = fsum(area * (ring.depth_mm or 0.0) for area, ring in zip(areas, result.rings, strict=True))
+        volume = fsum(area * (depth or 0.0) for area, depth in zip(areas, physical_depths, strict=True))
         if child.geometry_sha256 is None:
             raise GsdmError("missing subarea geometry identity")
         depths.append(
@@ -568,8 +688,8 @@ def aggregate_subareas(
                 result.scaling.climate_factor,
             )
         )
-    for parts, ring in zip(per_ring, result.rings, strict=True):
-        require_closure(fsum(parts), ring.area_km2, f"partition coverage of {ring.ellipse_id}")
+    for parts, ring, area in zip(per_ring, result.rings, result.physical_ring_areas_km2, strict=True):
+        require_closure(fsum(parts), area, f"partition coverage of {ring.ellipse_id}")
     require_closure(fsum(item.raw_volume_mm_km2 for item in depths), result.raw_volume_mm_km2, "raw subarea volume")
     require_closure(
         fsum(item.normalised_volume_mm_km2 for item in depths),

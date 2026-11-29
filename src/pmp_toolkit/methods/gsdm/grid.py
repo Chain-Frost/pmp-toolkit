@@ -85,6 +85,7 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     equivalent: NDArray[np.float64] = np.full(shape, np.nan, dtype=np.float64)
     clipped: list[BaseGeometry] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
+    physical_depths = result.physical_ring_depths_mm
     for row in range(spec.height):
         top = spec.north - row * spec.y_resolution
         bottom = spec.north - (row + 1) * spec.y_resolution
@@ -105,7 +106,7 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
             require_closure(fsum(parts), area, "grid cell ring coverage")
             for totals, part in zip(per_ring, parts, strict=True):
                 totals.append(part)
-            volume = fsum(part * (ring.depth_mm or 0.0) for part, ring in zip(parts, result.rings, strict=True))
+            volume = fsum(part * (depth or 0.0) for part, depth in zip(parts, physical_depths, strict=True))
             normalised = finite_number(volume * result.normalisation_factor, "normalised grid volume")
             scaled = finite_number(normalised * result.scaling.climate_factor, "gross grid volume")
             finite_number(normalised / area, "normalised grid depth")
@@ -121,8 +122,8 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     union = shapely.union_all(clipped)
     require_closure(union.area / _M2_PER_KM2, result.parent.area_km2, "grid coverage")
     require_closure(float(np.sum(covered)), union.area / _M2_PER_KM2, "grid nonoverlap")
-    for totals, ring in zip(per_ring, result.rings, strict=True):
-        require_closure(fsum(totals), ring.area_km2, f"grid coverage of {ring.ellipse_id}")
+    for totals, ring, area in zip(per_ring, result.rings, result.physical_ring_areas_km2, strict=True):
+        require_closure(fsum(totals), area, f"grid coverage of {ring.ellipse_id}")
     require_closure(float(np.sum(raw)), result.raw_volume_mm_km2, "raw grid volume")
     require_closure(float(np.sum(gross)), result.gross_volume_mm_km2, "gross grid volume")
     for values in (full, covered, raw, gross, raw_depth, gross_depth, equivalent):

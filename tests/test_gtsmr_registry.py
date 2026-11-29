@@ -14,11 +14,15 @@ import pytest
 import rasterio
 from pyproj import Geod
 from rasterio.transform import Affine
+from runoff_routing.rorb_codec import parse_design_stm
+from shapely.geometry import box
 
 from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
+    Applicability,
     AssessmentRequest,
+    Availability,
     CalculationStatus,
     GeometryCatchment,
     ManualCatchment,
@@ -32,6 +36,8 @@ from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_di
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gtsmr import (
     ANNUAL_EPW_ID,
     DAF_ID,
@@ -49,8 +55,16 @@ from pmp_toolkit.methods.gtsmr import (
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate, fit_candidate_envelope
-from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
+from pmp_toolkit.rainfall.model_exports import render_rorb_stm, render_tuflow_csv, storm_from_spatial_depths
+from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    FactorRoute,
+    assess_with_rules,
+    calculate_candidate,
+    fit_candidate_envelope,
+)
+from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic, stage_synthetic_gsdm
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
 
@@ -645,3 +659,119 @@ def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
     assert hole.catchment.native_mean.mean == pytest.approx((1.25 + 1.5 + 2) / 3)
     assert hole.distribution.subareas[0].raw_depth_mm == 100
     assert hole.distribution.raw_volume_imbalance_m3 == 0
+
+
+def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
+    root = tmp_path / "installed"
+    _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
+    _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
+    zones_work = tmp_path / "zones"
+    zones_work.mkdir()
+    stage_synthetic(zones_work / "staged", "0.1.0-synthetic.1")
+    index, archive = make_pack(zones_work / "staged", zones_work)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(trusted, archive, root)
+    zones = Registry(root, trusted, allow_synthetic=True)
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    resolved = resolve_catchment(geometry)
+    assert resolved.geometry is not None
+    west, south, east, north = resolved.geometry.bounds
+    season = Season(SeasonKind.ANNUAL)
+    rule = ZoneRule(
+        Method.GTSMR,
+        season,
+        "coastal",
+        box(west - 100, south - 100, east + 100, north + 100),
+        box(west - 200, south - 200, east + 200, north + 200),
+        (86400,),
+        1,
+        100,
+        0,
+        zones.reference(DATASET),
+    )
+    # The GTSMR fixture's minimum area is 1 km²; this source polygon is larger.
+    assert 1 < resolved.area_km2 < 100
+    request = AssessmentRequest(geometry, methods=(Method.GTSMR,), seasons=(season,), durations_s=(86400,))
+    options = {(Method.GTSMR, season, "coastal"): CandidateOptions(FactorRoute.NATIVE, "invented")}
+    registries = RegistrySet((numeric, spatial, zones))
+    run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
+    (case,) = run.result.cases
+    assert case.applicability is Applicability.APPLICABLE
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert case.availability is Availability.READY
+    assert case.depths[0].adopted_mm is None
+    assert case.resources[0] == rule.resource
+    assert {resource.resource_id for resource in case.resources} == {
+        DATASET,
+        resource_id(TableKind.COASTAL_ANNUAL),
+        ANNUAL_EPW_ID,
+        DAF_ID,
+        TAF_ID,
+    }
+    ((_, candidate),) = run.candidates
+    assert candidate.gtsmr is not None
+    assert candidate.options.zone == "coastal"
+    assert tuple(mean.centre_count for mean in candidate.gtsmr.grid_means) == (4, 4, 4)
+    assert candidate.catchment == run.catchment
+    refused = assess_with_rules(
+        request, RegistrySet((numeric, zones)), (rule,), qualification_reference="invented", case_options=options
+    )
+    assert refused.result.cases[0].availability is Availability.MISSING
+    assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert refused.result.cases[0].depths == ()
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path, normalize: bool) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    parent, children = _partition(-30.004)
+    selected_depth = SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%")
+    result = distribute_from_registry(
+        RegistrySet((registry,)),
+        selected_depth,
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        normalization_reference="synthetic conservative comparison" if normalize else None,
+    )
+    # An explicitly chosen synthetic parent pattern, not a BoM pattern or
+    # source applicability assertion. Preserve the native TAF receipt above.
+    pattern = TemporalPattern(
+        "synthetic", "individual", 100, 86400, "invented", (0, 0.25, 0.5, 0.75, 1), (0, 0.25, 0.25, 0.75, 1)
+    )
+    selection = SelectedPattern(
+        Method.GTSMR, "coastal", SeasonKind.ANNUAL, 86400, result.distribution.catchment_area_km2, pattern
+    )
+    storm = storm_from_spatial_depths(
+        event_id="synthetic spatial scenario",
+        depth_kind="scenario",
+        depth_reference="synthetic historical +25%",
+        subareas=result.gross_subareas,
+        duration_seconds=selected_depth.duration_s,
+        selection=selection,
+        timestep_seconds=21600,
+    )
+    assert storm.depth_kind == "scenario"
+    assert storm.time_edges_seconds == (0, 21600, 43200, 64800, 86400)
+    expected_volume = result.distribution.normalized_volume_m3 if normalize else result.distribution.raw_volume_m3
+    assert expected_volume is not None
+    assert storm.total_volume_m3 == pytest.approx(expected_volume, rel=1e-12)
+    assert storm.interval_volumes_m3 == pytest.approx(
+        (expected_volume / 4, 0, expected_volume / 2, expected_volume / 4), rel=1e-12
+    )
+    for shared, area in zip(result.gross_subareas, storm.subareas, strict=True):
+        assert shared.climate_factor == 1
+        assert area.gross_depth_mm == shared.gross_depth_mm
+        assert area.volume_m3 == pytest.approx(shared.gross_volume_mm_km2 * 1000, rel=1e-12)
+    rorb = render_rorb_stm(storm, ("south", "north"), 200, title="Synthetic TAF scenario")
+    parsed = parse_design_stm(rorb.payload).model
+    expected_depths = tuple(area.gross_depth_mm for area in reversed(storm.subareas))
+    assert tuple(map(float, parsed.depths_mm)) == pytest.approx(expected_depths, rel=1e-12)
+    tuflow = render_tuflow_csv(storm, (("south", "Rain_S"), ("north", "Rain_N")))
+    assert tuple(map(float, tuflow.boundary.totals_mm)) == pytest.approx(expected_depths, rel=1e-12)
+    assert tuflow.boundary.time_edges_seconds == storm.time_edges_seconds
+    assert tuflow.boundary.trailing_zero_added
+    assert tuflow.storm == rorb.inputs.storm == storm

@@ -176,7 +176,7 @@ def write_gtsmr_geopackage(
     The input CRS is the default. The authoritative physical areas and depth/volume
     values are attributes, not values recomputed from reprojected output polygons.
     """
-    if not isinstance(result, NativeTAFDistribution):
+    if not isinstance(result, NativeTAFDistribution):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError("GeoPackage requires a native spatial geometry receipt")
     if not event_reference.strip():
         raise ValueError("Event reference must be nonblank")
@@ -189,7 +189,7 @@ def write_gtsmr_geopackage(
     try:
         import numpy as np
         import shapely
-        from pyogrio.raw import write
+        from pyogrio.raw import write  # pyright: ignore[reportMissingTypeStubs]
         from shapely.geometry import MultiPolygon, Polygon
 
         from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon, validated_crs

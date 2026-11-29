@@ -214,10 +214,35 @@ replay. Output may include local paths and source metadata; do not publish autho
 receipts or data without permission. See [runtime data](RUNTIME_DATA.md) for trust,
 compatibility and scientific admission requirements.
 
+## Qualified-rule assessment (Python API)
+
+`workflow.assess_with_rules` connects the existing GIS `ZoneRule` and
+`evaluate_candidates` interfaces to the common `AssessmentResult` and preliminary
+engines. This is an optional-GIS Python API, not a new rule-file format or
+national applicability table. Supply qualified rules from the responsible
+provider, the exact installed registry selection and a qualification reference.
+The adapter checks rule resource identities but cannot authenticate the
+scientific qualification or the provider's construction of the rule geometries.
+
+Unspecified methods and seasons discover the dimensions present in the supplied
+rules; unspecified durations use each zone's qualified duration axis. The
+result preserves all decisions, including absent/uncertain/ineligible durations
+and overlapping zones. Absent rules default to not assessed; the provider may
+supply an explicit per-method/season absent_zone_availability mapping for missing,
+incompatible or unadmitted cases. It never chooses a governing result. Pass explicit
+`CandidateOptions` per (Method, Season, zone ID) to calculate eligible cases;
+without options an applicable case stays blocked. Method-specific overrides
+are applied only to that method; use separate requests for different seasonal
+manual factors. Only applicable durations may contain depths. An applicable
+case with excluded durations is partial; consult the per-duration decisions.
+Manual or point-area screening without a real polygon cannot establish
+applicability. Existing candidate, envelope and storm receipt shapes are unchanged.
+
 ## Remaining WP14 scope
 
-Formal applicable-case assessment using qualified zone rules, mixed-case selection,
-reporting and model-specific export integration remain pending. Climate replay is
-available only with the explicitly selected historical case and admitted inputs.
+CLI automatic applicability requires the source-backed rule mapping/loader from
+#7/#25. Climate replay is available with explicitly selected historical cases
+and the appropriate admitted inputs. Reporting and model-specific export
+integration remain separate.
 Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

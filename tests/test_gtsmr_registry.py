@@ -12,12 +12,16 @@ from typing import Literal
 import numpy as np
 import pytest
 import rasterio
-from rasterio.transform import from_origin
+from pyproj import Geod
+from rasterio.transform import Affine
+from shapely.geometry import box
 
 from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
+    Applicability,
     AssessmentRequest,
+    Availability,
     CalculationStatus,
     GeometryCatchment,
     ManualCatchment,
@@ -31,6 +35,8 @@ from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_di
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gtsmr import (
     ANNUAL_EPW_ID,
     DAF_ID,
@@ -47,8 +53,15 @@ from pmp_toolkit.methods.gtsmr import (
     standard_durations,
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate, fit_candidate_envelope
-from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
+from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    FactorRoute,
+    assess_with_rules,
+    calculate_candidate,
+    fit_candidate_envelope,
+)
+from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic, stage_synthetic_gsdm
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
 
@@ -62,6 +75,7 @@ def install_fixture(
     interpolation: AreaInterpolation = AreaInterpolation.LINEAR_AREA,
     missing: bool = False,
     shifted: bool = False,
+    taf_values: tuple[float, float, float, float] = (1.0, 1.0, 1.5, 1.5),
 ) -> tuple[TrustedIndex, Registry]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     staged = tmp_path / "staged"
@@ -116,7 +130,7 @@ def install_fixture(
         (ANNUAL_EPW_ID, "mm", (30, 50, 70, 90)),
         (WINTER_EPW_ID, "mm", (41.15, 41.15, 41.15, 41.15)),
         (DAF_ID, "dimensionless", (0.8, 0.8, 0.8, 0.8)),
-        (TAF_ID, "dimensionless", (1.0, 1.0, 1.5, 1.5)),
+        (TAF_ID, "dimensionless", taf_values),
     )
     for identifier, units, values in () if profile == "gtsmr" else grids:
         path = f"resources/{identifier}.tif"
@@ -129,9 +143,9 @@ def install_fixture(
         # A slightly larger grid extent keeps the polygon covered while changing the affine.
         if identifier == DAF_ID and shifted:
             grid = np.full((3, 3), 0.8, dtype=np.float64)
-            origin = from_origin(139.999, -29.999, 0.005, 0.005)
+            origin = Affine(0.005, 0, 139.999, 0, -0.005, -29.999)
         else:
-            origin = from_origin(140, -30, 0.005, 0.005)
+            origin = Affine(0.005, 0, 140, 0, -0.005, -30)
         with rasterio.open(
             staged / path,
             "w",
@@ -465,3 +479,242 @@ def test_cli_native_coverage_refusal(tmp_path: Path, capsys: pytest.CaptureFixtu
     row = json.loads(capsys.readouterr().out)["rows"][0]
     assert row == {"line": 1, "exit_code": 7, **error}
     assert "candidate" not in row
+
+
+def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
+    # Node the parent at the endpoints of the shared edge before area projection.
+    parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"
+    north = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140 {split},140 -30))"
+    south = f"POLYGON ((140 {split},140.01 {split},140.01 -30.01,140 -30.01,140 {split}))"
+    return parent, (("north", north), ("south", south))
+
+
+def _geodetic_area(top: float, bottom: float) -> float:
+    # Independent GRS80 polygon-area check on the small synthetic rectangles.
+    # Split each horizontal edge into 100 equal segments to follow parallels.
+    longitudes = [140 + i * 0.01 / 100 for i in range(101)]
+    area, _ = Geod(ellps="GRS80").polygon_area_perimeter(
+        longitudes + list(reversed(longitudes)), [top] * 101 + [bottom] * 101
+    )
+    return abs(area) / 1e6
+
+
+def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Path) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    registries = RegistrySet((registry,))
+    parent, children = _partition(-30.004)
+    depth = SelectedGrossDepth(86400, 100, "synthetic historical")
+    result = distribute_from_registry(
+        registries,
+        depth,
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        normalization_reference="synthetic conservative comparison",
+    )
+    assert result.catchment.native_mean.mean == 1.25
+    assert result.catchment.native_mean.centre_count == 4
+    assert [receipt.native_mean.mean for _, receipt in result.subareas] == [1, 1.5]
+    assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 2]
+    assert result.shared_boundary_centre_excess == 0
+    assert result.catchment.native_mean.resource == registry.reference(TAF_ID)
+    for _, receipt in result.subareas:
+        assert receipt.native_mean.resource == result.catchment.native_mean.resource
+        assert receipt.native_mean.crs == "EPSG:4283"
+        assert receipt.geometry.area_method == "equal_area_9473_segmentized_v1"
+        assert receipt.geometry.geometry_sha256 is not None
+        assert receipt.native_mean.valid_count == receipt.native_mean.centre_count
+    distribution = result.distribution
+    assert [row.raw_depth_mm for row in distribution.subareas] == [80, 120]
+    # Independent physical integration, splitting at the raster cell-row
+    # boundary. The southern subarea covers a fraction of the northern row.
+    north = _geodetic_area(-30, -30.004)
+    middle = _geodetic_area(-30.004, -30.005)
+    south = _geodetic_area(-30.005, -30.01)
+    expected_raw = 1000 * (80 * north + 120 * (middle + south))
+    expected_target = 100_000 * (north + middle + south)
+    assert distribution.raw_volume_m3 == pytest.approx(expected_raw, rel=1e-6)
+    assert distribution.target_volume_m3 == pytest.approx(expected_target, rel=1e-6)
+    assert distribution.raw_volume_imbalance_m3 > 0
+    assert distribution.normalized_volume_m3 == pytest.approx(distribution.target_volume_m3, rel=1e-12)
+    for row, shared, (_, receipt) in zip(distribution.subareas, result.gross_subareas, result.subareas, strict=True):
+        assert shared.identifier == row.identifier
+        assert shared.geometry_sha256 == receipt.geometry.geometry_sha256
+        assert shared.area_km2 == row.area_km2
+        assert shared.raw_depth_mm == pytest.approx(row.raw_depth_mm)
+        assert shared.gross_depth_mm == pytest.approx(row.normalized_depth_mm)
+        assert shared.raw_volume_mm_km2 * 1000 == pytest.approx(row.raw_volume_m3)
+        assert shared.gross_volume_mm_km2 * 1000 == pytest.approx(row.normalized_volume_m3)
+        assert shared.climate_factor == 1
+    replay = distribute_from_registry(
+        registries,
+        SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%"),
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        expected_catchment_taf=result.catchment.native_mean,
+        normalization_reference="synthetic conservative comparison",
+    )
+    assert replay.distribution.raw_volume_m3 == pytest.approx(1.25 * distribution.raw_volume_m3)
+    assert replay.distribution.normalized_volume_m3 == pytest.approx(1.25 * distribution.target_volume_m3)
+    for historical, scenario in zip(result.gross_subareas, replay.gross_subareas, strict=True):
+        assert scenario.climate_factor == 1
+        assert scenario.gross_depth_mm == pytest.approx(1.25 * historical.gross_depth_mm)
+    for changed in (
+        replace(result.catchment.native_mean, mean=1.5),
+        replace(result.catchment.native_mean, coverage="partial"),
+        replace(result.catchment.native_mean, nodata_count=1),
+        replace(result.catchment.native_mean, boundary_rule="strict contains"),
+    ):
+        with pytest.raises(ValueError, match="receipt does not match"):
+            distribute_from_registry(
+                registries,
+                depth,
+                catchment_wkt=parent,
+                subareas=children,
+                crs="EPSG:4283",
+                expected_catchment_taf=changed,
+            )
+
+
+def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    registries = RegistrySet((registry,))
+    depth = SelectedGrossDepth(86400, 100, "synthetic")
+    parent, children = _partition(-30.0025)
+    result = distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
+    assert result.shared_boundary_centre_excess == 2
+    assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
+    assert [row.raw_depth_mm for row in result.distribution.subareas] == [80, 100]
+    assert [row.gross_depth_mm for row in result.gross_subareas] == pytest.approx([80, 100])
+    assert all(row.normalisation_factor == row.climate_factor == 1 for row in result.gross_subareas)
+    with pytest.raises(ValueError, match="cover the parent"):
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children[:1], crs="EPSG:4283")
+    with pytest.raises(ValueError, match="overlap"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=parent, subareas=children + (("whole", parent),), crs="EPSG:4283"
+        )
+    with pytest.raises(PackError, match="CRS"):
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326")
+    parent, children = _partition(-30.001)
+    with pytest.raises(RasterCoverageError, match="No native"):
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
+    outside = "POLYGON ((140 -30,140.02 -30,140.02 -30.01,140 -30.01,140 -30))"
+    with pytest.raises(RasterCoverageError, match="outside"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=outside, subareas=(("whole", outside),), crs="EPSG:4283"
+        )
+
+
+@pytest.mark.parametrize("values", [(-9999, 1, 1.5, 1.5), (0.5, 0.5, 0.5, 0.5)])
+def test_spatial_taf_invalid_native_data(tmp_path: Path, values: tuple[float, float, float, float]) -> None:
+    _, registry = install_fixture(
+        tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=values
+    )
+    parent, children = _partition(-30.005)
+    with pytest.raises((RasterCoverageError, ValueError), match="masked|TAF"):
+        distribute_from_registry(
+            RegistrySet((registry,)),
+            SelectedGrossDepth(86400, 100, "synthetic"),
+            catchment_wkt=parent,
+            subareas=children,
+            crs="EPSG:4283",
+        )
+
+
+def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
+    _, registry = install_fixture(
+        tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=(1, 1.25, 1.5, 2)
+    )
+    registries = RegistrySet((registry,))
+    depth = SelectedGrossDepth(86400, 100, "synthetic")
+    west = "(140 -30,140.004 -30,140.004 -30.01,140 -30.01,140 -30)"
+    east = "(140.006 -30,140.01 -30,140.01 -30.01,140.006 -30.01,140.006 -30)"
+    result = distribute_from_registry(
+        registries,
+        depth,
+        catchment_wkt=f"MULTIPOLYGON (({west}),({east}))",
+        subareas=(("west", f"POLYGON ({west})"), ("east", f"POLYGON ({east})")),
+        crs="EPSG:4283",
+    )
+    assert result.catchment.native_mean.centre_count == 4
+    assert result.catchment.native_mean.mean == 1.4375
+    assert [receipt.native_mean.mean for _, receipt in result.subareas] == [1.25, 1.625]
+    assert [row.raw_depth_mm for row in result.distribution.subareas] == pytest.approx(
+        [100 * 1.25 / 1.4375, 100 * 1.625 / 1.4375]
+    )
+    assert result.shared_boundary_centre_excess == 0
+    # Exclude the northwest native centre using a hole fully within its cell.
+    polygon = (
+        "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30),"
+        "(140.002 -30.002,140.003 -30.002,140.003 -30.003,140.002 -30.003,140.002 -30.002))"
+    )
+    hole = distribute_from_registry(
+        registries, depth, catchment_wkt=polygon, subareas=(("whole", polygon),), crs="EPSG:4283"
+    )
+    assert hole.catchment.native_mean.centre_count == 3
+    assert hole.catchment.native_mean.mean == pytest.approx((1.25 + 1.5 + 2) / 3)
+    assert hole.distribution.subareas[0].raw_depth_mm == 100
+    assert hole.distribution.raw_volume_imbalance_m3 == 0
+
+def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
+    root = tmp_path / "installed"
+    _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
+    _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
+    zones_work = tmp_path / "zones"
+    zones_work.mkdir()
+    stage_synthetic(zones_work / "staged", "0.1.0-synthetic.1")
+    index, archive = make_pack(zones_work / "staged", zones_work)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(trusted, archive, root)
+    zones = Registry(root, trusted, allow_synthetic=True)
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    resolved = resolve_catchment(geometry)
+    assert resolved.geometry is not None
+    west, south, east, north = resolved.geometry.bounds
+    season = Season(SeasonKind.ANNUAL)
+    rule = ZoneRule(
+        Method.GTSMR,
+        season,
+        "coastal",
+        box(west - 100, south - 100, east + 100, north + 100),
+        box(west - 200, south - 200, east + 200, north + 200),
+        (86400,),
+        1,
+        100,
+        0,
+        zones.reference(DATASET),
+    )
+    # The GTSMR fixture's minimum area is 1 km²; this source polygon is larger.
+    assert 1 < resolved.area_km2 < 100
+    request = AssessmentRequest(geometry, methods=(Method.GTSMR,), seasons=(season,), durations_s=(86400,))
+    options = {(Method.GTSMR, season, "coastal"): CandidateOptions(FactorRoute.NATIVE, "invented")}
+    registries = RegistrySet((numeric, spatial, zones))
+    run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
+    (case,) = run.result.cases
+    assert case.applicability is Applicability.APPLICABLE
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert case.availability is Availability.READY
+    assert case.depths[0].adopted_mm is None
+    assert case.resources[0] == rule.resource
+    assert {resource.resource_id for resource in case.resources} == {
+        DATASET,
+        resource_id(TableKind.COASTAL_ANNUAL),
+        ANNUAL_EPW_ID,
+        DAF_ID,
+        TAF_ID,
+    }
+    ((_, candidate),) = run.candidates
+    assert candidate.gtsmr is not None
+    assert candidate.options.zone == "coastal"
+    assert tuple(mean.centre_count for mean in candidate.gtsmr.grid_means) == (4, 4, 4)
+    assert candidate.catchment == run.catchment
+    refused = assess_with_rules(
+        request, RegistrySet((numeric, zones)), (rule,), qualification_reference="invented", case_options=options
+    )
+    assert refused.result.cases[0].availability is Availability.MISSING
+    assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert refused.result.cases[0].depths == ()

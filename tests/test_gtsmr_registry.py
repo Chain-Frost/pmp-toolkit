@@ -267,9 +267,10 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
     assert json.loads(report.manifest_json)["record"]["run"] == json.loads(json.dumps(asdict(native)))
     nan_grid = replace(native.gtsmr.grid_means[0], nodata=float("nan"))
     nan_run = replace(native, gtsmr=replace(native.gtsmr, grid_means=(nan_grid, *native.gtsmr.grid_means[1:])))
-    assert json.loads(candidate_report_data(nan_run).manifest_json)["record"]["run"]["gtsmr"]["grid_means"][0][
-        "nodata"
-    ] == "nan"
+    assert (
+        json.loads(candidate_report_data(nan_run).manifest_json)["record"]["run"]["gtsmr"]["grid_means"][0]["nodata"]
+        == "nan"
+    )
 
     manual = AssessmentRequest(
         ManualCatchment(native.catchment.area_km2),

@@ -159,7 +159,8 @@ def main() -> None:
                 "-c",
                 "import runoff_routing, sysconfig; "
                 "from importlib.metadata import version; from pathlib import Path; from decimal import Decimal; "
-                "assert Path(runoff_routing.__file__).resolve().is_relative_to(Path(sysconfig.get_path('purelib'))); "
+                "assert Path(runoff_routing.__file__).resolve().is_relative_to("
+                "Path(sysconfig.get_path('purelib')).resolve()); "
                 "from runoff_routing.rorb_codec import parse_direct_design_stm, parse_design_stm; "
                 "from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_rorb_stm; "
                 "direct = GrossStorm('smoke', 'historical', 'receipt', (0, 450), "

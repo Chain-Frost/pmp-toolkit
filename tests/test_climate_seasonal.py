@@ -3,7 +3,15 @@ from typing import cast
 
 import pytest
 
-from pmp_toolkit.core.models import DepthEstimate, Method, PackReference, RawDepth, ResourceReference, Season, SeasonKind
+from pmp_toolkit.core.models import (
+    DepthEstimate,
+    Method,
+    PackReference,
+    RawDepth,
+    ResourceReference,
+    Season,
+    SeasonKind,
+)
 from pmp_toolkit.data.raster import NativePointMean
 from pmp_toolkit.methods.gsdm.engine import (
     ANNUAL_EPW_ID,

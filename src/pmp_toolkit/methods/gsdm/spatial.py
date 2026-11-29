@@ -28,6 +28,11 @@ from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from .dda import GsdmError, LoadedDda, finite_number, positive_number, validate_duration
 from .engine import GsdmDepth, calculate_gsdm, calculate_manual
 
+TEMPLATE_RESOURCE_ID = "gsdm.spatial-template"
+TEMPLATE_SCHEMA_ID = "gsdm.spatial-template-v1"
+TABLE2_RESOURCE_ID = "gsdm.table2"
+TABLE2_SCHEMA_ID = "gsdm.table2-v1"
+
 _M2_PER_KM2 = 1_000_000
 DepthSource = Literal["table2", "dda", "empty"]
 
@@ -196,7 +201,7 @@ class Table2Row:
 
 @dataclass(frozen=True, slots=True)
 class Table2Depths:
-    """Explicit initial mean depths for one duration, not a prepared-resource decoder."""
+    """Explicit initial mean depths for one duration, optionally registry-bound."""
 
     duration_s: int
     rows: tuple[Table2Row, ...]
@@ -442,6 +447,17 @@ def calculate_spatial(
         raise GsdmError("Table 2 duration does not match the estimate")
     if not {row.ellipse_id for row in table2.rows} <= {item.identifier for item in template.ellipses}:
         raise GsdmError("Table 2 includes an unknown template ellipse")
+    if (template.resource is None) != (table2.resource is None):
+        raise GsdmError("template and Table 2 must both be registry-bound or both explicit")
+    if template.resource is not None and table2.resource is not None:
+        if (
+            template.resource.resource_id != TEMPLATE_RESOURCE_ID
+            or template.resource.resource_schema != TEMPLATE_SCHEMA_ID
+            or table2.resource.resource_id != TABLE2_RESOURCE_ID
+            or table2.resource.resource_schema != TABLE2_SCHEMA_ID
+            or template.resource.pack != table2.resource.pack
+        ):
+            raise GsdmError("incorrect bound spatial resource identities")
     resources = tuple(dict.fromkeys((*estimate.resources, template.resource, table2.resource)))
     references = tuple(item for item in resources if item is not None)
     if any(item.pack.pack_version != dda.reference.pack.pack_version for item in references):

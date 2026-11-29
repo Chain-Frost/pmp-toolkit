@@ -123,3 +123,56 @@ large-grid performance are not part of this initial increment.
   publication of those rows.
 - Confirm the common subarea/provenance shape with #14/#17/#18 and add
   targeted installed GIS-wheel and independent numerical/geometry validation.
+
+
+## Prepared resources (proposed v1 handoff)
+
+The two JSON resources are resolved with the existing Registry's pinned
+manifest, source notice, hash and admission checks. They belong to the
+same selected GSDM pack; no raw source files are read. The decoders and
+synthetic fixtures are implemented; final source-specific producer
+agreement and source admission remain outstanding.
+
+- gsdm.spatial-template / gsdm.spatial-template-v1, manifest units m.
+  Top-level keys schema, coordinate_units ("m"), anchor_evidence (nonblank
+  text describing the source-defined local origin and scale), contours
+  (ordered array). Each contour has ellipse_id, nominal_area_km2 and
+  coordinates (explicitly closed array of [x,y] metre pairs). Nominal areas
+  increase independently of actual geometric areas. Validate topology and
+  nesting; preserve nonconcentric offsets. No ellipse dimensions inferred.
+- gsdm.table2 / gsdm.table2-v1, manifest units mm. Top-level keys schema
+  and durations (ordered native Figure 4 duration minutes). Each duration
+  has duration_minutes and rows (eight source-ordered ellipse categories).
+  Each row has ellipse_id, smooth_mm, rough_mm. All 176 printed anchors
+  are preserved. The ordered categories must match the first eight template
+  contours. Exact duration selection only. Short durations use combined
+  only if both printed values agree exactly; otherwise refuse. No invented
+  missing outer categories, interpolation, correction or smoothing.
+
+Use load_spatial_resources(registry), then
+loaded.table2.select(estimate.inputs.duration_s) with loaded.template
+in calculate_spatial. Both bound references are retained; explicit manual
+template/table pairs remain available for synthetic or worksheet work.
+
+## Conservative grid arrays
+
+Use GridSpec(west, north, x_resolution, y_resolution, width, height,
+crs=None) and grid_rainfall(result, spec). The default CRS is the result
+output CRS (normally the input file CRS); supply an independent explicit
+CRS if required. The grid is north-up with caller-selected origin,
+resolution in CRS axis units, dimensions and alignment. Each cell is
+transformed via the common area projection convention, clipped to the
+canonical catchment and intersected with the canonical rainfall bands.
+No centroid sampling. Verify coverage and nonoverlap and per-ring,
+raw and gross physical-volume closure. The provisional budget is
+100,000 cells; large-grid performance is not qualified.
+
+The receipt exposes Float64 arrays for full and covered physical area,
+raw and gross volume, raw and gross clipped-cell mean depths and a
+full-cell-equivalent gross depth. Outside-catchment depth is NaN, area
+covered and volume are zero. The full-cell equivalent conserves volume
+if a downstream model applies rainfall across the whole cell; clipped
+means require the corresponding covered area. Do not confuse these
+interpretations. Numeric arrays are read-only and independent of raster
+writing. WP15 can write the selected depth array with the declared CRS,
+extent, alignment and NoData; preserve the area/volume receipt separately.

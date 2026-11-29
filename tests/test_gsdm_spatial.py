@@ -3,6 +3,7 @@
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pyproj import CRS, Transformer
 from shapely.geometry import MultiPolygon, Polygon, box
@@ -14,6 +15,7 @@ from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.gis.catchments import AREA_CRS, ResolvedCatchment, resolve_geometry
 from pmp_toolkit.methods.gsdm.dda import GsdmError, LoadedDda, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
+from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
 from pmp_toolkit.methods.gsdm.spatial import (
     Placement,
     RingInput,
@@ -295,3 +297,50 @@ def test_explicit_placement_crs_is_independent_of_output(dda: LoadedDda) -> None
         calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4202")
     with pytest.raises(ValueError, match="longitude/latitude"):
         fit_template(parent, TEMPLATE, replace(placement, x=500_000, y=5_800_000, crs="EPSG:7844"))
+
+
+def test_clipped_grid_closure(dda: LoadedDda) -> None:
+    parent = parent_box()
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(
+        parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE, scaling=SpatialScaling(250, "target", 1.2, "scenario")
+    )
+    spec = GridSpec(-2000, -2_999_000, 1000, 1000, 4, 3)
+    grid = grid_rainfall(result, spec)
+    assert CRS.from_wkt(grid.crs_wkt).to_epsg() == 9473
+    assert grid.duration_s == 3600
+    assert grid.covered_area_km2.sum() == pytest.approx(4.5)
+    assert grid.gross_volume_mm_km2.sum() == pytest.approx(1350)
+    assert grid.raw_volume_mm_km2.sum() == pytest.approx(result.raw_volume_mm_km2)
+    assert np.allclose(grid.covered_area_km2[0], [0.375, 0.75, 0.75, 0.375])
+    assert np.all(grid.covered_area_km2[2] == 0)
+    assert np.isnan(grid.gross_depth_mm[2]).all()
+    assert np.nansum(grid.full_cell_gross_depth_mm * grid.full_area_km2) == pytest.approx(1350)
+    assert np.nansum(grid.gross_depth_mm * grid.covered_area_km2) == pytest.approx(1350)
+    assert not grid.gross_depth_mm.flags.writeable
+    with pytest.raises(GsdmError, match="grid coverage"):
+        grid_rainfall(result, GridSpec(-500, -2_999_500, 1000, 1000, 1, 1))
+
+
+def test_geographic_grid_with_explicit_output_crs(dda: LoadedDda) -> None:
+    parent = resolve_geometry(box(144.98, -38.007, 145.02, -37.993), "EPSG:7844")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(
+        parent, TEMPLATE, Placement(145, -38, 0, "geographic anchor"), estimate, dda, TABLE, output_crs="EPSG:7855"
+    )
+    grid = grid_rainfall(result, GridSpec(144.97, -37.98, 0.01, 0.01, 6, 4, crs="EPSG:7844"))
+    assert CRS.from_wkt(grid.crs_wkt).to_epsg() == 7844
+    assert grid.covered_area_km2.sum() == pytest.approx(parent.area_km2)
+    assert grid.gross_volume_mm_km2.sum() == pytest.approx(result.gross_volume_mm_km2)
+    assert np.nanmax(grid.full_area_km2) != np.nanmin(grid.full_area_km2)
+
+
+@pytest.mark.parametrize("resolution", [0, -1, True, float("inf"), float("nan")])
+def test_invalid_grid_resolution(resolution: float) -> None:
+    with pytest.raises(GsdmError):
+        GridSpec(0, 0, resolution, 1, 1, 1)
+
+
+def test_grid_budget() -> None:
+    with pytest.raises(GsdmError, match="cell budget"):
+        GridSpec(0, 0, 1, 1, 1001, 1001)

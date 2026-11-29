@@ -19,6 +19,8 @@ PACKAGE_FILES = {
     "methods/gsdm/dda.py",
     "methods/gsdm/engine.py",
     "methods/gsdm/spatial.py",
+    "methods/gsdm/grid.py",
+    "methods/gsdm/spatial_resources.py",
     "methods/gtsmr.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",

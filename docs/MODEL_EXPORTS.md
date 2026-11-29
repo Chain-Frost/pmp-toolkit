@@ -46,7 +46,12 @@ and historical/scenario evidence; retain it and supply its selected depth
 reference. There is no reapplication of normalisation or climate factors.
 The actual synthetic installed TAF provider test carries both native raw
 and explicitly normalized scenario depths through the common consumer to
-both native-format exporters. WP11 method integration follows its acceptance.
+both native-format exporters. The GSDM consumer regression likewise uses
+actual spatial calculations and complete subarea receipts, including native
+projected areas, prescribed filled-contour and partial-intersection volumes,
+raw, adopted-normalised and climate-adjusted stages. Both exporters preserve
+the final gross depths, model/column ordering, wet and dry end intervals and
+physical event volume without reapplying factors.
 
 `prepare_rorb_inputs(storm, model_subarea_order, calculation_increments)`
 prepares arguments for the canonical PyRORB DESIGN codecs, without importing
@@ -216,7 +221,7 @@ Historical readback and retained upstream evidence:
 Both RORB STM and TUFLOW BC data CSV are bounded format adapters. Retain the
 original event, exact spatial/model association and source receipts; the
 export does not certify engineering applicability or model execution.
-WP11's concrete method-result integration follows its acceptance; the shared
-spatial consumer is already exercised through the merged WP12 provider.
+The shared spatial consumer is exercised through actual WP11 GSDM receipts
+and the merged WP12 provider.
 Gridded NetCDF and other formats remain deferred. No PMF certification or
 loss/runoff claim.

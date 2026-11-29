@@ -225,6 +225,50 @@ depths from the explicitly normalized candidate and preserve the actual
 selected target volume, raw imbalance and normalization factor. Neither
 path claims engineering adoption.
 
+## GSDM rings and spatial grids
+
+```python
+from pmp_toolkit.gsdm_reporting import (
+    gsdm_grid_report_data,
+    gsdm_spatial_report_data,
+    write_gsdm_geopackage,
+    write_gsdm_geotiff,
+)
+from pmp_toolkit.gsdm_plotting import gsdm_grid_figure, gsdm_spatial_figure
+
+spatial = gsdm_spatial_report_data(spatial_result, event_reference="storm-1", subareas=subareas)
+grid = gsdm_grid_report_data(gridded_result, spatial_result, event_reference="storm-1")
+word_path.write_bytes(render_docx(report, appendices=(spatial.appendix, grid.appendix)))
+write_gsdm_geopackage(spatial_result, Path("storm-1.gpkg"), event_reference="storm-1", output_crs="EPSG:4283")
+write_gsdm_geotiff(grid, Path("storm-1.tif"))
+ring_figure = gsdm_spatial_figure(spatial_result, event_reference="storm-1")
+grid_figure = gsdm_grid_figure(grid, field="full_cell_gross_depth_mm")
+```
+
+The spatial adapter retains original typed results, prescribed and physical
+ring areas, source and spatial-area estimates, raw ring depths/volumes, explicit
+normalization and climate scaling, adoption evidence and resource identities.
+`rings_csv`, `subareas_csv` and `manifest_json` remain independent of DOCX.
+Empty rings retain missing depth and null geometry instead of becoming zeros.
+Subarea receipts have no duration field: report checks establish their recorded
+IDs, factors, areas and volumes, not an independently verified event association.
+
+The grid adapter retains all seven original float64 arrays. `cells_csv` and
+`manifest_json` preserve their full precision, with missing depths represented
+as empty CSV values and JSON nulls. Its DOCX appendix is a compact grid summary.
+The explicit spatial parent is checked for duration/scaling and area/volume
+agreement; matching totals do not independently prove geometry or event identity.
+
+GeoTIFF uses lossless float64 encoding of full-cell area, covered-cell area,
+raw volume, gross volume, raw covered-cell depth, gross covered-cell depth and
+full-cell-equivalent gross depth. Original row order, north-up affine transform
+and CRS are unchanged. NaN marks absent depths; meaningful outside-catchment
+area and zero-volume values remain present. There is no raster reprojection,
+resampling or downcast. GeoPackage contains `gsdm_rings`, `gsdm_contours` and
+`gsdm_catchment`; output CRS changes coordinates without recalculating physical
+areas or rainfall. Both writers refuse overwrite. Maps return editable
+Matplotlib Figures, preserve holes and explicitly label stage and output CRS.
+
 ## Climate and seasonal results
 
 The climate consumer accepts the canonical `ScenarioDepth` or
@@ -325,11 +369,25 @@ actual synthetic model outputs and an inventory with file hashes and
 dependency versions. The longer integrated specimen intentionally retains
 the complete adapter evidence rather than suppressing it for pagination.
 
-GSDM ring/grid report, map, GeoPackage and GeoTIFF consumers are being qualified
-separately against #44. Their integration into this reporting branch remains
-conditional on acceptance of that spatial workpack, including its geographic
-partition correction. Existing GTSMR, climate, seasonal and temporal consumers
-do not require that unmerged implementation.
+With the `gis,reports,plots` extras installed, create the separate spatial
+inspection specimen in another new directory:
+
+```sh
+python -m scripts.preview_spatial_reports /path/to/new/spatial-word-review
+```
+
+Run the command from the repository root. This uses an explicitly synthetic
+GSDM catchment with a hole, an empty inner
+ring, two subareas and a 48-cell grid. It writes `spatial.docx`, editable-derived
+SVG/PNG maps, all canonical CSV/JSON records, a seven-band GeoTIFF, a three-layer
+GeoPackage and an inventory with hashes. Reopening checks cover page geometry,
+all table/figure extents and captions; GIS and CSV checks compare directly to
+the original numerical arrays and records. No source qualification is rerun.
+
+GSDM ring/grid reports, maps, GeoPackage and GeoTIFF consume the corrected
+spatial head from #44. The integrated reporting candidate retains both branch
+histories; the coordinator controls main merge ordering. Existing GTSMR,
+climate, seasonal and temporal consumers remain independent of GIS execution.
 
 The corporate template is not required to generate the standard-style report.
 Automated checks reopen DOCX files, inspect style inheritance, caption order,

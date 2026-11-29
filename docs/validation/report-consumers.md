@@ -16,6 +16,9 @@ required solely for these reporting changes.
   clocks, dry intervals, precision and optional physical areas/volumes.
 - Editable GTSMR maps, explicit CRS/stage and raw diagnostic versus normalized
   candidate use. Source shapes and physical numerical attributes remain separate.
+- Canonical GSDM ring, subarea and spatial-grid appendices, editable maps,
+  three-layer GeoPackage and lossless seven-band float64 GeoTIFF. Missing and
+  empty spatial results, explicit scaling and parent associations remain visible.
 - Gross-storm model provenance with exact STM/TUFLOW payload hashes, source
   IDs/model mappings, PyRORB versions and physical clocks. The low-level export
   receipt lacks independent parent-target verification and is labelled diagnostic.
@@ -25,13 +28,18 @@ required solely for these reporting changes.
 
 ## Automated evidence
 
-The reporting increment on main `7949789dce3504ba9a29f38ab75e7dc34919bb21`
-passed **331 source tests with zero skips** on Linux Python **3.11.18**.
-Ruff lint/format and strict Pyright passed after correcting three narrow
-third-party typing annotations in the new layout test. The independent review
+The unblocked reporting increment first passed 331 source tests. The combined
+candidate, reconciled with main `7a54ec42b29a2acc8b4645e2da675b07904ca8c3`
+and accepted #44 `3eff0f362852382e529273c4e40c9c60eb290183`, passed
+**436 source tests with zero skips** on Linux Python **3.11.18**. Ruff
+lint/format passed (104 files); strict Pyright reported zero errors, warnings
+or informations. Two upstream Rasterio affine deprecation warnings occurred
+in GeoTIFF output tests. Three narrow third-party typing annotations in the
+new layout test preserve strict checking without suppressing whole tests.
+The independent review
 identified a mixed-case scenario DOCX section that could imply a shared computed
 status. Separate case sections and a standalone-DOCX regression resolved it.
-No scientific numerical implementation changed.
+No scientific numerical implementation was added or changed by reporting.
 
 The tests compare reports to actual canonical values, reopen generated DOCX,
 inspect unmodified built-in style definitions and caption inheritance, check
@@ -47,25 +55,32 @@ after the final candidate is frozen.
 
 ## GSDM dependency evidence
 
-The ring/grid consumers were implemented in a separate validation worktree
-against #44 at `413299ebad95f44fa37a51602ae0e1cf47492e7b`. Twelve spatial
-report/output tests (eight GSDM plus four GTSMR) passed on Python 3.11.18,
-including independent review execution. These checks cover canonical ring and
+The ring/grid consumers were first developed against the earlier #44 API,
+then reconciled with accepted head `3eff0f362852382e529273c4e40c9c60eb290183`
+and integrated into #45. The corrected dependency's bounded technical
+acceptance is recorded in the
+[spatial receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/13#issuecomment-7258004080).
+Twelve spatial report/output tests (eight GSDM plus four GTSMR) passed on
+Python 3.11.18, including independent review execution. These checks cover canonical ring and
 cell ordinates, empty rings, explicit parent association, lossless float64
 GeoTIFF bands/masks/affine/CRS, GeoPackage attributes and coordinate-only output
 CRS changes, and editable diagnostic plots. Two Rasterio affine deprecation
 warnings were observed. No test skips or source data requalification occurred.
 
-This is conditional consumer evidence only. It does not resolve #44's open
-geographic partition finding or permit integration before that dependency is
-accepted. Reconcile the prepared consumers with the accepted spatial head and
-run their bounded output checks on the integrated candidate; preserve the
-existing scientific receipts.
+The same bounded checks passed against the corrected dependency, whose
+consumed dataclass interfaces are unchanged. Its accepted geometry correction
+is preserved without modification. See [the GSDM consumer record](gsdm-report-consumers.md)
+for output contracts and the limits of caller-supplied parent associations.
+Main-branch merge ordering belongs to the coordinator. Existing scientific
+receipts remain applicable; reporting does not repeat their qualification.
 
 ## Remaining Word inspection
 
-Run `python scripts/preview_reports.py NEW_DIRECTORY` to create the actual
-synthetic report specimens and their machine records. Inspect both documents
+Run `python scripts/preview_reports.py NEW_DIRECTORY` and
+`python -m scripts.preview_spatial_reports ANOTHER_NEW_DIRECTORY` from the
+repository root to create the actual synthetic report specimens and their
+machine records. The spatial command uses module execution so its sibling
+synthetic-pack helper imports correctly. Inspect all three documents
 in Microsoft Word for pagination, line wrapping, table headings, caption
 placement, clipping and legibility. Modify the two caption styles separately
 and apply a corporate template later when one is available. Automated reopening

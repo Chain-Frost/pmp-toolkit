@@ -1,0 +1,78 @@
+name: WP13 ARR source verification (one-off)
+on:
+  push:
+    branches: [validation/wp13-arr-source]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 7e396da9387f61890039454ba607b6797db22816
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.11"
+      - name: Retrieve publisher source and verify the reviewed source edition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install "pypdf>=5,<7" --quiet
+          work="$(mktemp -d)"
+          export ARR_PDF="$work/ARR_190514_Book1_V4.2.pdf"
+          trap 'rm -rf "$work"' EXIT
+          curl --fail --location --retry 2 --connect-timeout 15 --max-time 90 --output "$ARR_PDF" https://www.arr-software.org/pdfs/ARR_190514_Book1_V4.2.pdf
+          python - <<'PY'
+          import hashlib, json, os, re
+          from pathlib import Path
+          from pypdf import PdfReader
+          path = Path(os.environ["ARR_PDF"])
+          print("Original PDF SHA256", hashlib.sha256(path.read_bytes()).hexdigest(), "bytes", path.stat().st_size)
+          reader = PdfReader(path)
+          assert len(reader.pages) == 192
+          pages = [reader.pages[i].extract_text(extraction_mode="layout") for i in (1, 180, 181, 189)]
+          notice, endpoints, projections, rates = pages
+          assert "Creative Commons Attribution 4.0" in notice
+          assert "Table 1.6.1" in endpoints and "Table 1.6.2" in projections and "6.8. References" in rates
+          def compact(text):
+              return re.sub(r"\s+", " ", text).strip()
+          number = r"(\d+(?:\.\d+)?)"
+          triple = number + r"\s*\(\s*" + number + r"\s*[-–−]\s*" + number + r"\s*\)"
+          interior = re.findall(number + r"\s*hour\s+" + triple, rates)
+          assert len(interior) == 8, f"Interior rows found: {len(interior)}"
+          # Extract endpoint classes from the separately printed Table 1.6.1.
+          # Match all displayed numbers on the central and likely-range lines.
+          assert re.search(r"\b15\b.{0,100}\b8\b", endpoints, re.S)
+          assert re.search(r"7\s*[-–]\s*28.{0,100}2\s*[-–]\s*15", endpoints, re.S)
+          rows = [{"duration_s": 3600, "lower": 7.0, "central": 15.0, "upper": 28.0}]
+          rows.extend({"duration_s": int(float(d)*3600), "lower": float(lo), "central": float(c), "upper": float(hi)} for d,c,lo,hi in interior)
+          rows.append({"duration_s":86400,"lower":2.0,"central":8.0,"upper":15.0})
+          cells = re.findall(triple, projections)
+          assert len(cells) == 12, f"Projection cells found: {len(cells)}"
+          horizons = [(2021,2040),(2041,2060),(2081,2100)]
+          ssps = ["SSP1-2.6","SSP2-4.5","SSP3-7.0","SSP5-8.5"]
+          assert all(s in compact(projections) for s in ssps)
+          table = [{"ssp": s, "horizon":{"start_year":h[0],"end_year":h[1]}, "lower_c":float(lo),"central_c":float(c),"upper_c":float(hi)} for (h,s),(c,lo,hi) in zip(((h,s) for h in horizons for s in ssps),cells,strict=True)]
+          from pmp_toolkit.rainfall.climate import Evidence, HistoricalDepth, DepthStage, Period, RateChoice, TemperatureChoice, calculate_scenario
+          from pmp_toolkit.rainfall.scenario_data import decode_rates, decode_projections
+          from pmp_toolkit.core.models import DepthEstimate, Method, Season, SeasonKind
+          evidence = Evidence("ARR v4.2 source verification","v4.2")
+          rate_payload={"rows":rows}
+          temp_payload={"reference_period":{"start_year":1961,"end_year":1990},"rows":table}
+          rate_table=decode_rates(rate_payload,evidence)
+          temp_table=decode_projections(temp_payload,evidence)
+          def digest(payload):
+              return hashlib.sha256((json.dumps(payload,sort_keys=True,indent=2,ensure_ascii=False,allow_nan=False)+"\n").encode()).hexdigest()
+          print("Rate candidate SHA256",digest(rate_payload),"rows",len(rows))
+          print("Projection candidate SHA256",digest(temp_payload),"rows",len(table))
+          baseline=HistoricalDepth("example",Method.GTSMR,Season(SeasonKind.ANNUAL),DepthEstimate(86400,adjusted_mm=300),DepthStage.ADJUSTED,Period(1961,1990),evidence)
+          warming=temp_table.warming("example","SSP2-4.5",Period(2081,2100),TemperatureChoice.CENTRAL,baseline_offset_c=0)
+          result=calculate_scenario(baseline,warming,rate_table,RateChoice.CENTRAL,development_only=True)
+          assert round(result.depth_mm)==361
+          print("Published equation anchor passed; no payload uploaded or admission inferred")
+          PY
+        env:
+          PYTHONPATH: src

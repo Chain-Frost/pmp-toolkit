@@ -179,7 +179,13 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> 
     assert dda.reference.pack == loaded.template.resource.pack
     parent = resolve_geometry(box(-150, -3_000_150, 150, -2_999_850), "EPSG:9473")
     inputs = GsdmInput(
-        parent.area_km2, 3600, 21600, "synthetic area", "synthetic limit", Moisture(1, "fixture"), Elevation(1, "fixture")
+        parent.area_km2,
+        3600,
+        21600,
+        "synthetic area",
+        "synthetic limit",
+        Moisture(1, "fixture"),
+        Elevation(1, "fixture"),
     )
     estimate = calculate_gsdm(inputs, dda)
     result = calculate_spatial(

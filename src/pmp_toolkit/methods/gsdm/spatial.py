@@ -458,6 +458,7 @@ def calculate_spatial(
             or table2.resource.resource_id != TABLE2_RESOURCE_ID
             or table2.resource.resource_schema != TABLE2_SCHEMA_ID
             or template.resource.pack != table2.resource.pack
+            or template.resource.pack != dda.reference.pack
         ):
             raise GsdmError("incorrect bound spatial resource identities")
     resources = tuple(dict.fromkeys((*estimate.resources, template.resource, table2.resource)))
@@ -520,7 +521,9 @@ def calculate_spatial(
     )
     finite_number(result.gross_volume_mm_km2, "gross volume")
     if scaling.adopted_depth_mm is not None:
-        require_closure(result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume")
+        require_closure(
+            result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume"
+        )
     return result
 
 
@@ -558,5 +561,7 @@ def aggregate_subareas(
         result.normalised_volume_mm_km2,
         "normalised subarea volume",
     )
-    require_closure(fsum(item.gross_volume_mm_km2 for item in depths), result.gross_volume_mm_km2, "gross subarea volume")
+    require_closure(
+        fsum(item.gross_volume_mm_km2 for item in depths), result.gross_volume_mm_km2, "gross subarea volume"
+    )
     return tuple(depths)

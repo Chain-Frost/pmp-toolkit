@@ -89,7 +89,9 @@ def _rows(
         ):
             result.append(ReportDepthRow(record_id, calculation, review, duration, stage, None, value))
         if rounded is not None:
-            result.append(ReportDepthRow(record_id, calculation, review, duration, "candidate_rounded", None, rounded[duration]))
+            result.append(
+                ReportDepthRow(record_id, calculation, review, duration, "candidate_rounded", None, rounded[duration])
+            )
     if not durations:
         result.append(ReportDepthRow(record_id, calculation, review, None, "no_estimate", None, None))
     return tuple(result)

@@ -132,6 +132,30 @@ def main() -> None:
         help_output = subprocess.check_output([cli, "--help"], cwd=workdir, env=env, text=True)
         if version_output != f"pmp-toolkit {installed_version}" or "usage: pmp-toolkit" not in help_output:
             raise RuntimeError("Installed console script returned unexpected output")
+        # The base wheel above must remain usable without document or plotting libraries.
+        subprocess.run(
+            [
+                python, "-I", "-m", "pip", "--isolated", "install", "--no-index",
+                "--find-links", wheelhouse, f"{wheel}[reports]",
+            ],
+            cwd=workdir,
+            check=True,
+        )
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-c",
+                "from io import BytesIO; from docx import Document; "
+                "from pmp_toolkit.core.models import AssessmentRequest, AssessmentResult, ManualCatchment; "
+                "from pmp_toolkit.reporting import assessment_report_data, render_docx; "
+                "result = AssessmentResult(AssessmentRequest(ManualCatchment(1.0)), (), 'synthetic'); "
+                "document = Document(BytesIO(render_docx(assessment_report_data(result)))); "
+                "assert any('No method cases recorded' in p.text for p in document.paragraphs); ",
+            ],
+            cwd=workdir,
+            check=True,
+        )
         print(f"Verified {wheel.name} with Python {sys.version.split()[0]}")
 
 

@@ -198,4 +198,3 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> 
         registry.reference(TABLE2_RESOURCE_ID),
     )
     assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
-

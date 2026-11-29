@@ -132,14 +132,20 @@ def test_unequal_short_columns_preserved_but_refused() -> None:
         catalog.select(900)
 
 
-def stage_spatial(staged: Path, *, bad_units: bool = False, bad_membership: bool = False) -> None:
+def stage_spatial(
+    staged: Path, *, bad_units: bool = False, bad_membership: bool = False, missing_table_area: bool = False
+) -> None:
     stage_synthetic_gsdm(staged, "0.1.0-synthetic.1")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
     template = template_payload()
+    rows = cast(list[dict[str, object]], template["contours"])
+    for row in rows[8:]:
+        row["nominal_area_km2"] = None
     if bad_membership:
-        rows = cast(list[dict[str, object]], template["contours"])
         rows[0]["ellipse_id"] = "wrong-identifier"
+    if missing_table_area:
+        rows[0]["nominal_area_km2"] = None
     for identifier, schema, units, payload in (
         (TEMPLATE_RESOURCE_ID, TEMPLATE_SCHEMA_ID, "km" if bad_units else "m", template),
         (TABLE2_RESOURCE_ID, TABLE2_SCHEMA_ID, "mm", table_payload()),
@@ -157,10 +163,15 @@ def stage_spatial(staged: Path, *, bad_units: bool = False, bad_membership: bool
     manifest_path.write_bytes(json_bytes(manifest))
 
 
-@pytest.mark.parametrize("defect", [None, "units", "membership"])
+@pytest.mark.parametrize("defect", [None, "units", "membership", "missing-table-area"])
 def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> None:
     staged = tmp_path / "staged"
-    stage_spatial(staged, bad_units=defect == "units", bad_membership=defect == "membership")
+    stage_spatial(
+        staged,
+        bad_units=defect == "units",
+        bad_membership=defect == "membership",
+        missing_table_area=defect == "missing-table-area",
+    )
     index, bundle = make_pack(staged, tmp_path)
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"
@@ -173,6 +184,7 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> 
     loaded = load_spatial_resources(registry)
     assert loaded.template.resource is not None
     assert loaded.template.resource == registry.reference(TEMPLATE_RESOURCE_ID)
+    assert all(item.nominal_area_km2 is None for item in loaded.template.ellipses[8:])
     assert loaded.table2.select(3600).resource == registry.reference(TABLE2_RESOURCE_ID)
     assert loaded.distribution == "synthetic"
     dda = load_dda(registry)

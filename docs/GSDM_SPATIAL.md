@@ -135,10 +135,12 @@ agreement and source admission remain outstanding.
 
 - gsdm.spatial-template / gsdm.spatial-template-v1, manifest units m.
   Top-level keys schema, coordinate_units ("m"), anchor_evidence (nonblank
-  text describing the source-defined local origin and scale), contours
+  text describing the chosen local origin and the evidence for the source scale and orientation), contours
   (ordered array). Each contour has ellipse_id, nominal_area_km2 and
-  coordinates (explicitly closed array of [x,y] metre pairs). Nominal areas
-  increase independently of actual geometric areas. Validate topology and
+  coordinates (explicitly closed array of [x,y] metre pairs). Known nominal
+  areas increase independently of actual geometric areas. The eight Table 2
+  contours require printed nominal areas. For outer contours I and J, use
+  null when a printed nominal area is unavailable. Validate topology and
   nesting; preserve nonconcentric offsets. No ellipse dimensions inferred.
 - gsdm.table2 / gsdm.table2-v1, manifest units mm. Top-level keys schema
   and durations (ordered native Figure 4 duration minutes). Each duration

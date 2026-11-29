@@ -65,9 +65,12 @@ def decode_template(value: object) -> SpatialTemplate:
             coords = tuple(_coordinate(point) for point in _array(row["coordinates"], 4, 10001))
             if coords[0] != coords[-1]:
                 raise PackError("Template coordinates must explicitly close")
+            nominal = row["nominal_area_km2"]
             contours.append(
                 TemplateEllipse(
-                    _text(row["ellipse_id"]), Polygon(coords), positive_number(row["nominal_area_km2"], "nominal area")
+                    _text(row["ellipse_id"]),
+                    Polygon(coords),
+                    None if nominal is None else positive_number(nominal, "nominal area"),
                 )
             )
         nominal_areas = tuple(item.nominal_area_km2 for item in contours)
@@ -167,9 +170,13 @@ def load_spatial_resources(registry: Registry) -> LoadedSpatialResources:
         raise PackError("Table 2 must declare mm")
     template = registry.json_lookup(TEMPLATE_RESOURCE_ID, TEMPLATE_SCHEMA_ID, decode_template)
     catalogue = registry.json_lookup(TABLE2_RESOURCE_ID, TABLE2_SCHEMA_ID, decode_table2)
-    ids = tuple(item.identifier for item in template.ellipses)
-    if tuple(row.ellipse_id for row in catalogue.durations[0].rows) != ids[:8]:
+    table_contours = template.ellipses[:8]
+    if tuple(row.ellipse_id for row in catalogue.durations[0].rows) != tuple(
+        item.identifier for item in table_contours
+    ):
         raise PackError("Table 2 categories do not match the first eight ordered template contours")
+    if any(item.nominal_area_km2 is None for item in table_contours):
+        raise PackError("Contours with Table 2 categories require printed nominal areas")
     return LoadedSpatialResources(
         replace(template, resource=registry.reference(TEMPLATE_RESOURCE_ID)),
         replace(catalogue, resource=registry.reference(TABLE2_RESOURCE_ID)),

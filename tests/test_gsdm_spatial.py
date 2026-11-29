@@ -434,4 +434,3 @@ def test_uncalibrated_trace_is_diagnostic_only(dda: LoadedDda) -> None:
     estimate = calculate_gsdm(estimate_input(parent), dda)
     with pytest.raises(GsdmError, match="uncalibrated nominal ellipse area"):
         calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE)
-

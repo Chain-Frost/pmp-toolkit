@@ -261,17 +261,19 @@ def test_parametric_payload_preserves_outer_fit_and_nominal_areas() -> None:
     assert template.ellipses[-1].nominal_area_km2 is None
 
 
-@pytest.mark.parametrize("field,value", [
-    ("center_x_m", True),
-    ("fitted_semi_major_m", -1),
-    ("fitted_semi_minor_m", 100000),
-    ("major_axis_deg", 180),
-    ("nominal_area_km2", 0),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("center_x_m", True),
+        ("fitted_semi_major_m", -1),
+        ("fitted_semi_minor_m", 100000),
+        ("major_axis_deg", 180),
+        ("nominal_area_km2", 0),
+    ],
+)
 def test_parametric_payload_refusals(field: str, value: object) -> None:
     payload = parametric_payload()
     rows = cast(list[dict[str, object]], payload["contours"])
     rows[0][field] = value
     with pytest.raises(PackError):
         decode_parametric_template(payload)
-

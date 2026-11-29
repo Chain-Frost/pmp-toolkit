@@ -188,8 +188,8 @@ def _external(value: object) -> ExternalDomain:
     if role is ZoneRole.WCTAS:
         if any(not 86_400 <= d <= 259_200 for d in durations):
             raise ValueError("WCTas duration outside the documented 24–72 h range")
-    elif not 5 <= low <= high <= 100_000 or any(not 43_200 <= d <= 432_000 for d in durations):
-        raise ValueError("GSAM domain outside the HRS4 area/duration limits")
+    elif not 1 <= low <= high <= 40_000 or any(not 43_200 <= d <= 345_600 for d in durations):
+        raise ValueError("GSAM domain outside the ordinary 2005 guidebook area/duration envelope")
     return ExternalDomain(
         role, Season(SeasonKind(_text(item["season"]))), durations, low, high, _text(item["evidence"])
     )
@@ -237,8 +237,9 @@ def _qualification(value: object) -> Qualification:
     if policy not in (None, DISTANCE_POLICY) or (policy is not None and not controls):
         raise ValueError("Unrecognised or unsupported GSDM distance policy")
     external = tuple(_external(value) for value in _array(item["external_domains"]))
-    if len({(value.role, value.season) for value in external}) != len(external):
-        raise ValueError("Duplicate external applicability domains")
+    keys = [(domain.role, domain.season, d) for domain in external for d in domain.durations_s]
+    if len(set(keys)) != len(keys):
+        raise ValueError("Overlapping external applicability duration domains")
     return Qualification(
         _text(item["review"]),
         None if item["vector_manifest_sha256"] is None else _text(item["vector_manifest_sha256"]),
@@ -552,29 +553,45 @@ def _method_rules(
         )
     # Coastal winter outside SW WA requires special source data. Retain unresolved
     # method/season cases rather than borrowing the SW WA table's duration domain.
+    gsam_regions = {
+        ZoneRole.GSAM_COASTAL: _union((regions[ZoneRole.GSAM_COASTAL], east)),
+        ZoneRole.GSAM_INLAND: _union((regions[ZoneRole.GSAM_INLAND], wa)),
+    }
     for domain in qualification.external_domains:
         if domain.role not in regions:
             raise IncompatibleResource("External domain refers to an unclassified source feature")
-        if domain.role is ZoneRole.GSAM_COASTAL:
-            method, zone, region = Method.GSAM, "coastal", _union((regions[domain.role], east))
-        elif domain.role is ZoneRole.GSAM_INLAND:
-            method, zone, region = Method.GSAM, "inland", _union((regions[domain.role], wa))
+        if domain.role in gsam_regions:
+            zone = "coastal" if domain.role is ZoneRole.GSAM_COASTAL else "inland"
+            method, region = Method.GSAM, gsam_regions[domain.role]
         else:
             method, zone, region = Method.WCTAS, "wctas", regions[domain.role]
-        rules.append(
-            ZoneRule(
-                method,
-                domain.season,
-                zone,
-                region,
-                coverage,
-                domain.durations_s,
-                domain.min_area_km2,
-                domain.max_area_km2,
-                qualification.zone_uncertainty_m,
-                resource,
+        for duration in domain.durations_s:
+            # An unqualified peer GSAM region cannot establish exclusion. Preserve
+            # fully qualified overlaps while excluding only its unknown-only area.
+            domain_coverage = coverage
+            if method is Method.GSAM:
+                for peer, peer_region in gsam_regions.items():
+                    if peer is not domain.role and not any(
+                        candidate.role is peer
+                        and candidate.season == domain.season
+                        and duration in candidate.durations_s
+                        for candidate in qualification.external_domains
+                    ):
+                        domain_coverage = validate_polygon(domain_coverage.difference(peer_region.difference(region)))
+            rules.append(
+                ZoneRule(
+                    method,
+                    domain.season,
+                    zone,
+                    region,
+                    domain_coverage,
+                    (duration,),
+                    domain.min_area_km2,
+                    domain.max_area_km2,
+                    qualification.zone_uncertainty_m,
+                    resource,
+                )
             )
-        )
     return tuple(rules)
 
 

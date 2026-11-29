@@ -25,15 +25,29 @@ before a national assessment can be qualified.
 - BoM GTSMR correction notice (26 May 2004): transition-layer hollow
   symbology is a display correction, not a geometry repair. Preserve the
   original overlaps. HRS8 section 5.3 describes the WA transition with an
-  inland tropical estimate, whereas a reproduced guidebook worksheet refers
-  to a coastal tropical estimate. Do not choose one by feature order.
-- BoM GSAM guide and HRS4: published area/duration limits and regional
-  differences require exact-edition review; the loader accepts separately
-  qualified external method domains rather than assuming that the broad
-  5–100,000 km² and 12–120 h limits apply to every site.
-- WCTas: separate method, published 24–72 h scope; no guessed area threshold
-  or blanket assignment of an unlabelled feature. Both GSAM and WCTas
-  remain external/blocked for calculation even where eligible.
+  inland tropical estimate, whereas the September 2005 corrected guidebook,
+  section 2.1.2 (p. 5) and Worksheet 1 (p. 30), explicitly specify GTSMR
+  Coastal and GSAM Inland. Use that later operational interpretation when
+  the held vector edition and review establish its applicability; do not
+  choose one by feature order. The NSW coastal transition combines GTSMR
+  Coastal and GSAM Coastal.
+- September 2005 guidebook, Table 1.1 (p. 2) and Figure 1.2 (p. 3):
+  ordinary GSAM annual domains span 1–40,000 km² with area-band, state and
+  special-request restrictions; 12 h is an interpolation for areas below
+  1,000 km², and the 72/96 h limits depend on location. Above 40,000 km²
+  requires special request. The loader validates only an outer ordinary
+  envelope of 1–40,000 km² and 12–96 h; the reviewed record must identify
+  the supported common domain of each full semantic region. It must not
+  generalise state-specific limits over an entire GSAM region. Where
+  geography-specific qualification cannot be expressed with the native
+  zones, leave those durations unqualified. No special-request calculation
+  or interpolation is implemented here.
+- WCTas: separate annual method; Table 1.1 identifies southwest Tasmania,
+  3,000 km² and 24–72 h (12 h via interpolation). The loader accepts only
+  explicitly qualified 24–72 h external domains and requires the held
+  method source to establish exact area limits and unlabelled-feature
+  interpretation. Both GSAM and WCTas remain external/blocked for
+  calculation even where eligible.
 
 References: see [SOURCES.md](SOURCES.md), [GIS contract](COMMON_CONTRACTS.md),
 [vector preparation receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/25#issuecomment-7242997588),
@@ -64,7 +78,7 @@ actual resource. The record must include:
 | features | Eight records with integer `fid`, exact `label` (PMP_ZONE), numeric `area` (Area, preserve integer/real type), and reviewed `role` |
 | zone_uncertainty_m | Reviewed nonnegative zone boundary uncertainty |
 | duration_uncertainty_m | Reviewed nonnegative duration boundary uncertainty |
-| wa_tropical_zone | coastal, inland, or null if unresolved |
+| wa_tropical_zone | coastal (2005 guide), inland (older HRS8 interpretation), or null if unresolved |
 | inland_precedence | Explicit reviewed boolean for overlapping ordinary coastal/inland zones |
 | gsdm_controls | Reviewed interior longitude/latitude/band controls, one or more per face; [] if not qualified |
 | gsdm_distance_policy | null or `albers-nearest-adjacent-lines-whole-catchment-bounds-v1` |
@@ -78,6 +92,11 @@ match exactly. External domains are objects with `role`, `season` (annual,
 summer or winter), `durations_s` (unique positive integer seconds),
 `min_area_km2`, `max_area_km2`, and a nonblank `evidence` reference.
 Use only supported source axes; no implicit interpolation of external methods.
+Separate records for a role and season may define different area bounds for
+disjoint duration sets; overlapping durations are refused. Missing peer
+GSAM domains do not establish geographic exclusion. For any area or
+duration needing special BoM material, do not qualify the ordinary record
+as if that material were available.
 
 The source line labels are `3 hour Limit Line`, `6 hour Limit Line`,
 and `30° South Limit Line`. Controls use `longitude`, `latitude` and

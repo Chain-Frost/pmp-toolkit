@@ -235,6 +235,32 @@ def test_national_regions_and_transitions(
     unresolved = _load(registries, {**document, "wa_tropical_zone": None})
     assert _status(unresolved, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.UNCERTAIN
     assert _status(unresolved, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    corrected_guide = _load(registries, {**document, "wa_tropical_zone": "coastal"})
+    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
+    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+
+
+def test_partial_external_qualification(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    coastal = {
+        "role": "gsam-coastal",
+        "season": "annual",
+        "durations_s": [86_400],
+        "min_area_km2": 1,
+        "max_area_km2": 40_000,
+        "evidence": "invented ordinary domain",
+    }
+    narrower = {**coastal, "durations_s": [259_200], "max_area_km2": 1000}
+    rules = _load(registries, {**document, "external_domains": [coastal, narrower]})
+    assert _status(rules, 142.4, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 143.4, -31, 86_400, Method.GSAM)["coastal"] is Applicability.UNCERTAIN
+    assert _status(rules, 142.4, -29.5, 259_200, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    with pytest.raises(ValueError, match="Overlapping external"):
+        _load(registries, {**document, "external_domains": [coastal, coastal]})
+    with pytest.raises(ValueError, match="ordinary 2005 guidebook"):
+        _load(registries, {**document, "external_domains": [{**coastal, "max_area_km2": 100_000}]})
 
 
 def test_duration_season_and_coverage(

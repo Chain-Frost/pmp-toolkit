@@ -48,7 +48,7 @@ from pmp_toolkit.rainfall.scenario_data import (
     load_projections,
     load_rates,
 )
-from scripts.synthetic_pack import make_pack, monthly_payload, projection_payload, rate_payload, stage_scenario
+from scripts.synthetic_pack import make_pack, projection_payload, rate_payload, stage_scenario
 
 EVIDENCE = Evidence("invented", "fixture")
 BASELINE = Period(1961, 1990)
@@ -250,6 +250,8 @@ def test_scenario_cli_projection_and_manual_replay(
         "invented",
         "fixture",
     ]
+    assert main([arg for arg in [*args, *projection, "--development-only"] if arg != "--allow-synthetic"]) == 6
+    assert json.loads(capsys.readouterr().err)["status"] == "not_admitted"
     assert main([*args, *projection]) == 2
     assert "Unreviewed historical" in capsys.readouterr().err
     assert main([*args, *projection, "--development-only"]) == 0

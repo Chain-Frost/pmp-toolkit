@@ -723,6 +723,7 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
     assert refused.result.cases[0].depths == ()
 
+
 @pytest.mark.parametrize("normalize", [False, True])
 def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path, normalize: bool) -> None:
     _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")

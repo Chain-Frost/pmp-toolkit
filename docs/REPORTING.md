@@ -35,7 +35,8 @@ dependency), with an explicitly selected case and stage:
 import matplotlib.pyplot as plt
 
 rows = [
-    row for row in report.depth_rows
+    row
+    for row in report.depth_rows
     if row.record_id == "selected-case"
     and row.stage == "preliminary_rounded"
     and row.duration_s is not None

@@ -85,10 +85,15 @@ class ReportFigure:
 
 ReportCell = str | int | float | None
 
+_PAGE_WIDTH_MM = 210
+_PAGE_HEIGHT_MM = 297
+_HORIZONTAL_MARGIN_MM = 25
+_CONTENT_WIDTH_MM = _PAGE_WIDTH_MM - 2 * _HORIZONTAL_MARGIN_MM
+
 
 @dataclass(frozen=True, slots=True)
 class ReportTable:
-    """A labelled table of already calculated values for an engineering appendix."""
+    """A labelled table of existing values with preferred, proportionally fitted column widths."""
 
     title: str
     headers: tuple[str, ...]
@@ -271,20 +276,24 @@ def _word_table(
     caption: str,
 ) -> None:
     from docx.oxml import OxmlElement  # pyright: ignore[reportUnknownVariableType]
-    from docx.shared import Mm
+    from docx.shared import Mm, Twips
 
+    # Word stores table grid and cell widths as whole twips. Floor each scaled
+    # width so accumulated rounding never extends past the text area.
+    scale = min(1.0, _CONTENT_WIDTH_MM / sum(widths_mm))
+    widths = tuple(Twips(Mm(width * scale) // Twips(1)) for width in widths_mm)
     document.add_paragraph(caption, style="Caption Table")
     table = document.add_table(rows=1, cols=len(headers), style="Table Grid")
     table.autofit = False
-    for column, width in zip(table.columns, widths_mm, strict=True):
-        column.width = Mm(width)
+    for column, width in zip(table.columns, widths, strict=True):
+        column.width = width
     header = table.rows[0]
     # python-docx has no public repeating-header API.
     header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
     for index, values in enumerate([headers, *rows]):
         row = header if index == 0 else table.add_row()
-        for cell, value, width in zip(row.cells, values, widths_mm, strict=True):
-            cell.width = Mm(width)
+        for cell, value, width in zip(row.cells, values, widths, strict=True):
+            cell.width = width
             paragraph = cell.paragraphs[0]
             paragraph.style = "Normal"
             paragraph.add_run(_cell(value), style="Strong" if index == 0 else None)
@@ -308,10 +317,10 @@ def render_docx(
 
     document = Document()
     page = document.sections[0]
-    page.page_width = Mm(210)
-    page.page_height = Mm(297)
+    page.page_width = Mm(_PAGE_WIDTH_MM)
+    page.page_height = Mm(_PAGE_HEIGHT_MM)
     page.top_margin = page.bottom_margin = Mm(15)
-    page.left_margin = page.right_margin = Mm(15)
+    page.left_margin = page.right_margin = Mm(_HORIZONTAL_MARGIN_MM)
     # Only the caption variants are custom. Leave Word's built-in styles unchanged.
     for name in ("Caption Table", "Caption Figure"):
         caption_style = cast(
@@ -422,7 +431,7 @@ def render_docx(
     if figures:
         document.add_heading("Figures", 1)
         for figure in figures:
-            picture = document.add_picture(io.BytesIO(figure.png), width=Mm(170))
+            picture = document.add_picture(io.BytesIO(figure.png), width=Mm(_CONTENT_WIDTH_MM))
             document.paragraphs[-1].paragraph_format.keep_with_next = True
             if picture.height > Mm(205):
                 width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]

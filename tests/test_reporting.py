@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 import pytest
 from docx import Document
-from docx.shared import Pt
+from docx.shared import Mm, Pt, Twips
 from docx.styles.style import ParagraphStyle
 from docx.text.paragraph import Paragraph
 
@@ -308,6 +308,7 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
     contents = render_docx(report, figures=(ReportFigure("Selected case depth-duration", png.getvalue()),))
     document = Document(io.BytesIO(contents))
     assert len(document.inline_shapes) == 1
+    assert cast(int, document.inline_shapes[0].width) <= Mm(160)  # pyright: ignore[reportUnknownMemberType]
     assert "Selected case depth-duration" in _docx_text(contents)
     captions = [p for p in document.paragraphs if _paragraph_style(p) == "Caption Figure"]
     assert [p.text for p in captions] == ["Selected case depth-duration"]
@@ -316,6 +317,36 @@ def test_default_figure_preserves_gap_and_allows_customisation() -> None:
         depth_duration_figure(report, record_id="synthetic<&>", stage="adopted")
     with pytest.raises(ValueError, match="PNG"):
         ReportFigure("invalid", b"not a PNG")
+
+
+def test_a4_margins_and_table_widths() -> None:
+    report = assessment_report_data(_assessment())
+    table = ReportTable("Wide", ("A", "B", "C"), ((1, 2, 3),), (30, 60, 90))
+    appendix = ReportAppendix("Layout test", {}, (table,))
+    contents = render_docx(report, appendices=(appendix,))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with ZipFile(io.BytesIO(contents)) as archive:
+        xml = ET.fromstring(archive.read("word/document.xml"))
+    size = xml.find(f".//{w}sectPr/{w}pgSz")
+    margins = xml.find(f".//{w}sectPr/{w}pgMar")
+    assert size is not None and margins is not None
+    assert size.get(w + "w") == str(Mm(210).twips)
+    assert size.get(w + "h") == str(Mm(297).twips)
+    assert margins.get(w + "left") == margins.get(w + "right") == str(Mm(25).twips)
+    assert margins.get(w + "top") == margins.get(w + "bottom") == str(Mm(15).twips)
+    limit = Mm(160).twips
+    for grid in xml.findall(f".//{w}tblGrid"):
+        widths = [int(column.get(w + "w", "0")) for column in grid]
+        assert all(width > 0 for width in widths)
+        assert sum(widths) <= limit
+    for row in xml.findall(f".//{w}tr"):
+        widths = [int(cell.get(w + "w", "0")) for cell in row.findall(f"{w}tc/{w}tcPr/{w}tcW")]
+        assert all(width > 0 for width in widths)
+        assert sum(widths) <= limit
+    final_grid = xml.findall(f".//{w}tblGrid")[-1]
+    assert [int(column.get(w + "w", "0")) for column in final_grid] == [
+        Mm(width * (160 / 180)) // Twips(1) for width in (30, 60, 90)
+    ]
 
 
 def test_method_appendices_preserve_multiple_durations_and_missing_values() -> None:

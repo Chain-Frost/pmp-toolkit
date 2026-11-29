@@ -120,8 +120,10 @@ inherit the built-in Caption style. Table captions precede their tables;
 figure captions follow their figures. Each caption style can be modified
 independently or replaced with the same named style from a corporate template.
 No direct font names, sizes, colours, bolding or paragraph spacing are applied
-to report text. Page geometry, table column widths, repeated headers and
-keep-with-next settings remain structural layout controls.
+to report text. Paper defaults to A4 portrait (210 × 297 mm), with 25 mm left/right and
+15 mm top/bottom margins. Tables proportionally fit within the 160 mm text
+width, and figures are bounded by the same width. Table widths, repeated
+headers and keep-with-next settings remain structural layout controls.
 
 Word tables contain editable, full-precision values, explicit missing stages,
 review and calculation states, parameter and resource provenance and recorded

@@ -636,8 +636,10 @@ def assess_australian(
         )
     except (MissingResource, NotAdmitted, IncompatibleResource, AmbiguousResource) as error:
         state = (
-            Availability.MISSING if isinstance(error, MissingResource)
-            else Availability.NOT_ADMITTED if isinstance(error, NotAdmitted)
+            Availability.MISSING
+            if isinstance(error, MissingResource)
+            else Availability.NOT_ADMITTED
+            if isinstance(error, NotAdmitted)
             else Availability.INCOMPATIBLE
         )
         return assess_with_rules(

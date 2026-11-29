@@ -81,9 +81,21 @@ def gtsmr_spatial_report_data(
         "event_reference": event_reference,
         "review": "review_required",
         "event_kind": "historical" if selected.scenario_reference is None else "scenario",
+        "spatial_use": (
+            "diagnostic_only"
+            if distribution.normalization_reference is None
+            else "normalized_candidate_review_required"
+        ),
+        "raw_depth_use": "diagnostic_only",
+        "adoption_status": "not_established_by_report",
         "distribution": summary,
         "native": native_record,
-        "note": "Raw TAF depths refer to the selected event. No further climate scaling or adoption is implied.",
+        "note": (
+            "Raw TAF depths refer to the selected event and are diagnostic allocations; their subarea volume "
+            "can differ from the parent target. Explicitly normalised values retain the canonical factor "
+            "and target-volume evidence. A normalised candidate still requires engineering review. "
+            "No further climate scaling or adoption is implied."
+        ),
     }
     depths: tuple[tuple[ReportCell, ...], ...] = tuple(
         (row.identifier, row.area_km2, row.taf_mean, row.raw_multiplier, row.raw_depth_mm, row.normalized_depth_mm)
@@ -113,6 +125,9 @@ def gtsmr_spatial_report_data(
             "kind": "gtsmr_spatial_report",
             "event_reference": event_reference,
             "review": "review_required",
+            "spatial_use": evidence["spatial_use"],
+            "raw_depth_use": evidence["raw_depth_use"],
+            "adoption_status": evidence["adoption_status"],
             "distribution": asdict(distribution),
             "native": native_record,
         },
@@ -242,6 +257,16 @@ def write_gtsmr_geopackage(
         "depth_reference": np.array([selected.depth_reference] * count, dtype=object),
         "scenario_reference": np.array([selected.scenario_reference] * count, dtype=object),
         "review_status": np.array(["review_required"] * count, dtype=object),
+        "spatial_use": np.array(
+            [
+                "diagnostic_only"
+                if distribution.normalization_reference is None
+                else "normalized_candidate_review_required"
+            ]
+            * count,
+            dtype=object,
+        ),
+        "raw_depth_use": np.array(["diagnostic_only"] * count, dtype=object),
         "duration_s": np.array([selected.duration_s] * count, dtype=np.int64),
         "resource_id": np.array(resource_ids, dtype=object),
         "resource_sha256": np.array(resource_hashes, dtype=object),

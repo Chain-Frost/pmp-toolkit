@@ -19,6 +19,18 @@ python scripts/smoke_wheel.py build/verification
 
 The wheel check inspects both distributions and installs the wheel offline in a fresh environment. The installed CLI provides help and version information. Track proposed request, result and provenance contracts in [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4).
 
+## Datapack development checkout
+
+The optional Datapack Git submodule allows both repositories to be browsed in one IDE workspace while keeping their histories, CI, dependencies and release policies independent.
+
+```sh
+git submodule update --init vendor/pmp-datapack
+```
+
+In VS Code, the Git source control view can discover the initialized child repository; if needed, add `vendor/pmp-datapack` as a workspace folder. A normal submodule checkout pins a detached HEAD. Create or switch to an appropriate Datapack branch before editing it, then commit/push and review those changes in Datapack. Advance the Toolkit gitlink in a separate reviewed Toolkit commit after the intended Datapack commit is available remotely. Do not blindly update to remote HEAD.
+
+Toolkit quality checks, distributions and calculations do not require the submodule to be initialized. Run Datapack checks separately, using its own documented environment. See [the Datapack guide](docs/DATAPACK.md) for the exact relationship between the checkout and installed resources.
+
 ## Reference resource changes
 
-Use the [prepared resource specification](docs/DATA_RESOURCES.md), [attribution requirements](docs/DATA_NOTICES.md) and [datapack work package #28](https://github.com/Chain-Frost/pmp-toolkit/issues/28). Canonical resource preparation and verification belong to the proposed separate datapack project. Do not manually edit or maintain duplicate library copies of admitted datasets; changes require source-backed provenance, explicit data version and independent verification. Original source formats and conversion tools must not be runtime dependencies. Keep all unadmitted material out of public Git, CI, distribution archives and release assets.
+Use the [prepared resource specification](docs/DATA_RESOURCES.md), [attribution requirements](docs/DATA_NOTICES.md) and [datapack work package #28](https://github.com/Chain-Frost/pmp-toolkit/issues/28). Canonical resource preparation and verification belong to the separate Datapack project. Do not manually edit or maintain duplicate library copies of admitted datasets; changes require source-backed provenance, explicit data version and independent verification. Original source formats and conversion tools must not be runtime dependencies. Keep all unadmitted material out of public Git, CI, distribution archives and release assets.

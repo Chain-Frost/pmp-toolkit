@@ -65,8 +65,11 @@ only-include = [
     "src/pmp_toolkit/core/models.py",
     "src/pmp_toolkit/core/codec.py",
     "src/pmp_toolkit/reporting.py",
+    "src/pmp_toolkit/climate_reporting.py",
+    "src/pmp_toolkit/model_reporting.py",
     "src/pmp_toolkit/plotting.py",
     "src/pmp_toolkit/spatial_reporting.py",
+    "src/pmp_toolkit/spatial_plotting.py",
     "src/pmp_toolkit/gis/__init__.py",
     "src/pmp_toolkit/gis/catchments.py",
     "src/pmp_toolkit/gis/vector.py",
@@ -83,6 +86,9 @@ only-include = [
     "src/pmp_toolkit/rainfall/envelope.py",
     "src/pmp_toolkit/rainfall/model_exports.py",
     "src/pmp_toolkit/rainfall/temporal.py",
+    "src/pmp_toolkit/rainfall/climate.py",
+    "src/pmp_toolkit/rainfall/seasonal.py",
+    "src/pmp_toolkit/rainfall/scenario_data.py",
     "src/pmp_toolkit/rainfall/gtsmr_spatial.py",
     "src/pmp_toolkit/rainfall/spatial.py",
     "src/pmp_toolkit/data/__init__.py",
@@ -104,8 +110,11 @@ only-include = [
     "src/pmp_toolkit/core/models.py",
     "src/pmp_toolkit/core/codec.py",
     "src/pmp_toolkit/reporting.py",
+    "src/pmp_toolkit/climate_reporting.py",
+    "src/pmp_toolkit/model_reporting.py",
     "src/pmp_toolkit/plotting.py",
     "src/pmp_toolkit/spatial_reporting.py",
+    "src/pmp_toolkit/spatial_plotting.py",
     "src/pmp_toolkit/gis/__init__.py",
     "src/pmp_toolkit/gis/catchments.py",
     "src/pmp_toolkit/gis/vector.py",
@@ -122,6 +131,9 @@ only-include = [
     "src/pmp_toolkit/rainfall/envelope.py",
     "src/pmp_toolkit/rainfall/model_exports.py",
     "src/pmp_toolkit/rainfall/temporal.py",
+    "src/pmp_toolkit/rainfall/climate.py",
+    "src/pmp_toolkit/rainfall/seasonal.py",
+    "src/pmp_toolkit/rainfall/scenario_data.py",
     "src/pmp_toolkit/rainfall/gtsmr_spatial.py",
     "src/pmp_toolkit/rainfall/spatial.py",
     "src/pmp_toolkit/data/__init__.py",
@@ -137,6 +149,7 @@ only-include = [
 sources = ["src"]
 
 [tool.ruff]
+extend-exclude = ["vendor/pmp-datapack"]
 target-version = "py311"
 line-length = 120
 

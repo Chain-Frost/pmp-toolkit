@@ -146,3 +146,30 @@ Independent review under #20 must qualify the objective, 24 h priority,
 rounding, interpolation/extrapolation and any alternative policy before
 engineering use. Integration with #8/#10 and the installed authorised resources
 is separate. Do not admit source values or publish a release from this PR.
+
+## Replaying installed cases
+
+Run the verifier from an environment with a compatible Toolkit wheel and its GIS
+extra installed. The profile pins, case inputs, and resulting report stay in
+owner-local storage.
+
+```sh
+python -I scripts/verify_depth_envelope.py PINS_JSON PINS_SHA256 CASES_JSON CASES_SHA256 DATA_ROOT REPORT_JSON
+```
+
+The pins file contains a `profiles` list. Each entry gives an `index` path and
+its `index_sha256`, plus the `archive` path. Paths are relative to the pins file.
+The normal Toolkit installer checks the archive and manifest through the trusted
+index and enforces the manifest's declared distribution compatibility.
+The private case file is a JSON array using the verifier's `Case` fields. Use
+published worksheet area and stage values, a verified polygon in the working CRS,
+and independently bound native grid controls. Supply short-duration anchors only
+where eligible and cite their origin. Figure 5.8 gives B annual's rounded GSDM
+anchors. Reconstructing those depths from the DDA requires the original elevation
+and terrain inputs as well.
+
+The report retains per-duration comparisons for both worksheet and native
+factors, all three 12 h alternatives, and the published-envelope diagnostics.
+The verifier checks the omission and supplied-depth routes, fixed anchors, 24 h
+priority, long-duration bounds, and monotonicity and concavity. Published
+discrepancies appear in the report for review.

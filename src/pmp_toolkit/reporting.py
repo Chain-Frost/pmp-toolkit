@@ -212,15 +212,17 @@ def temporal_report_data(series: RainfallSeries, *, event_reference: str, depth_
     return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", stream.getvalue())
 
 
-def _json_record(value: object) -> object:
+def report_json_record(value: object) -> object:
     """Match WP14 JSON receipt projection; preserve nonfinite native NoData sentinel strings."""
     if isinstance(value, dict):
         return {
-            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _json_record(item)
+            key: str(item)
+            if key == "nodata" and isinstance(item, float) and not isfinite(item)
+            else report_json_record(item)
             for key, item in cast(dict[str, object], value).items()
         }
     if isinstance(value, (list, tuple)):
-        return [_json_record(item) for item in cast(list[object] | tuple[object, ...], value)]
+        return [report_json_record(item) for item in cast(list[object] | tuple[object, ...], value)]
     return value
 
 
@@ -238,7 +240,7 @@ def storm_report_data(run: StormRun, *, event_reference: str) -> TemporalReportD
             "record": {
                 "schema_version": 1,
                 "kind": "gross_rainfall_candidate",
-                "run": _json_record(asdict(run)),
+                "run": report_json_record(asdict(run)),
             },
         },
         allow_nan=False,
@@ -396,7 +398,7 @@ def render_docx(
         if appendix.workflow is not None:
             workflow_evidence = asdict(appendix.workflow)
             del workflow_evidence["series"]
-            evidence["workflow_receipt"] = _json_record(workflow_evidence)
+            evidence["workflow_receipt"] = report_json_record(workflow_evidence)
         _word_table(
             document,
             ("Field", "Recorded value"),
@@ -538,7 +540,7 @@ def envelope_report_data(result: EnvelopeResult | AdoptedEnvelope | ScenarioEnve
 def _candidate_section(run: CandidateRun, record_id: str, name: str) -> ReportSection:
     return ReportSection(
         name,
-        _json_record(asdict(run)),
+        report_json_record(asdict(run)),
         _rows(record_id, run.calculation, run.review, run.depths, run.request.durations_s),
         run.applicability,
         run.availability,
@@ -550,7 +552,7 @@ def candidate_report_data(run: CandidateRun) -> ReportData:
     record = {
         "schema_version": 1,
         "kind": "preliminary_candidate",
-        "run": _json_record(asdict(run)),
+        "run": report_json_record(asdict(run)),
         "depths": [asdict(depth) for depth in run.depths],
     }
     evidence = {
@@ -572,7 +574,7 @@ def envelope_run_report_data(run: EnvelopeRun) -> ReportData:
     record = {
         "schema_version": 1,
         "kind": "duration_envelope_candidate",
-        "run": _json_record(asdict(run)),
+        "run": report_json_record(asdict(run)),
     }
     sections: list[ReportSection] = []
     if run.gsdm is not None:
@@ -623,7 +625,7 @@ def rule_assessment_report_data(run: RuleAssessmentRun) -> ReportData:
         candidate = candidates.get(case.case_id)
         if candidate is not None and (candidate.depths != case.depths or candidate.catchment != run.catchment):
             raise ValueError("Rule assessment candidate trace differs from the canonical case")
-        case_evidence["candidate_trace"] = None if candidate is None else _json_record(asdict(candidate))
+        case_evidence["candidate_trace"] = None if candidate is None else report_json_record(asdict(candidate))
         requested = tuple(decision.duration_s for decision in decisions) or result.request.durations_s
         sections.append(
             ReportSection(
@@ -639,7 +641,7 @@ def rule_assessment_report_data(run: RuleAssessmentRun) -> ReportData:
     return _bundle(
         "PMP rule-based assessment worksheet",
         "rule_assessment_run",
-        _json_record(canonical),
+        report_json_record(canonical),
         evidence,
         tuple(sections),
     )

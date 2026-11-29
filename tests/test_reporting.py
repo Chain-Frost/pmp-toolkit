@@ -349,6 +349,38 @@ def test_a4_margins_and_table_widths() -> None:
     ]
 
 
+def test_caption_order_and_tall_figure_fit() -> None:
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(1, 6))
+    image = io.BytesIO()
+    figure.savefig(image, format="png")  # pyright: ignore[reportUnknownMemberType]
+    contents = render_docx(
+        assessment_report_data(_assessment()),
+        figures=(ReportFigure("Caller supplied tall figure", image.getvalue()),),
+    )
+    document = Document(io.BytesIO(contents))
+    picture = document.inline_shapes[0]
+    width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
+    assert width <= Mm(160)
+    assert picture.height <= Mm(205)
+    assert picture.height / width == pytest.approx(6.0, rel=1e-6)
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with ZipFile(io.BytesIO(contents)) as archive:
+        xml = ET.fromstring(archive.read("word/document.xml"))
+    body = xml.find(w + "body")
+    assert body is not None
+    children = list(body)
+    for index, element in enumerate(children):
+        if element.tag == w + "tbl":
+            style = children[index - 1].find(f"{w}pPr/{w}pStyle")
+            assert style is not None and style.get(w + "val") == "CaptionTable"
+        if element.find(f".//{w}drawing") is not None:
+            style = children[index + 1].find(f"{w}pPr/{w}pStyle")
+            assert style is not None and style.get(w + "val") == "CaptionFigure"
+            assert element.find(f"{w}pPr/{w}keepNext") is not None
+
+
 def test_method_appendices_preserve_multiple_durations_and_missing_values() -> None:
     report = assessment_report_data(_assessment())
     tables = tuple(

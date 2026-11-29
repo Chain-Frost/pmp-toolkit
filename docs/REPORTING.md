@@ -214,12 +214,133 @@ and the original distribution totals. Existing files are never overwritten.
 The writer requires the optional GIS dependencies; no Matplotlib or Word
 installation is needed.
 
+`gtsmr_spatial_figure(native_distribution, event_reference="storm-1",
+stage="raw" | "normalized", output_crs=...)` in `spatial_plotting` returns an
+editable Matplotlib `Figure`. Choose the actual Python value `"raw"` or
+`"normalized"`; there is no default stage. The map retains polygon holes,
+uses canonical subarea depths and labels both event identity and output CRS.
+The raw route is a diagnostic; missing normalization is refused for a
+normalized plot. Report and GeoPackage records distinguish diagnostic raw
+depths from the explicitly normalized candidate and preserve the actual
+selected target volume, raw imbalance and normalization factor. Neither
+path claims engineering adoption.
+
+## Climate and seasonal results
+
+The climate consumer accepts the canonical `ScenarioDepth` or
+`AssessmentScenario` from the merged climate and scenario workflows. It
+retains all historical cases and stages, including blocked and partial cases,
+and records unselected scenario durations as `not_projected`. It does not
+substitute a historical value for a missing scenario value.
+
+```python
+from pmp_toolkit.climate_reporting import (
+    monthly_report_data,
+    scenario_report_data,
+    scenario_temporal_report_data,
+)
+
+climate = scenario_report_data(assessment_scenario, event_reference="storm-1")
+monthly = monthly_report_data(monthly_result, event_reference="july")
+scenario_time = scenario_temporal_report_data(scaled_series, event_reference="storm-1")
+word_path.write_bytes(
+    render_docx(
+        climate.report,
+        appendices=(climate.appendix, monthly.appendix, scenario_time.appendix),
+    )
+)
+```
+
+Each adapter retains the original typed object as `result` and has independent
+JSON and CSV exports. `climate.report.depth_rows` provides every historical
+stage and the actual scenario depths for caller plots; `climate.depths_csv`
+is the selected historical/scenario comparison. The document retains the
+selected historical stage, rate row and uncertainty choice, temperature
+choice, baseline period and offset evidence, multiplier, source references,
+explicit interpolation evidence and recorded envelope crossings. Rainfall
+rate and temperature selections remain separate uncertainties. Source review
+does not establish engineering adoption.
+
+`monthly_report_data` retains the annual source stage and unrounded monthly
+candidate. `scenario_temporal_report_data` preserves both historical and
+scenario interval clocks, fractions, cumulative depths, dry intervals and
+short final intervals. `scaled_depth_report_data` handles canonical
+`ScaledDepths` arrays and their optional physical areas and volumes. These
+plain arrays have no cell identifiers, time edges or CRS: the report uses
+zero-based positions and leaves missing metadata unavailable. Use the
+spatial or temporal receipts when those identities are needed.
+
+## Gross rainfall model export provenance
+
+```python
+from pmp_toolkit.model_reporting import model_export_report_data
+
+models = model_export_report_data(
+    gross_storm,
+    rorb=rorb_export,
+    tuflow=tuflow_export,
+    source_references=resource_references,
+)
+word_path.write_bytes(render_docx(report, appendices=(models.appendix,)))
+```
+
+The consumer retains the actual `GrossStorm`, `RorbStormExport` and
+`TuflowStormExport` objects. Export receipts must identify the same complete
+storm as the report. It records historical/scenario identity, exact physical
+clock, all wet and dry intervals, physical subarea areas, canonical depths
+and volumes, caller model mappings, PyRORB version and the SHA-256 of the
+actual serialized STM and TUFLOW CSV. Decimal codec values remain exact
+strings in machine records. A TUFLOW boundary-only dry tail is explicitly
+separate from the physical storm intervals. Missing exports are null; an
+unexported event is still reportable without a model dependency.
+
+`intervals_csv` is the canonical neutral gross-storm CSV, unchanged;
+`mappings_csv` retains each model's own source-subarea order. Source references
+are explicit caller inputs and do not independently verify the association
+to a parent calculation or a physical model boundary. This is format and
+provenance reporting, not native model execution, new rainfall scaling or
+engineering acceptance. A low-level `GrossStorm` receipt has no independent
+selected parent target: this report explicitly marks parent-target verification
+as `not_recorded` and the receipt as `diagnostic_only`. The assessment/model
+boundary must separately verify the same physical area and selected gross
+depth/volume before design use. Internally consistent raw TAF intervals alone
+do not establish closure to that parent target. The report does not silently
+normalise them. See the [WP18 acceptance register](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7257816469).
+
 ## Remaining acceptance
 
-Further WP15 work: add spatial appendices (#13/#14), climate worksheet (#15),
-diagnostic maps and GIS exports. Keep the public scientific data objects
-accessible without Word or Matplotlib. Verify actual DOCX reopening, named
-style inheritance and page layout in Word on representative synthetic cases and permitted
-private worked examples under #20. No copied publisher template, mandatory
-commercial Office installation, restricted public example or scientific
-qualification is introduced.
+Generate the public synthetic Word inspection specimens from a development
+environment, or from an isolated wheel with `reports,plots,models` installed:
+
+```sh
+python scripts/preview_reports.py /path/to/new/word-review
+```
+
+The destination must not exist. `assessment.docx` covers calculated, partial,
+blocked and missing stages; `scenario.docx` includes the complete actual
+climate, seasonal, temporal and model-export appendices. The illustrative
+adoption fields and all numerical inputs are explicitly synthetic. The
+directory also contains original-precision machine records, SVG/PNG figures,
+actual synthetic model outputs and an inventory with file hashes and
+dependency versions. The longer integrated specimen intentionally retains
+the complete adapter evidence rather than suppressing it for pagination.
+
+GSDM ring/grid report, map, GeoPackage and GeoTIFF consumers are being qualified
+separately against #44. Their integration into this reporting branch remains
+conditional on acceptance of that spatial workpack, including its geographic
+partition correction. Existing GTSMR, climate, seasonal and temporal consumers
+do not require that unmerged implementation.
+
+The corporate template is not required to generate the standard-style report.
+Automated checks reopen DOCX files, inspect style inheritance, caption order,
+page geometry and table/figure extents, and compare report values directly
+with canonical objects. Actual pagination, line wrapping and subsequent
+corporate-template application require a visual inspection in Microsoft Word.
+No PDF conversion or LibreOffice step is part of that check.
+
+Reuse the existing authorised private calculation receipts under #20 for
+report-value comparisons; do not repeat source extraction, scientific
+qualification or native-model acceptance solely for a reporting change.
+Synthetic fixtures establish report behavior, not site-specific engineering
+acceptance. Keep restricted inputs and generated private reports outside
+public Git and CI.

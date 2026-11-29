@@ -1,10 +1,10 @@
 # CLI and project replay (WP14 / #16)
 
 The pre-alpha CLI manages locally prepared packs and validates the common assessment
-request wire contract. The draft integration also supports explicitly selected preliminary
+request wire contract. The CLI also supports explicitly selected preliminary
 candidate replay and independent JSONL batch requests; this is not a formal applicability
 assessment or an adopted PMP estimate. Provisional envelopes and gross rainfall series
-can be replayed explicitly; climate factor calculation is not implemented here.
+can be replayed explicitly, alongside separately selected climate scenario replay.
 
 ## Offline prepared data
 
@@ -66,7 +66,7 @@ paths, validate geometry/CRS, infer missing factors, or assess applicability. A 
 request is not an accepted calculation. Both input JSON documents have a 4 MiB limit.
 Data commands and manual-area calculation do not import optional GIS dependencies.
 
-## Preliminary candidate replay (draft integration)
+## Preliminary candidate replay
 
 Use a common-contract request with exactly one method and season. Supply explicit
 evidence-backed overrides (parameter ID, value, unit, reason and evidence ID);
@@ -125,10 +125,12 @@ pmp-toolkit envelope long.json --config project.json --route manual --zone coast
   --case-reference case-a --eligibility-reference reviewed-case-a
 ```
 
-The default 12 h policy is omit. Explicit interpolate, extrapolate or provided
-requires `--twelve-hour-reference`; provided also requires
-`--twelve-hour-depth-mm`. The existing envelope engine enforces anchor and
-monotonic constraints. Its result is a provisional fit, never automatic adoption.
+The default 12 h policy is omit. For the bounded diagnostic workflow use a supplied
+manual depth with `--twelve-hour-reference` and `--twelve-hour-depth-mm` (provided
+policy). Explicit interpolate/extrapolate also require a reference, but remain
+diagnostic options rather than an automatic recommended method. The existing
+engine enforces anchor and monotonic constraints; the result is a provisional fit,
+never automatic adoption. See [duration envelope](DURATION_ENVELOPE.md) and #20.
 
 `storm` takes an explicitly chosen gross depth and depth identity, not an
 automatically selected stage of the assessment. Select the method, season,
@@ -149,6 +151,46 @@ pmp-toolkit storm --config project.json --method gsdm --season annual \
 The output retains the exact temporal resource reference, selected pattern,
 interval edges, depths, explicit depth and eligibility references, and review
 status. It does not represent scientific qualification or model-specific export.
+
+## Climate scenario replay
+
+`scenario` reads a canonical common-contract `assessment_result` JSON document
+(from `result_to_json`), not a preliminary candidate, envelope or scenario receipt.
+Select one complete historical case, the gross depth stage, documented historical
+baseline period, evidence and explicit scenario ID. Select an exact pinned rate
+resource through the existing local config/index mechanism. Climate profiles may
+be separately versioned from the historical assessment: historical resource
+references and the original document hash are retained, not replaced by the
+selected climate profiles. The CLI validates the historical document structure;
+it does not rerun or independently authenticate that historical assessment.
+
+Choose either an explicit global warming value with its reference period and
+source evidence, or an exact SSP, horizon and lower/central/upper temperature
+choice from the installed projection resource. Select the rainfall-rate bound
+independently. Supply the historical-baseline temperature offset in degrees C
+(historical temperature minus reference temperature); matching periods require
+zero. A different period requires explicit offset evidence.
+
+```sh
+pmp-toolkit scenario historical.json --config climate-project.json \
+  --case-id reviewed-case --depth-stage adjusted_mm --baseline 1961 1990 \
+  --historical-evidence "Historical source" edition "review reference" \
+  --scenario-id future --rate-choice central --baseline-offset-c 0 \
+  --ssp SSP2-4.5 --horizon 2081 2100 --temperature-choice central
+```
+
+Each evidence option takes SOURCE EDITION and optional REVIEW reference.
+For manual warming use `--warming-c`, `--warming-reference START END` and
+`--warming-evidence` instead of the projection options. Repeat `--duration-s`
+to select a subset of existing durations. The existing climate API refuses
+unlisted durations unless an explicit development-only approximation and
+evidence are supplied. Unreviewed inputs require `--development-only`;
+synthetic pack reading additionally requires `--allow-synthetic`. A review
+reference is a caller attestation, not independent scientific admission.
+The command retains the original historical assessment, all scenario-depth
+records, reference offsets, uncertainty choices, resource references and
+crossing diagnostics. No automatic adoption, second uplift, loss or storm
+rescaling is performed. Model export and reporting remain separate consumers.
 
 ## Exit codes
 
@@ -201,7 +243,8 @@ applicability. Existing candidate, envelope and storm receipt shapes are unchang
 ## Remaining WP14 scope
 
 CLI automatic applicability requires the source-backed rule mapping/loader from
-#7/#25. Scenario factor calculation, reporting and model-specific export
-integration remain separate.
-Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
+#7/#25. Climate replay is available with explicitly selected historical cases
+and appropriate admitted inputs. Reporting and model-specific exports remain
+separate consumers.
+Coordinate completed scenario contracts (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

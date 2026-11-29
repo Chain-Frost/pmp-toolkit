@@ -20,9 +20,7 @@ def _require_type(value: object, expected: type[object], name: str) -> None:
 class DurationConstraint(Protocol):
     """Additional source-qualified duration condition for an otherwise applicable polygon."""
 
-    def evaluate(
-        self, polygon: Polygonal, duration_s: int, uncertainty_m: float
-    ) -> tuple[Applicability, str]: ...
+    def evaluate(self, polygon: Polygonal, duration_s: int, uncertainty_m: float) -> tuple[Applicability, str]: ...
 
 
 @dataclass(frozen=True, slots=True)

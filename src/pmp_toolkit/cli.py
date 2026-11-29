@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import cast
 
 from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
-from pmp_toolkit.core.models import AssessmentRequest, CalculationStatus, Method, PackReference, SeasonKind
+from pmp_toolkit.core.models import Applicability, AssessmentRequest, CalculationStatus, Method, PackReference, SeasonKind
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
@@ -123,6 +123,8 @@ class _Arguments(Namespace):
     route: str
     qualification: Path | None
     qualification_sha256: str | None
+    assessment_route: str | None
+    assessment_area_evidence: str | None
     area_evidence: str
     zone: str | None
     factor_policy: str
@@ -334,15 +336,19 @@ def _calculate(args: _Arguments) -> int:
 
 
 def _assess(args: _Arguments) -> int:
-    from pmp_toolkit.gis.bom_rules import assess_australian
+    try:
+        from pmp_toolkit.gis.bom_rules import assess_australian
+    except ImportError as error:
+        raise PackError("Install pmp-toolkit[gis] to assess national applicability") from error
 
     path = args.request.expanduser().absolute()
     request = _read_request(path)
     if (args.qualification is None) != (args.qualification_sha256 is None):
         raise ValueError("Supply both the applicability qualification and its independently reviewed digest")
-    if (args.route is None) != (args.area_evidence is None):
+    route, evidence = args.assessment_route, args.assessment_area_evidence
+    if (route is None) != (evidence is None):
         raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
-    options = None if args.route is None else CandidateOptions(FactorRoute(args.route), args.area_evidence)
+    options = CandidateOptions(FactorRoute(route), evidence) if route is not None and evidence is not None else None
     run = assess_australian(
         request,
         _open_registries(args, request.packs),
@@ -353,8 +359,8 @@ def _assess(args: _Arguments) -> int:
     )
     _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
     if options is None:
-        return 0 if any(case.applicability.value == "applicable" for case in run.result.cases) else 8
-    applicable = [case for case in run.result.cases if case.applicability.value == "applicable"]
+        return 0 if any(case.applicability is Applicability.APPLICABLE for case in run.result.cases) else 8
+    applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
     return 0 if applicable and all(case.calculation is CalculationStatus.COMPUTED for case in applicable) else 8
 
 
@@ -572,8 +578,8 @@ def _parser() -> ArgumentParser:
     _selection_options(assess)
     assess.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     assess.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
-    assess.add_argument("--route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value])
-    assess.add_argument("--area-evidence")
+    assess.add_argument("--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value])
+    assess.add_argument("--area-evidence", dest="assessment_area_evidence")
     batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
     batch.add_argument("request", type=Path)
     _candidate_options(batch)

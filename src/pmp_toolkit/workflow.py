@@ -583,8 +583,10 @@ def assess_with_rules(
                 ):
                     raise ValueError("Separate requests are required for seasonal manual factor overrides")
                 selected_overrides = tuple(item for item in request.overrides if item.method in (None, method))
-                if method is Method.GSDM and automatic_gsdm_limit and not any(
-                    item.parameter.parameter_id == "maximum_duration_s" for item in selected_overrides
+                if (
+                    method is Method.GSDM
+                    and automatic_gsdm_limit
+                    and not any(item.parameter.parameter_id == "maximum_duration_s" for item in selected_overrides)
                 ):
                     # The largest applicable requested duration is a conservative
                     # engine validation bound, not a claimed exact geographic maximum.

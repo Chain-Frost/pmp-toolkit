@@ -369,6 +369,7 @@ def test_rorb_stm_requires_compatible_released_optional_dependency(monkeypatch: 
     monkeypatch.setattr(model_exports, "version", absent)
     with pytest.raises(ValueError, match=r"pmp-toolkit\[models\]"):
         render_rorb_stm(storm, ("A",), 200, title="Synthetic")
+
     def older(name: str) -> str:
         assert name == "pyrorb"
         return "26.11.24.1"

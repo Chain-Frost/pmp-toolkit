@@ -657,6 +657,7 @@ def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
     assert hole.distribution.subareas[0].raw_depth_mm == 100
     assert hole.distribution.raw_volume_imbalance_m3 == 0
 
+
 def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     root = tmp_path / "installed"
     _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")

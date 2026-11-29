@@ -173,15 +173,15 @@ def temporal_report_data(series: RainfallSeries, *, event_reference: str, depth_
     return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", stream.getvalue())
 
 
-def _receipt_record(value: object) -> object:
+def _json_record(value: object) -> object:
     """Match WP14 JSON receipt projection; preserve nonfinite native NoData sentinel strings."""
     if isinstance(value, dict):
         return {
-            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _receipt_record(item)
+            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _json_record(item)
             for key, item in cast(dict[str, object], value).items()
         }
     if isinstance(value, (list, tuple)):
-        return [_receipt_record(item) for item in cast(list[object] | tuple[object, ...], value)]
+        return [_json_record(item) for item in cast(list[object] | tuple[object, ...], value)]
     return value
 
 
@@ -199,7 +199,7 @@ def storm_report_data(run: StormRun, *, event_reference: str) -> TemporalReportD
             "record": {
                 "schema_version": 1,
                 "kind": "gross_rainfall_candidate",
-                "run": _receipt_record(asdict(run)),
+                "run": _json_record(asdict(run)),
             },
         },
         allow_nan=False,
@@ -325,7 +325,7 @@ def render_docx(
         if appendix.workflow is not None:
             workflow_evidence = asdict(appendix.workflow)
             del workflow_evidence["series"]
-            evidence["workflow_receipt"] = _receipt_record(workflow_evidence)
+            evidence["workflow_receipt"] = _json_record(workflow_evidence)
         _word_table(document, ("Field", "Recorded value"), _fields(evidence), (72, 108))
         document.add_heading("Rainfall intervals", 2)
         interval_rows: list[tuple[object, ...]] = [
@@ -491,7 +491,7 @@ def envelope_report_data(result: EnvelopeResult | AdoptedEnvelope | ScenarioEnve
 def _candidate_section(run: CandidateRun, record_id: str, name: str) -> ReportSection:
     return ReportSection(
         name,
-        _receipt_record(asdict(run)),
+        _json_record(asdict(run)),
         _rows(record_id, run.calculation, run.review, run.depths, run.request.durations_s),
         run.applicability,
         run.availability,
@@ -503,7 +503,7 @@ def candidate_report_data(run: CandidateRun) -> ReportData:
     record = {
         "schema_version": 1,
         "kind": "preliminary_candidate",
-        "run": _receipt_record(asdict(run)),
+        "run": _json_record(asdict(run)),
         "depths": [asdict(depth) for depth in run.depths],
     }
     evidence = {
@@ -525,7 +525,7 @@ def envelope_run_report_data(run: EnvelopeRun) -> ReportData:
     record = {
         "schema_version": 1,
         "kind": "duration_envelope_candidate",
-        "run": _receipt_record(asdict(run)),
+        "run": _json_record(asdict(run)),
     }
     sections: list[ReportSection] = []
     if run.gsdm is not None:

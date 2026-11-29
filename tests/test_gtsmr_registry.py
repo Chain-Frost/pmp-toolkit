@@ -312,29 +312,21 @@ def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
     registries = RegistrySet((registry,))
     depth = SelectedGrossDepth(86400, 100, "synthetic")
     parent, children = _partition(-30.0025)
-    result = distribute_from_registry(
-        registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283"
-    )
+    result = distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     assert result.shared_boundary_centre_excess == 2
     assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
     assert [row.raw_depth_mm for row in result.distribution.subareas] == [80, 100]
     with pytest.raises(ValueError, match="cover the parent"):
-        distribute_from_registry(
-            registries, depth, catchment_wkt=parent, subareas=children[:1], crs="EPSG:4283"
-        )
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children[:1], crs="EPSG:4283")
     with pytest.raises(ValueError, match="overlap"):
         distribute_from_registry(
             registries, depth, catchment_wkt=parent, subareas=children + (("whole", parent),), crs="EPSG:4283"
         )
     with pytest.raises(PackError, match="CRS"):
-        distribute_from_registry(
-            registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326"
-        )
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326")
     parent, children = _partition(-30.001)
     with pytest.raises(RasterCoverageError, match="No native"):
-        distribute_from_registry(
-            registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283"
-        )
+        distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     outside = "POLYGON ((140 -30,140.02 -30,140.02 -30.01,140 -30.01,140 -30))"
     with pytest.raises(RasterCoverageError, match="outside"):
         distribute_from_registry(

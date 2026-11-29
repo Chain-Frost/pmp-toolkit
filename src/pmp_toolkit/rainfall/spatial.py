@@ -6,7 +6,11 @@ from math import isfinite
 
 @dataclass(frozen=True, slots=True)
 class SubareaGrossDepth:
-    """Physical volume in mm km²; raw means historical, before optional scaling."""
+    """Physical volume in mm km² before this spatial receipt's optional scaling.
+
+    The method parent supplies the historical or scenario identity. A method
+    receiving an already climate-adjusted depth must use climate_factor=1.
+    """
 
     identifier: str
     geometry_sha256: str

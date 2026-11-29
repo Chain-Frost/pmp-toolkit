@@ -14,12 +14,11 @@ from shapely.geometry.base import BaseGeometry
 
 from pmp_toolkit.core.models import RawDepth, ResourceReference
 from pmp_toolkit.gis.catchments import (
-    AREA_CRS,
     Polygonal,
     ResolvedCatchment,
     local_equal_area_crs,
     reproject_polygon,
-    validate_partition,
+    validate_polygon_partition,
     validate_polygon,
     validated_crs,
 )
@@ -32,7 +31,6 @@ TEMPLATE_RESOURCE_ID = "gsdm.spatial-template"
 TEMPLATE_SCHEMA_ID = "gsdm.spatial-template-v1"
 PARAMETRIC_SCHEMA_ID = "gsdm.spatial-template-v2"
 _ELLIPSE_VERTICES = 2048
-_MAX_PROJECTION_AREA_RELATIVE_ERROR = 0.01
 TABLE2_RESOURCE_ID = "gsdm.table2"
 TABLE2_SCHEMA_ID = "gsdm.table2-v1"
 
@@ -59,10 +57,10 @@ def require_closure(actual: float, expected: float, name: str) -> None:
 
 
 def require_real_polygon(catchment: ResolvedCatchment) -> Polygonal:
-    """Reject screening and non-geometric catchment receipts."""
-    if catchment.screening or catchment.geometry is None:
-        raise GsdmError("spatial rainfall requires a real catchment polygon")
-    return catchment.geometry
+    """Return the original real polygon, not a round trip through another CRS."""
+    if catchment.screening or catchment.source_geometry is None:
+        raise GsdmError("spatial rainfall requires the original real catchment polygon")
+    return catchment.source_geometry
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,8 +202,11 @@ class EllipseFit:
     uncovered_area_km2: float
     completely_filled: bool
     encloses_catchment: bool
-    frame_polygon: Polygonal
-    area_calibration_factor: float = 1.0
+
+    @property
+    def frame_polygon(self) -> Polygonal:
+        """The placed polygon in the calculation CRS."""
+        return self.polygon
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,14 +216,24 @@ class TemplateFit:
     outer_index: int | None
     placement_crs_wkt: str
     frame_crs_wkt: str
-    area_crs_wkt: str
     orientation_reference: Literal["grid", "true_north_at_anchor"]
+    catchment_polygon: Polygonal
+    km2_per_square_unit: float
+
+    @property
+    def area_crs_wkt(self) -> str:
+        """The area and placement frames are the same."""
+        return self.frame_crs_wkt
+
+    @property
+    def area_km2(self) -> float:
+        return self.catchment_polygon.area * self.km2_per_square_unit
 
 
 def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
-    """Evaluate one placement, including bounded projection-area correction when calibrated."""
-    polygon = require_real_polygon(parent)
-    source = _input_crs(parent) if placement.crs is None else validated_crs(placement.crs)
+    """Place contours and intersect the catchment in one projected coordinate frame."""
+    input_crs = _input_crs(parent)
+    source = input_crs if placement.crs is None else validated_crs(placement.crs)
     orientation: Literal["grid", "true_north_at_anchor"] = "grid"
     if source.is_geographic:
         frame = local_equal_area_crs(Point(placement.x, placement.y), source)
@@ -232,6 +243,8 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
         frame = source
         x, y = placement.x, placement.y
     metres_per_unit = frame.axis_info[0].unit_conversion_factor
+    km2_per_square_unit = metres_per_unit**2 / _M2_PER_KM2
+    polygon = reproject_polygon(require_real_polygon(parent), input_crs, frame, densify=True)
     fits: list[EllipseFit] = []
     outer_index: int | None = None
     for index, ellipse in enumerate(template.ellipses):
@@ -244,21 +257,7 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
             ellipse.polygon.area / _M2_PER_KM2,
             "placed template grid area",
         )
-        placed = reproject_polygon(in_frame, frame, AREA_CRS, densify=True)
-        factor = 1.0
-        target_area = ellipse.target_area_km2
-        # Only already area-calibrated local geometry may receive a projection
-        # correction. Uncalibrated v1 traces remain available for diagnostics.
-        if target_area is not None and isclose(
-            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=1e-9, abs_tol=1e-12
-        ):
-            actual = placed.area / _M2_PER_KM2
-            if abs(actual / target_area - 1) > _MAX_PROJECTION_AREA_RELATIVE_ERROR:
-                raise GsdmError("placement projection area distortion exceeds 1%; choose a suitable local CRS")
-            if not isclose(actual, target_area, rel_tol=1e-12, abs_tol=1e-12):
-                factor = sqrt(target_area / actual)
-                placed = validate_polygon(scale(placed, xfact=factor, yfact=factor, origin="centroid"))
-            require_closure(placed.area / _M2_PER_KM2, target_area, "calibrated physical ellipse area")
+        placed = in_frame
         if fits and not placed.covers(fits[-1].polygon):
             raise GsdmError("placed contours are no longer nested")
         encloses = placed.covers(polygon)
@@ -266,18 +265,23 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
             EllipseFit(
                 ellipse,
                 placed,
-                (polygon.area if encloses else polygon.intersection(placed).area) / _M2_PER_KM2,
-                polygon.difference(placed).area / _M2_PER_KM2,
+                (polygon.area if encloses else polygon.intersection(placed).area) * km2_per_square_unit,
+                polygon.difference(placed).area * km2_per_square_unit,
                 polygon.covers(placed),
                 encloses,
-                in_frame,
-                factor,
             )
         )
         if encloses and outer_index is None:
             outer_index = index
     return TemplateFit(
-        placement, tuple(fits), outer_index, source.to_wkt(), frame.to_wkt(), AREA_CRS.to_wkt(), orientation
+        placement,
+        tuple(fits),
+        outer_index,
+        source.to_wkt(),
+        frame.to_wkt(),
+        orientation,
+        polygon,
+        km2_per_square_unit,
     )
 
 
@@ -441,25 +445,19 @@ def _output_polygon(geometry: BaseGeometry) -> Polygonal | None:
     return validate_polygon(shapely.union_all(_polygon_parts(geometry)))
 
 
-def _geometry_output(
-    parent: ResolvedCatchment, fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS
-) -> SpatialGeometryOutput:
-    contours = tuple(
-        reproject_polygon(item.polygon, AREA_CRS, target, densify=True)
-        if item.ellipse.parameters is not None or item.area_calibration_factor != 1
-        else reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True)
-        for item in fit.ellipses
-    )
-    if target == AREA_CRS:
-        # Preserve exact canonical geometry in the calculation CRS.
+def _geometry_output(fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS) -> SpatialGeometryOutput:
+    frame = validated_crs(fit.frame_crs_wkt)
+    if target == frame:
+        # Preserve exact geometry in the calculation CRS.
         return SpatialGeometryOutput(
             target.to_wkt(), tuple(item.polygon for item in fit.ellipses), tuple(map(_output_polygon, ring_geometries))
         )
 
+    contours = tuple(reproject_polygon(item.polygon, frame, target, densify=True) for item in fit.ellipses)
     # Form bands between projected contours before clipping them against the
     # projected parent. Independently clipping cumulative contours can split a
     # shared parent edge at different floating-point positions.
-    output_parent = reproject_polygon(validate_polygon(require_real_polygon(parent)), AREA_CRS, target, densify=True)
+    output_parent = reproject_polygon(fit.catchment_polygon, frame, target, densify=True)
     output_rings: list[Polygonal | None] = []
     previous: Polygonal = Polygon()
     for index, (contour, canonical) in enumerate(zip(contours[: len(ring_geometries)], ring_geometries, strict=True)):
@@ -492,10 +490,16 @@ class GsdmSpatialResult:
     normalisation_factor: float
     resources: tuple[ResourceReference, ...]
     output: SpatialGeometryOutput
+    input_estimate: GsdmDepth
+
+    @property
+    def area_km2(self) -> float:
+        """Planar catchment area in the selected spatial calculation CRS."""
+        return self.fit.area_km2
 
     @property
     def physical_ring_areas_km2(self) -> tuple[float, ...]:
-        return tuple(geometry.area / _M2_PER_KM2 for geometry in self.ring_geometries)
+        return tuple(geometry.area * self.fit.km2_per_square_unit for geometry in self.ring_geometries)
 
     @property
     def physical_ring_depths_mm(self) -> tuple[float | None, ...]:
@@ -511,7 +515,7 @@ class GsdmSpatialResult:
 
     @property
     def raw_depth_mm(self) -> float:
-        return self.raw_volume_mm_km2 / self.parent.area_km2
+        return self.raw_volume_mm_km2 / self.area_km2
 
     @property
     def raw_minus_adjusted_mm(self) -> float:
@@ -530,7 +534,7 @@ class GsdmSpatialResult:
 
     @property
     def gross_depth_mm(self) -> float:
-        return self.gross_volume_mm_km2 / self.parent.area_km2
+        return self.gross_volume_mm_km2 / self.area_km2
 
 
 def calculate_spatial(
@@ -544,12 +548,11 @@ def calculate_spatial(
     scaling: SpatialScaling = SpatialScaling(),
     output_crs: str | CRS | None = None,
 ) -> GsdmSpatialResult:
-    """Compute historical volumes in the area CRS; return polygons in the requested CRS."""
-    polygon = require_real_polygon(parent)
+    """Compute volumes in the placement CRS; return polygons in the requested CRS."""
     target = _input_crs(parent) if output_crs is None else validated_crs(output_crs)
     if estimate.screening or estimate != calculate_gsdm(estimate.inputs, dda):
         raise GsdmError("spatial calculation requires the matching bound non-screening depth estimate")
-    require_closure(parent.area_km2, estimate.inputs.area_km2, "catchment and depth-input area")
+    input_estimate = estimate
     if table2.duration_s != estimate.inputs.duration_s:
         raise GsdmError("Table 2 duration does not match the estimate")
     if not {row.ellipse_id for row in table2.rows} <= {item.identifier for item in template.ellipses}:
@@ -580,6 +583,17 @@ def calculate_spatial(
     fit = fit_template(parent, template, placement)
     if fit.outer_index is None:
         raise GsdmError("no supplied ellipse encloses the catchment at this placement")
+    polygon = fit.catchment_polygon
+    area_km2 = fit.area_km2
+    supplied_area = estimate.inputs.area_km2
+    if not any(isclose(supplied_area, area, rel_tol=1e-9, abs_tol=1e-12) for area in (parent.area_km2, area_km2)):
+        raise GsdmError("depth-input area does not match the catchment or spatial calculation area")
+    if supplied_area != area_km2:
+        # Reuse the bound factors and curves, not the preliminary area's depth.
+        # The original estimate remains in the result for provenance.
+        estimate = calculate_gsdm(
+            replace(estimate.inputs, area_km2=area_km2, area_evidence="GSDM placement CRS planar polygon area"), dda
+        )
     geometries: list[BaseGeometry] = []
     inputs: list[RingInput] = []
     areas: list[float] = []
@@ -587,7 +601,7 @@ def calculate_spatial(
     for item in fit.ellipses[: fit.outer_index + 1]:
         enclosed = polygon if item.encloses_catchment else polygon.intersection(item.polygon)
         ring = enclosed.difference(previous)
-        physical_area = ring.area / _M2_PER_KM2
+        physical_area = ring.area * fit.km2_per_square_unit
         area = physical_area
         if item.completely_filled and item.ellipse.nominal_area_km2 is not None:
             # BoM section 6 step 2: use the published enclosed area difference
@@ -612,18 +626,18 @@ def calculate_spatial(
                 ).weighted_dda_mm
                 source: DepthSource = "table2"
             else:
-                request = replace(estimate.inputs, area_km2=parent.area_km2 if item.encloses_catchment else cumulative)
+                request = replace(estimate.inputs, area_km2=area_km2 if item.encloses_catchment else cumulative)
                 initial = calculate_gsdm(request, dda).weighted_dda_mm
                 source = "dda"
             inputs.append(RingInput(identifier, area, initial, source))
         previous = enclosed
 
-    require_closure(fsum(areas), parent.area_km2, "catchment ring area")
+    require_closure(fsum(areas), area_km2, "catchment ring area")
     rings = derive_ring_depths(tuple(inputs), maf=estimate.used_maf, eaf=estimate.used_eaf)
     raw_volume = rings[-1].enclosed_volume_mm_km2
     factor = 1.0
     if scaling.adopted_depth_mm is not None:
-        factor = _nonnegative(scaling.adopted_depth_mm * parent.area_km2 / raw_volume, "normalisation factor")
+        factor = _nonnegative(scaling.adopted_depth_mm * area_km2 / raw_volume, "normalisation factor")
     ring_geometries = tuple(geometries)
     result = GsdmSpatialResult(
         parent,
@@ -636,11 +650,12 @@ def calculate_spatial(
         scaling,
         factor,
         references,
-        _geometry_output(parent, fit, ring_geometries, target),
+        _geometry_output(fit, ring_geometries, target),
+        input_estimate,
     )
     finite_number(result.raw_depth_mm, "raw depth")
     finite_number(result.normalised_volume_mm_km2, "normalised volume")
-    finite_number(result.normalised_volume_mm_km2 / parent.area_km2, "normalised depth")
+    finite_number(result.normalised_volume_mm_km2 / area_km2, "normalised depth")
     finite_number(result.gross_volume_mm_km2, "gross volume")
     finite_number(result.gross_depth_mm, "gross depth")
     for ring, physical_depth in zip(rings, result.physical_ring_depths_mm, strict=True):
@@ -656,7 +671,7 @@ def calculate_spatial(
         finite_number(physical_depth * factor * scaling.climate_factor, "gross physical ring depth")
     if scaling.adopted_depth_mm is not None:
         require_closure(
-            result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume"
+            result.normalised_volume_mm_km2, scaling.adopted_depth_mm * area_km2, "normalised volume"
         )
     return result
 
@@ -665,14 +680,21 @@ def aggregate_subareas(
     result: GsdmSpatialResult, children: tuple[tuple[str, ResolvedCatchment], ...]
 ) -> tuple[SubareaGrossDepth, ...]:
     """Exact polygon intersections for complete subareas or explicitly clipped grid cells."""
-    validate_partition(result.parent, children)
+    frame = validated_crs(result.fit.frame_crs_wkt)
+    projected = tuple(
+        (identifier, reproject_polygon(require_real_polygon(child), _input_crs(child), frame, densify=True))
+        for identifier, child in children
+    )
+    validate_polygon_partition(result.fit.catchment_polygon, projected)
     depths: list[SubareaGrossDepth] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
     physical_depths = result.physical_ring_depths_mm
-    for identifier, child in children:
-        polygon = require_real_polygon(child)
-        areas = tuple(polygon.intersection(ring).area / _M2_PER_KM2 for ring in result.ring_geometries)
-        require_closure(fsum(areas), child.area_km2, f"ring coverage for {identifier}")
+    for (_, child), (identifier, polygon) in zip(children, projected, strict=True):
+        area_km2 = polygon.area * result.fit.km2_per_square_unit
+        areas = tuple(
+            polygon.intersection(ring).area * result.fit.km2_per_square_unit for ring in result.ring_geometries
+        )
+        require_closure(fsum(areas), area_km2, f"ring coverage for {identifier}")
         for parts, area in zip(per_ring, areas, strict=True):
             parts.append(area)
         volume = fsum(area * (depth or 0.0) for area, depth in zip(areas, physical_depths, strict=True))
@@ -682,7 +704,7 @@ def aggregate_subareas(
             SubareaGrossDepth(
                 identifier,
                 child.geometry_sha256,
-                child.area_km2,
+                area_km2,
                 volume,
                 result.normalisation_factor,
                 result.scaling.climate_factor,

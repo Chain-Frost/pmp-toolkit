@@ -242,16 +242,19 @@ def test_projected_input_defaults_to_native_placement_and_output(dda: LoadedDda,
     result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE)
     assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == epsg
     assert CRS.from_wkt(result.fit.frame_crs_wkt).to_epsg() == epsg
-    assert CRS.from_wkt(result.fit.area_crs_wkt) == AREA_CRS
+    assert CRS.from_wkt(result.fit.area_crs_wkt).to_epsg() == epsg
+    assert result.fit.catchment_polygon.equals(box(x - 1500, y - 750, x + 1500, y + 750))
+    assert result.area_km2 == 4.5
+    assert result.input_estimate == estimate
+    assert result.estimate.inputs.area_km2 == 4.5
     assert result.fit.orientation_reference == "grid"
     assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == epsg
     assert result.fit.outer_index == 2
     assert [ring.source for ring in result.rings] == ["table2", "dda", "dda"]
     assert result.fit.ellipses[0].polygon.area / 1e6 == pytest.approx(1, rel=1e-9)
-    assert result.output.contours[0].centroid.x == pytest.approx(x, abs=0.1)
-    assert result.output.contours[0].centroid.y == pytest.approx(y, abs=0.1)
+    assert result.output.contours[0].equals(box(x - 500, y - 500, x + 500, y + 500))
     assert all(ring is not None and ring.is_valid for ring in result.output.rings)
-    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+    assert result.raw_depth_mm == pytest.approx(result.estimate.depth.adjusted_mm)
 
     alternate = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4283")
     assert CRS.from_wkt(alternate.output.crs_wkt).to_epsg() == 4283
@@ -275,13 +278,15 @@ def test_geographic_anchor_uses_local_metric_frame(dda: LoadedDda, epsg: int) ->
     assert frame.is_projected
     assert frame.axis_info[0].unit_conversion_factor == 1
     assert frame.geodetic_crs == CRS.from_epsg(epsg)
+    assert CRS.from_wkt(result.fit.area_crs_wkt) == frame
+    assert result.estimate.inputs.area_km2 == result.area_km2
     assert result.fit.orientation_reference == "true_north_at_anchor"
     assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == epsg
     assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == epsg
     assert result.fit.ellipses[0].frame_polygon.equals(TEMPLATE.ellipses[0].polygon)
     assert result.fit.ellipses[0].polygon.area == pytest.approx(1_000_000, rel=1e-5)
     assert result.fit.outer_index == 2
-    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+    assert result.raw_depth_mm == pytest.approx(result.estimate.depth.adjusted_mm)
     assert result.output.contours[0].centroid.x == pytest.approx(145, abs=1e-6)
     assert result.output.contours[0].centroid.y == pytest.approx(-38, abs=1e-6)
 
@@ -316,10 +321,12 @@ def test_explicit_placement_crs_is_independent_of_output(dda: LoadedDda) -> None
     placement = Placement(x, y, 90, "explicit projected anchor", crs="EPSG:7855")
     result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:28355")
     assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == 7855
+    assert CRS.from_wkt(result.fit.area_crs_wkt).to_epsg() == 7855
+    assert result.estimate.inputs.area_km2 == result.area_km2
     assert result.fit.orientation_reference == "grid"
     assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == 28355
     assert result.fit.outer_index == 2
-    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+    assert result.raw_depth_mm == pytest.approx(result.estimate.depth.adjusted_mm)
     with pytest.raises(ValueError, match="unsupported input datum"):
         calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4202")
     with pytest.raises(ValueError, match="longitude/latitude"):
@@ -357,7 +364,7 @@ def test_geographic_grid_with_explicit_output_crs(dda: LoadedDda) -> None:
     )
     grid = grid_rainfall(result, GridSpec(144.97, -37.98, 0.01, 0.01, 6, 4, crs="EPSG:7844"))
     assert CRS.from_wkt(grid.crs_wkt).to_epsg() == 7844
-    assert grid.covered_area_km2.sum() == pytest.approx(parent.area_km2)
+    assert grid.covered_area_km2.sum() == pytest.approx(result.area_km2)
     assert grid.gross_volume_mm_km2.sum() == pytest.approx(result.gross_volume_mm_km2)
     assert np.nanmax(grid.full_area_km2) != np.nanmin(grid.full_area_km2)
 
@@ -435,3 +442,21 @@ def test_uncalibrated_trace_is_diagnostic_only(dda: LoadedDda) -> None:
     estimate = calculate_gsdm(estimate_input(parent), dda)
     with pytest.raises(GsdmError, match="uncalibrated nominal ellipse area"):
         calculate_spatial(parent, template, PLACEMENT, estimate, dda, TABLE)
+
+
+def test_native_projected_grid_and_subarea_use_same_area_convention(dda: LoadedDda) -> None:
+    crs = "EPSG:7855"
+    x, y = 500_000, 5_800_000
+    parent = resolve_geometry(box(x - 1500, y - 750, x + 1500, y + 750), crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    result = calculate_spatial(parent, TEMPLATE, Placement(x, y, 0, "native MGA grid"), estimate, dda, TABLE)
+    children = (
+        ("left", resolve_geometry(box(x - 1500, y - 750, x, y + 750), crs)),
+        ("right", resolve_geometry(box(x, y - 750, x + 1500, y + 750), crs)),
+    )
+    depths = aggregate_subareas(result, children)
+    assert [item.area_km2 for item in depths] == pytest.approx([2.25, 2.25])
+    grid = grid_rainfall(result, GridSpec(x - 1500, y + 750, 1500, 1500, 2, 1))
+    assert grid.covered_area_km2.sum() == pytest.approx(4.5)
+    assert grid.raw_volume_mm_km2.sum() == pytest.approx(sum(item.raw_volume_mm_km2 for item in depths))
+    assert grid.gross_volume_mm_km2.sum() == pytest.approx(result.gross_volume_mm_km2)

@@ -68,6 +68,7 @@ class ResolvedCatchment:
         ("pyproj", pyproj.__version__),
         ("PROJ", pyproj.proj_version_str),
     )
+    source_geometry: Polygonal | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.area_km2, bool) or not isfinite(self.area_km2) or self.area_km2 < 0:
@@ -78,6 +79,12 @@ class ResolvedCatchment:
                 raise ValueError("working geometry digest mismatch")
         elif self.geometry_sha256 is not None:
             raise ValueError("a geometry digest requires polygon geometry")
+        if self.source_geometry is not None:
+            if self.source_kind not in ("geometry", "vector") or not self.source_crs_wkt:
+                raise ValueError("source polygon requires a real catchment and source CRS")
+            polygon = validate_polygon(self.source_geometry)
+            if self.source_geometry_sha256 != _geometry_digest(polygon, self.source_crs_wkt):
+                raise ValueError("source geometry digest mismatch")
         if self.source_kind in ("geometry", "vector"):
             if (
                 self.geometry is None
@@ -263,6 +270,7 @@ def resolve_geometry(geometry: BaseGeometry, crs: str | CRS) -> ResolvedCatchmen
         geometry_sha256=_geometry_digest(projected, "EPSG:9473"),
         source_geometry_sha256=_geometry_digest(polygon, source_wkt),
         source_crs_wkt=source_wkt,
+        source_geometry=polygon,
     )
 
 

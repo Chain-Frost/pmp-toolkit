@@ -11,13 +11,12 @@ from numpy.typing import NDArray
 from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 
-from pmp_toolkit.gis.catchments import to_area_polygon, validated_crs
+from pmp_toolkit.gis.catchments import reproject_polygon, validated_crs
 
 from .dda import GsdmError, finite_number, positive_number
-from .spatial import GsdmSpatialResult, require_closure, require_real_polygon
+from .spatial import GsdmSpatialResult, require_closure
 
 _MAX_CELLS = 100_000
-_M2_PER_KM2 = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +73,9 @@ class GriddedRainfall:
 def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     """Integrate the canonical ring geometries over the requested grid, not pixel centres."""
     crs = validated_crs(result.output.crs_wkt if spec.crs is None else spec.crs)
-    parent = require_real_polygon(result.parent)
+    frame = validated_crs(result.fit.frame_crs_wkt)
+    parent = result.fit.catchment_polygon
+    area_factor = result.fit.km2_per_square_unit
     shape = (spec.height, spec.width)
     full: NDArray[np.float64] = np.zeros(shape, dtype=np.float64)
     covered: NDArray[np.float64] = np.zeros(shape, dtype=np.float64)
@@ -94,15 +95,15 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
             right = spec.west + (col + 1) * spec.x_resolution
             if left >= right or bottom >= top:
                 raise GsdmError("grid cell coordinates collapse in binary64")
-            cell = to_area_polygon(box(left, bottom, right, top), crs)
-            full_area = positive_number(cell.area / _M2_PER_KM2, "full cell area")
+            cell = reproject_polygon(box(left, bottom, right, top), crs, frame, densify=True)
+            full_area = positive_number(cell.area * area_factor, "full cell area")
             full[row, col] = full_area
             portion = parent.intersection(cell)
-            area = portion.area / _M2_PER_KM2
+            area = portion.area * area_factor
             if area == 0:
                 continue
             clipped.append(portion)
-            parts = tuple(portion.intersection(ring).area / _M2_PER_KM2 for ring in result.ring_geometries)
+            parts = tuple(portion.intersection(ring).area * area_factor for ring in result.ring_geometries)
             require_closure(fsum(parts), area, "grid cell ring coverage")
             for totals, part in zip(per_ring, parts, strict=True):
                 totals.append(part)
@@ -120,8 +121,8 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     # Check both gaps and double counting, rather than relying on cancellation
     # of signed area or volume residuals across the projected cells.
     union = shapely.union_all(clipped)
-    require_closure(union.area / _M2_PER_KM2, result.parent.area_km2, "grid coverage")
-    require_closure(float(np.sum(covered)), union.area / _M2_PER_KM2, "grid nonoverlap")
+    require_closure(union.area * area_factor, result.area_km2, "grid coverage")
+    require_closure(float(np.sum(covered)), union.area * area_factor, "grid nonoverlap")
     for totals, ring, area in zip(per_ring, result.rings, result.physical_ring_areas_km2, strict=True):
         require_closure(fsum(totals), area, f"grid coverage of {ring.ellipse_id}")
     require_closure(float(np.sum(raw)), result.raw_volume_mm_km2, "raw grid volume")

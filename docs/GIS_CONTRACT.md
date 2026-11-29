@@ -296,14 +296,15 @@ open. This acceptance used synthetic catchments and public geodetic references.
 
 ### Spatial output CRS (WP11)
 
-Australian Albers (EPSG:9473) is the internal area-plane convention, not
-an input or output requirement. The common `reproject_polygon` helper
-validates both CRSs and uses the existing PROJ path. Its default preserves
-vertex-only projection for WP14; WP11 opts into the existing source-edge
-segmentization convention with `densify=True`. Output projection does not change canonical
-areas or scientific receipts. For geographic placement anchors,
-`local_equal_area_crs` uses a metre-based local LAEA frame on the supplied
-datum centred on the anchor. WP11 defaults to the input catchment CRS for
-placement and output; the two can be selected independently. See
+The resolver retains the original source polygon as well as the existing
+Australian Albers receipt. WP11 uses one projected calculation frame:
+the source projected CRS by default or an explicitly selected placement
+CRS. For geographic placement anchors, `local_equal_area_crs` uses a
+metre-based local LAEA frame on the supplied datum centred on the anchor.
+No mandatory Albers transform or post-projection resizing is used in WP11.
+The common `reproject_polygon` helper uses the existing PROJ path and
+optional source-edge segmentization. Area, ring and partition calculations
+use the selected frame; output CRS is independent. This does not change
+the shared preliminary or GTSMR area convention. See
 [GSDM spatial rainfall](GSDM_SPATIAL.md). Do not relabel coordinates or
-infer an unknown source CRS. Actual raster grid creation remains separate.
+infer an unknown source CRS.

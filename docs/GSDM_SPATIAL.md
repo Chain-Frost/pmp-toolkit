@@ -29,22 +29,27 @@ local metre-based Lambert azimuthal equal-area frame on the supplied datum,
 centred at the anchor; orientation is relative to north at the anchor.
 No angle is silently converted between grid north and true north.
 
-Transform placed contours to the existing internal EPSG:9473 equal-area
-calculation plane for catchment intersection and physical volumes. All CRS
-transformations use the common GIS helpers and PROJ, with the existing
-source-edge segmentization convention. A contour already calibrated in
-local coordinates is corrected isotropically about its projected centroid
-for the small residual physical-area error after projection. The recorded
-area_calibration_factor is a length factor; if projection changes area by
-over 1%, refuse and request a more suitable local CRS. The 1% bound is a
-provisional numerical safeguard, not a BoM tolerance. The correction is
-not rainfall normalization. Validate nesting after every transformation.
-Record placement input CRS, placement frame CRS, angle reference, and
-area CRS in the fit. Retain the original frame polygons separately from
-the calibrated area-plane polygons. No user has to
-convert their input files to Australian Albers. Source scale, projection
-distortion and orientation sensitivity still require independent
-qualification. The anchor is not inferred from the catchment centroid.
+Use the placement frame directly for all GSDM spatial calculations.
+Retain the original source catchment polygon. Transform it once into the
+placement frame only if the source CRS differs, using PROJ and the common
+source-edge segmentization convention. For projected data, the default
+is therefore the original CRS with its original polygon edges. No
+mandatory Australian Albers transformation, post-projection ellipse
+rescaling or projection-area threshold is used. Area is planar area in
+the selected CRS, converted to km² using its squared axis-unit factor.
+Choose a suitable local engineering projection; planar grid areas are
+not asserted to equal geodesic areas. The shared preliminary resolver
+continues to retain its existing equal-area receipt for other methods.
+
+The fit records the actual calculation frame, area and geometry.
+If the supplied bound preliminary GSDM estimate used the shared resolver's
+area instead, recompute the candidate from the same DDA and factors using
+the spatial calculation area. Retain the original as input_estimate and
+the consistent candidate as estimate. Refuse an unrelated area.
+Subareas, grid cells and all spatial volumes use that same calculation
+frame; the caller selects the output CRS independently. Validate
+nesting in the calculation frame. The anchor is not inferred from the
+catchment centroid.
 All candidate placements may be evaluated with fit_template; the first
 covering contour is selected for each fixed placement. No global
 optimisation or flood maximisation is claimed.
@@ -57,9 +62,8 @@ explicit output CRS WKT. The default output CRS is the original catchment
 input CRS, independently of the placement CRS; supply an explicit CRS to
 override it. A zero-area ring has no output polygon (None); boundary-only
 contacts are excluded. For the calculation CRS, return the canonical area-plane contours and
-annuli. For other CRSs, transform calibrated/parametric contours from the
-canonical area plane and legacy uncorrected contours from the placement
-frame. Transform the parent from the calculation plane. Form bands between the projected
+annuli. For other CRSs, transform contours and the parent from the calculation
+frame without resizing them. Form bands between the projected
 contours before clipping them to the projected parent. The canonical
 enclosing contour determines the final enclosure of the output parent;
 refuse changes to ring occupancy or nesting rather than guessing a
@@ -112,7 +116,7 @@ The pure derive_ring_depths function is available for the private worksheet
 arithmetic replay without claiming geographic placement. Physical volume
 units are mm km² (multiply by 1000 for m³).
 
-The bound result retains the original depth estimate, template, placement,
+The bound result retains both the input and spatial-area depth estimates, template, placement,
 all candidate contour coverage for that placement, ring geometries and raw
 physical volume. The raw-minus-adjusted difference remains visible.
 An explicit adopted target with evidence can normalise all raw depths by a
@@ -121,7 +125,7 @@ then scales that stage once, preserving the historical result.
 
 Use aggregate_subareas with an exact, complete partition of real polygons
 (or caller-supplied clipped grid cells) resolved using the existing GIS
-contract. It integrates actual intersection areas, validates coverage of
+contract. It integrates actual intersection areas in the selected calculation frame, retains the existing resolved geometry identity, validates coverage of
 every ring and checks raw, normalised and scenario mass closure. It returns
 SubareaGrossDepth receipts (identifier, geometry hash, physical area, raw
 volume, factors and derived gross depths) for WP12/15/16 coordination. Grid
@@ -194,7 +198,7 @@ crs=None) and grid_rainfall(result, spec). The default CRS is the result
 output CRS (normally the input file CRS); supply an independent explicit
 CRS if required. The grid is north-up with caller-selected origin,
 resolution in CRS axis units, dimensions and alignment. Each cell is
-transformed via the common area projection convention, clipped to the
+transformed directly into the selected spatial calculation CRS if needed, clipped to the
 canonical catchment and intersected with the canonical rainfall bands.
 No centroid sampling. Verify coverage and nonoverlap and per-ring,
 raw and gross physical-volume closure. The provisional budget is

@@ -4,6 +4,7 @@ Adapted from PMP Datapack (modified), Sustainable Use License 1.0.
 """
 
 import hashlib
+import json
 import os
 import stat
 import subprocess
@@ -13,6 +14,16 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
+from pmp_toolkit.core.codec import request_to_json
+from pmp_toolkit.core.models import (
+    AssessmentRequest,
+    ManualCatchment,
+    ManualOverride,
+    Method,
+    ParameterValue,
+    Season,
+    SeasonKind,
+)
 from pmp_toolkit.data.contract import (
     NOTICE_INDEX,
     TrustedIndex,
@@ -280,8 +291,43 @@ def main() -> None:
         assert result.depth.adopted_mm is None
         assert result.resources == (registry.reference(RESOURCE_ID),)
         assert result.dda_distribution == "synthetic"
+        request = AssessmentRequest(
+            ManualCatchment(1),
+            methods=(Method.GSDM,),
+            seasons=(Season(SeasonKind.ANNUAL),),
+            durations_s=(3600,),
+            overrides=tuple(
+                ManualOverride(ParameterValue(name, value, unit, "invented"), "invented")
+                for name, value, unit in (
+                    ("maximum_duration_s", 3600, "s"),
+                    ("eaf", 1, "dimensionless"),
+                    ("maf", 1, "dimensionless"),
+                )
+            ),
+        )
+        request_path = work / "request.json"
+        request_path.write_text(request_to_json(request), encoding="utf-8")
+        replay = subprocess.check_output(
+            [
+                cli,
+                "calculate",
+                request_path,
+                "--data-root",
+                root,
+                "--index",
+                index,
+                trusted.sha256,
+                "--allow-synthetic",
+                "--route",
+                "manual",
+                "--area-evidence",
+                "invented",
+            ],
+            cwd=work,
+            text=True,
+        )
+        assert '"adjusted_mm": 240.0' in replay
         print("Verified GSDM decoder and invented candidate in installed wheel")
-
         temporal = work / "temporal"
         temporal.mkdir()
         staged = temporal / "staged"
@@ -297,6 +343,42 @@ def main() -> None:
         series = rainfall_series(selection, 100, 300)
         assert [row.depth_mm for row in series.intervals] == [25, 0, 50, 25]
         print("Verified synthetic temporal pattern in installed wheel")
+        storm = subprocess.check_output(
+            [
+                cli,
+                "storm",
+                "--data-root",
+                root,
+                "--index",
+                index,
+                trusted.sha256,
+                "--allow-synthetic",
+                "--method",
+                "gsdm",
+                "--season",
+                "annual",
+                "--area-km2",
+                "10",
+                "--duration-s",
+                "1200",
+                "--timestep-s",
+                "300",
+                "--gross-depth-mm",
+                "100",
+                "--pattern-id",
+                "fixture",
+                "--depth-kind",
+                "historical",
+                "--depth-reference",
+                "invented",
+                "--eligibility-reference",
+                "invented",
+            ],
+            cwd=work,
+            text=True,
+        )
+        assert [row["depth_mm"] for row in json.loads(storm)["run"]["series"]["intervals"]] == [25, 0, 50, 25]
+        print("Verified gross rainfall CLI in installed wheel")
 
 
 if __name__ == "__main__":

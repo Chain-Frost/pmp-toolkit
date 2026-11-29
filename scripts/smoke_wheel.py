@@ -135,8 +135,16 @@ def main() -> None:
         # The base wheel above must remain usable without document or plotting libraries.
         subprocess.run(
             [
-                python, "-I", "-m", "pip", "--isolated", "install", "--no-index",
-                "--find-links", wheelhouse, f"{wheel}[reports]",
+                python,
+                "-I",
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--no-index",
+                "--find-links",
+                wheelhouse,
+                f"{wheel}[reports]",
             ],
             cwd=workdir,
             check=True,

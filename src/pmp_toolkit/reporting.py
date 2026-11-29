@@ -248,7 +248,9 @@ def export_pdf(docx_path: Path, pdf_path: Path, *, executable: str | Path = "sof
     return destination
 
 
-def _bundle(title: str, kind: str, canonical: object, evidence: object, sections: tuple[ReportSection, ...]) -> ReportData:
+def _bundle(
+    title: str, kind: str, canonical: object, evidence: object, sections: tuple[ReportSection, ...]
+) -> ReportData:
     manifest = json.dumps(
         {"schema_version": 1, "kind": "assessment_report", "source_kind": kind, "record": canonical},
         allow_nan=False,

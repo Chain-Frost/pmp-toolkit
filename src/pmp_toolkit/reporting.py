@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from dataclasses import asdict, dataclass, replace
+from decimal import Decimal
 from math import isfinite
 from typing import TYPE_CHECKING, cast
 
@@ -290,15 +291,26 @@ def _word_table(
     for column, width in zip(table.columns, widths, strict=True):
         column.width = width
     header = table.rows[0]
-    # python-docx has no public repeating-header API.
-    header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
     for index, values in enumerate([headers, *rows]):
         row = header if index == 0 else table.add_row()
+        # Keep each field and its value together across page breaks.
+        properties = row._tr.get_or_add_trPr()  # pyright: ignore[reportPrivateUsage]
+        properties.append(OxmlElement("w:cantSplit"))  # pyright: ignore[reportUnknownMemberType]
+        if index == 0:
+            properties.append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportUnknownMemberType]
         for cell, value, width in zip(row.cells, values, widths, strict=True):
             cell.width = width
             paragraph = cell.paragraphs[0]
             paragraph.style = "Normal"
-            paragraph.add_run(_cell(value), style="Strong" if index == 0 else None)
+            if index == 0 and rows:
+                paragraph.paragraph_format.keep_with_next = True
+            text = _cell(value)
+            # Normal's digits occupy roughly 6 pt each. Table Grid has 5.4 pt
+            # padding on each side. Fit only tight cells because Word can also
+            # stretch digits to fill unused space.
+            if isinstance(value, (float, Decimal)) and 6 * len(text) + 10.8 > width.pt:
+                cell._tc.get_or_add_tcPr().append(OxmlElement("w:tcFitText"))  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
+            paragraph.add_run(text, style="Strong" if index == 0 else None)
 
 
 def render_docx(

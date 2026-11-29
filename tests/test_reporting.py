@@ -349,6 +349,28 @@ def test_a4_margins_and_table_widths() -> None:
     ]
 
 
+def test_word_tables_keep_headings_and_data_rows_together() -> None:
+    table = ReportTable("Exact values", ("Depth (mm)",), ((218.23727822598897,), (0.0,)), (30,))
+    empty = ReportTable("Empty", ("Depth (mm)",), (), (30,))
+    appendix = ReportAppendix("Pagination", {}, (empty, table))
+    contents = render_docx(assessment_report_data(_assessment()), appendices=(appendix,))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with ZipFile(io.BytesIO(contents)) as archive:
+        xml = ET.fromstring(archive.read("word/document.xml"))
+    for table_xml in xml.findall(f".//{w}tbl"):
+        header, *data = table_xml.findall(w + "tr")
+        assert header.find(f"{w}trPr/{w}tblHeader") is not None
+        assert all(row.find(f"{w}trPr/{w}cantSplit") is not None for row in (header, *data))
+        paragraphs = header.findall(f"{w}tc/{w}p")
+        assert paragraphs
+        assert all((p.find(f"{w}pPr/{w}keepNext") is not None) == bool(data) for p in paragraphs)
+        assert all(row.find(f".//{w}keepNext") is None for row in data)
+    exact, short = xml.findall(f".//{w}tbl")[-1].findall(f"{w}tr/{w}tc")[1:]
+    assert exact.find(f"{w}tcPr/{w}tcFitText") is not None
+    assert exact.findtext(f".//{w}t") == "218.23727822598897"
+    assert short.find(f"{w}tcPr/{w}tcFitText") is None
+
+
 def test_caption_order_and_tall_figure_fit() -> None:
     from matplotlib.figure import Figure
 

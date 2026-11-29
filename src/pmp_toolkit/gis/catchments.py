@@ -68,6 +68,7 @@ class ResolvedCatchment:
         ("pyproj", pyproj.__version__),
         ("PROJ", pyproj.proj_version_str),
     )
+    source_geometry: Polygonal | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.area_km2, bool) or not isfinite(self.area_km2) or self.area_km2 < 0:
@@ -78,6 +79,12 @@ class ResolvedCatchment:
                 raise ValueError("working geometry digest mismatch")
         elif self.geometry_sha256 is not None:
             raise ValueError("a geometry digest requires polygon geometry")
+        if self.source_geometry is not None:
+            if self.source_kind not in ("geometry", "vector") or not self.source_crs_wkt:
+                raise ValueError("source polygon requires a real catchment and source CRS")
+            polygon = validate_polygon(self.source_geometry)
+            if self.source_geometry_sha256 != _geometry_digest(polygon, self.source_crs_wkt):
+                raise ValueError("source geometry digest mismatch")
         if self.source_kind in ("geometry", "vector"):
             if (
                 self.geometry is None
@@ -175,11 +182,6 @@ def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry
     return _apply_transform(geometry, transformer)
 
 
-def reproject_polygon(geometry: Polygonal, source: str | CRS, target: str | CRS) -> Polygonal:
-    """Project an existing polygon through the shared library path without resampling."""
-    return validate_polygon(_transform(validate_polygon(geometry), validated_crs(source), validated_crs(target)))
-
-
 def _check_australian_domain(geometry: BaseGeometry, source: CRS) -> None:
     if source.is_geographic:
         original = shapely.get_coordinates(geometry)
@@ -207,6 +209,34 @@ def _segmentized(geometry: Polygonal, source: CRS) -> Polygonal:
     if shapely.get_num_coordinates(geometry) + geometry.length / step > _MAX_COORDINATES:
         raise ValueError("catchment exceeds the supported segmentization budget")
     return validate_polygon(shapely.segmentize(geometry, step))
+
+
+def reproject_polygon(geometry: Polygonal, source: str | CRS, target: str | CRS, *, densify: bool = False) -> Polygonal:
+    """Project via PROJ; optionally apply the existing source-edge segmentization."""
+    source_crs, target_crs = validated_crs(source), validated_crs(target)
+    polygon = validate_polygon(geometry)
+    if source_crs == target_crs:
+        return polygon
+    if densify:
+        polygon = _segmentized(polygon, source_crs)
+    return validate_polygon(_transform(polygon, source_crs, target_crs))
+
+
+def local_equal_area_crs(origin: Point, geographic_crs: str | CRS) -> CRS:
+    """A local metre-based LAEA frame on the supplied geographic datum."""
+    source = validated_crs(geographic_crs)
+    if not source.is_geographic:
+        raise ValueError("local equal-area origin requires a geographic CRS")
+    if origin.is_empty or origin.has_z or origin.has_m or not isfinite(origin.x) or not isfinite(origin.y):
+        raise ValueError("local equal-area origin must be a finite 2D point")
+    _check_australian_domain(origin, source)
+    return ProjectedCRS(
+        name=f"Local {source.name} LAEA",
+        conversion=LambertAzimuthalEqualAreaConversion(
+            latitude_natural_origin=origin.y, longitude_natural_origin=origin.x
+        ),
+        geodetic_crs=source,
+    )
 
 
 def to_area_polygon(geometry: BaseGeometry, crs: str | CRS) -> Polygonal:
@@ -240,19 +270,14 @@ def resolve_geometry(geometry: BaseGeometry, crs: str | CRS) -> ResolvedCatchmen
         geometry_sha256=_geometry_digest(projected, "EPSG:9473"),
         source_geometry_sha256=_geometry_digest(polygon, source_wkt),
         source_crs_wkt=source_wkt,
+        source_geometry=polygon,
     )
 
 
 def _footprint(request: PointAreaCatchment, lonlat: Point) -> Polygonal:
     # Use the same GDA2020 datum as the resolved sample and working polygon.
     # A separate source-to-WGS84 path can shift the origin by metres.
-    local_crs = ProjectedCRS(
-        name="Local GDA2020 LAEA",
-        conversion=LambertAzimuthalEqualAreaConversion(
-            latitude_natural_origin=lonlat.y, longitude_natural_origin=lonlat.x
-        ),
-        geodetic_crs=_GDA2020_CRS,
-    )
+    local_crs = local_equal_area_crs(lonlat, _GDA2020_CRS)
     ratio = request.aspect_ratio if request.aspect_ratio is not None else 1.0
     angle = radians(request.orientation_deg if request.orientation_deg is not None else 0.0)
     n = _FOOTPRINT_VERTICES

@@ -18,6 +18,9 @@ PACKAGE_FILES = {
     "methods/gsdm/__init__.py",
     "methods/gsdm/dda.py",
     "methods/gsdm/engine.py",
+    "methods/gsdm/grid.py",
+    "methods/gsdm/spatial_resources.py",
+    "methods/gsdm/spatial.py",
     "methods/gtsmr.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
@@ -38,6 +41,8 @@ PACKAGE_FILES = {
     "plotting.py",
     "spatial_reporting.py",
     "spatial_plotting.py",
+    "gsdm_reporting.py",
+    "gsdm_plotting.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",
@@ -122,6 +127,10 @@ def main() -> None:
                 "assert callable(gtsmr_spatial_report_data); "
                 "from pmp_toolkit.spatial_plotting import gtsmr_spatial_figure; "
                 "assert callable(gtsmr_spatial_figure); "
+                "from pmp_toolkit.gsdm_reporting import gsdm_spatial_report_data, gsdm_grid_report_data; "
+                "from pmp_toolkit.gsdm_plotting import gsdm_spatial_figure; "
+                "assert all(callable(item) for item in "
+                "(gsdm_spatial_report_data, gsdm_grid_report_data, gsdm_spatial_figure)); "
                 "from pmp_toolkit.data.contract import SCHEMAS, read_json; "
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "

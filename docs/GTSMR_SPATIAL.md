@@ -1,0 +1,100 @@
+# WP12 — GTSMR spatial rainfall distribution (#14)
+
+## Scope and inputs
+
+Section 3 of the BoM GTSMR guidebook distributes an explicitly selected
+catchment gross depth using the ratio of native topographic adjustment
+factor (TAF) means. This implementation does not select a method, season,
+duration, preliminary/adopted depth or climate scenario. It never reruns
+ARF, MAF, DAF, TAF depth adjustment, losses or envelope calculation.
+Supply an explicit `SelectedGrossDepth` with duration in seconds, gross
+depth in mm, a nonblank depth reference and (if applicable) a scenario
+reference. Scenario depth has already been adjusted upstream; do not
+apply a second uplift. Zero gross depth is supported.
+
+`rainfall.gtsmr_spatial.distribute_taf` is the dependency-free numerical
+kernel, using independently established physical areas (km²) and TAF means.
+`distribute_from_registry` uses one selected `RegistrySet` and the existing
+native-centre provider for `bom.gtsmr.taf`, `bom.native-grid-v1`.
+It requires the dimensionless source-precision Float64 raster, and the
+same immutable resource, grid and native CRS for every polygon. Use the
+owner-adopted GDA94-tagged private raster where authorized; do not infer
+the historical publisher datum or relabel ordinary user geometries.
+
+The caller supplies explicit catchment and subarea polygon WKT in the
+raster CRS. This is the same native-input convention as the GTSMR depth
+engine. Existing GIS `resolve_geometry` supplies physical area in
+EPSG:9473 and retains source/working geometry identities and GIS versions.
+Both native and projected partitions must be exact: positive real
+polygons, unique nonblank subarea IDs, no gaps or interior overlap.
+A source boundary may need common vertices at subarea junctions to
+preserve exact topology after the existing segmentized transformation.
+This draft deliberately refuses a transformed partition that no longer
+closes exactly rather than snapping, filling or relaxing the GIS contract.
+No alternate CRS transformation or tolerance-based geometry repair is
+introduced. A pure caller must independently establish these requirements.
+
+The native provider includes boundary centres, excludes hole interiors,
+and refuses no points, selected NoData/nonfinite cells, partial raster
+extent or mismatched CRS. TAF means must be in [1, 2], the existing
+engine's worksheet bounds; there is no new per-cell range decoder.
+If a centre lies on shared boundaries, the independent native means may
+both include it. Preserve these selections, report the excess of the sum
+of child centre counts over the parent count, and do not reassign centres
+or force the child counts to equal the parent count. Source-specific
+boundary convention is not newly scientifically qualified here.
+Optional `expected_catchment_taf` verifies that an upstream receipt
+matches the current native grid, exact WKB fingerprint and selected mean.
+
+## Depth and physical volume accounting
+
+For catchment selected depth P and native catchment mean T, subarea i has
+raw multiplier t_i/T and raw gross depth P_i = P * t_i/T. There is no
+intermediate rounding. Return the native means and all original provider
+receipts, including resource version/hash, notices, native CRS, selected
+counts, coverage, geometry identity and grid metadata. Physical area A_i
+is not the number of native raster centres or their fraction of the
+catchment count.
+
+The catchment target is V = 1000 * A * P (m³, with A in km² and P in mm).
+Report each raw volume V_i = 1000 * A_i * P_i, the summed raw volume and
+signed imbalance (sum V_i minus V). Native grid-point averaging does not
+guarantee zero imbalance when the physical areas differ from the grid
+centre weights. No area-weighted value replaces the native TAF mean.
+
+Only a nonblank explicit `normalization_reference` enables the candidate
+conservative normalization. Its factor is A / sum(A_i * t_i/T), which is
+equivalent to V / sum(V_i) for positive selected depth and also defined
+for zero depth. Report the factor, reference, normalized per-subarea
+depths and volumes, and normalized total separately; never overwrite raw
+values. Check area and normalized volume closure with relative tolerance
+1e-12 (floating-point arithmetic only, not a topology tolerance).
+The factor is independent of selected depth; a uniform upstream scenario
+scale propagates once. This optional calculation is not a claim that
+normalization is BoM-prescribed or independently qualified.
+
+## Consumer contract and validation
+
+Per-subarea records expose identifier, area_km2, raw_depth_mm,
+raw_volume_m3 and optional normalized_depth_mm/normalized_volume_m3.
+The parent record exposes selected_depth, target_volume_m3, raw_volume_m3,
+raw_volume_imbalance_m3, optional normalization_reference,
+normalization_factor and normalized_volume_m3. Method-specific TAF and
+geometry receipts remain separate. These are provisional in-memory records,
+not a new common wire schema or automatically adopted depths. Coordinate
+with WP11 (#13), reports (#17), model export (#18) and workflow (#42).
+
+Synthetic tests check nonuniform and uniform factors, unequal physical
+areas, explicit normalization, zero depth, upstream scenario scaling,
+invalid bounds and topology, shared-centre selection, pinned resource
+identity, and provider coverage refusals. A small fractional raster-row
+example checks physical volume independently using GRS80 area integration,
+not a substitute for native means. The package and offline base-wheel
+smoke exercise the pure kernel without optional GIS dependencies.
+
+Pending independent software/scientific review: exact-head native GIS
+wheel replay, one bounded authorized GDA94 private spatial pack replay
+using existing control evidence (#6/#27), and independent qualification
+of source boundary and optional normalization policy (#20). No new source
+conversion, private data, numerical publisher raster or release is
+included. No automatic acceptance or official PMP certification.

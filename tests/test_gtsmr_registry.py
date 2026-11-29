@@ -4,12 +4,14 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import pytest
 import rasterio
+from pyproj import Geod
 from rasterio.transform import from_origin
 
 from pmp_toolkit.core.models import SeasonKind
@@ -32,6 +34,7 @@ from pmp_toolkit.methods.gtsmr import (
     resource_id,
     standard_durations,
 )
+from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
@@ -46,6 +49,7 @@ def install_fixture(
     interpolation: AreaInterpolation = AreaInterpolation.LINEAR_AREA,
     missing: bool = False,
     shifted: bool = False,
+    taf_values: tuple[float, float, float, float] = (1.0, 1.0, 1.5, 1.5),
 ) -> tuple[TrustedIndex, Registry]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     staged = tmp_path / "staged"
@@ -100,7 +104,7 @@ def install_fixture(
         (ANNUAL_EPW_ID, "mm", (30, 50, 70, 90)),
         (WINTER_EPW_ID, "mm", (41.15, 41.15, 41.15, 41.15)),
         (DAF_ID, "dimensionless", (0.8, 0.8, 0.8, 0.8)),
-        (TAF_ID, "dimensionless", (1.0, 1.0, 1.5, 1.5)),
+        (TAF_ID, "dimensionless", taf_values),
     )
     for identifier, units, values in () if profile == "gtsmr" else grids:
         path = f"resources/{identifier}.tif"
@@ -223,3 +227,132 @@ def test_gda94_split_profile_replay(tmp_path: Path, interpolation: AreaInterpola
             assert midpoint.preliminary.depths[0].preliminary_rounded_mm == 80
     with pytest.raises(PackError, match="CRS"):
         calculate_from_registry(registries, TableKind.COASTAL_ANNUAL, 1, wkt=POLYGON, crs="EPSG:4326")
+
+
+def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
+    # Node the parent at the endpoints of the shared edge before area projection.
+    parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"
+    north = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140 {split},140 -30))"
+    south = f"POLYGON ((140 {split},140.01 {split},140.01 -30.01,140 -30.01,140 {split}))"
+    return parent, (("north", north), ("south", south))
+
+
+def _geodetic_area(top: float, bottom: float) -> float:
+    # Independent GRS80 polygon-area check on the small synthetic rectangles.
+    # Split each horizontal edge into 100 equal segments to follow parallels.
+    longitudes = [140 + i * 0.01 / 100 for i in range(101)]
+    area, _ = Geod(ellps="GRS80").polygon_area_perimeter(
+        longitudes + list(reversed(longitudes)), [top] * 101 + [bottom] * 101
+    )
+    return abs(area) / 1e6
+
+
+def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Path) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    registries = RegistrySet((registry,))
+    parent, children = _partition(-30.004)
+    depth = SelectedGrossDepth(86400, 100, "synthetic historical")
+    result = distribute_from_registry(
+        registries,
+        depth,
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        normalization_reference="synthetic conservative comparison",
+    )
+    assert result.catchment.native_mean.mean == 1.25
+    assert result.catchment.native_mean.centre_count == 4
+    assert [receipt.native_mean.mean for _, receipt in result.subareas] == [1, 1.5]
+    assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 2]
+    assert result.shared_boundary_centre_excess == 0
+    assert result.catchment.native_mean.resource == registry.reference(TAF_ID)
+    for _, receipt in result.subareas:
+        assert receipt.native_mean.resource == result.catchment.native_mean.resource
+        assert receipt.native_mean.crs == "EPSG:4283"
+        assert receipt.geometry.area_method == "equal_area_9473_segmentized_v1"
+        assert receipt.geometry.geometry_sha256 is not None
+        assert receipt.native_mean.valid_count == receipt.native_mean.centre_count
+    distribution = result.distribution
+    assert [row.raw_depth_mm for row in distribution.subareas] == [80, 120]
+    # Independent physical integration, splitting at the raster cell-row
+    # boundary. The southern subarea covers a fraction of the northern row.
+    north = _geodetic_area(-30, -30.004)
+    middle = _geodetic_area(-30.004, -30.005)
+    south = _geodetic_area(-30.005, -30.01)
+    expected_raw = 1000 * (80 * north + 120 * (middle + south))
+    expected_target = 100_000 * (north + middle + south)
+    assert distribution.raw_volume_m3 == pytest.approx(expected_raw, rel=1e-6)
+    assert distribution.target_volume_m3 == pytest.approx(expected_target, rel=1e-6)
+    assert distribution.raw_volume_imbalance_m3 > 0
+    assert distribution.normalized_volume_m3 == pytest.approx(distribution.target_volume_m3, rel=1e-12)
+    replay = distribute_from_registry(
+        registries,
+        SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%"),
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        expected_catchment_taf=result.catchment.native_mean,
+        normalization_reference="synthetic conservative comparison",
+    )
+    assert replay.distribution.raw_volume_m3 == pytest.approx(1.25 * distribution.raw_volume_m3)
+    assert replay.distribution.normalized_volume_m3 == pytest.approx(1.25 * distribution.target_volume_m3)
+    with pytest.raises(ValueError, match="receipt does not match"):
+        distribute_from_registry(
+            registries,
+            depth,
+            catchment_wkt=parent,
+            subareas=children,
+            crs="EPSG:4283",
+            expected_catchment_taf=replace(result.catchment.native_mean, mean=1.5),
+        )
+
+
+def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    registries = RegistrySet((registry,))
+    depth = SelectedGrossDepth(86400, 100, "synthetic")
+    parent, children = _partition(-30.0025)
+    result = distribute_from_registry(
+        registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283"
+    )
+    assert result.shared_boundary_centre_excess == 2
+    assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
+    assert [row.raw_depth_mm for row in result.distribution.subareas] == [80, 100]
+    with pytest.raises(ValueError, match="cover the parent"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=parent, subareas=children[:1], crs="EPSG:4283"
+        )
+    with pytest.raises(ValueError, match="overlap"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=parent, subareas=children + (("whole", parent),), crs="EPSG:4283"
+        )
+    with pytest.raises(PackError, match="CRS"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326"
+        )
+    parent, children = _partition(-30.001)
+    with pytest.raises(RasterCoverageError, match="No native"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283"
+        )
+    outside = "POLYGON ((140 -30,140.02 -30,140.02 -30.01,140 -30.01,140 -30))"
+    with pytest.raises(RasterCoverageError, match="outside"):
+        distribute_from_registry(
+            registries, depth, catchment_wkt=outside, subareas=(("whole", outside),), crs="EPSG:4283"
+        )
+
+
+@pytest.mark.parametrize("values", [(-9999, 1, 1.5, 1.5), (0.5, 0.5, 0.5, 0.5)])
+def test_spatial_taf_invalid_native_data(tmp_path: Path, values: tuple[float, float, float, float]) -> None:
+    _, registry = install_fixture(
+        tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=values
+    )
+    parent, children = _partition(-30.005)
+    with pytest.raises((RasterCoverageError, ValueError), match="masked|TAF"):
+        distribute_from_registry(
+            RegistrySet((registry,)),
+            SelectedGrossDepth(86400, 100, "synthetic"),
+            catchment_wkt=parent,
+            subareas=children,
+            crs="EPSG:4283",
+        )

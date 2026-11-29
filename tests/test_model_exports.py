@@ -386,9 +386,7 @@ def test_tuflow_stepped_literal_and_independent_mass(tmp_path: Path) -> None:
     storm = replace(_storm("scenario"), time_edges_seconds=(0, 450, 900, 1350))
     mapping = (("B", "Rain_B_mm"), ("A", "Rain_A_mm"))
     exported = render_tuflow_csv(storm, mapping)
-    expected = (
-        "Time_hours,Rain_B_mm,Rain_A_mm\n0,0,0\n0.125,1.25,3.0\n0.25,0.0,0.0\n0.375,5.5,1.25\n0.5,0,0\n"
-    )
+    expected = "Time_hours,Rain_B_mm,Rain_A_mm\n0,0,0\n0.125,1.25,3.0\n0.25,0.0,0.0\n0.375,5.5,1.25\n0.5,0,0\n"
     assert exported.to_csv() == expected
     assert exported.pyrorb_version == version("pyrorb")
     assert exported.storm == storm
@@ -473,9 +471,7 @@ def test_tuflow_requires_newer_published_api(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_spatial_consumer_preserves_already_adjusted_depth_and_volume() -> None:
-    pattern = TemporalPattern(
-        "p", "gsdm", None, None, "synthetic", (0.0, 1 / 3, 2 / 3, 1.0), (0.0, 0.25, 0.25, 1.0)
-    )
+    pattern = TemporalPattern("p", "gsdm", None, None, "synthetic", (0.0, 1 / 3, 2 / 3, 1.0), (0.0, 0.25, 0.25, 1.0))
     selection = SelectedPattern(Method.GSDM, None, None, 1350, 5.0, pattern)
     subareas = (
         SubareaGrossDepth("B", "b", 3, 18, climate_factor=2),

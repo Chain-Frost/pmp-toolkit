@@ -36,7 +36,7 @@ All use `gtsmr.depth-area-v1`, proposed profile `gtsmr`. Each payload:
 ```json
 {
   "table_kind": "inland-annual",
-  "interpolation": "exact-only",
+  "interpolation": "log-area",
   "policy_evidence": "review locator for this source edition and interpolation",
   "curves": [
     {
@@ -58,13 +58,18 @@ An increasing source segment is retained and flagged per requested
 duration; lookup records the two actual source nodes.
 
 Section 2.2 allows reading curves or extracting workbook values, but does
-not prescribe a numerical interpolation axis. Exact-only is the conservative
-proposed initial policy. Explicit linear-depth/linear-area and
-linear-depth/log10-area candidates are implemented, selected by the payload
-policy with an evidence locator; neither is represented as a BoM-prescribed
-algorithm. #24/#20 must compare against independently read source curves
-and both worked examples before admitting a non-exact policy. Do not
-label a candidate as qualified solely because the decoder accepts it.
+not prescribe a numerical interpolation axis. The
+[owner-directed working policy](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7253075667)
+selects linear depth against log10(area) for new candidate profiles and
+routine diagnostic replay. Historical exact-only profiles and the explicit
+linear-area alternative remain supported; no implicit policy substitution.
+For adjacent available source nodes (A1, D1) and (A2, D2), at area A within
+the bracket, D(A) = D1 + (D2 - D1) * log(A/A1) / log(A2/A1).
+Exact source nodes are unchanged. The existing runtime implements the
+policy; the preparation-only [Datapack PR #6](https://github.com/Chain-Frost/pmp-datapack/pull/6)
+provides a source-preserving way to prepare new log-area payloads. This
+is not a BoM-prescribed algorithm or independent engineering acceptance.
+Proceed with candidate testing while #20 reviews engineering qualification.
 The registry validates pinned manifest/source/rights identity; the method
 validates the payload and refuses mismatched table kind. No implicit latest
 resource, original workbook, chart or fallback.
@@ -89,7 +94,10 @@ values and masks. Do not transform the originals or relabel ordinary user
 geometry with a different known CRS. The method is CRS-independent and the
 provider requires geometry, raster and manifest CRS to agree.
 Compose explicit `gtsmr` and `spatial` profiles at the same immutable pack
-version using a reviewed decoder-inclusive wheel and trusted indices.
+version using a compatible decoder-inclusive build and trusted indices.
+Use current integrated Toolkit for new acceptance tests; record actual
+commit, installed version and wheel SHA-256 as run evidence, not permanent
+compatibility restrictions.
 The provider refuses partial/no-point/NoData coverage; the engine checks
 units, Float64 storage and grid alignment/centre counts across factors.
 No resampling or point fallback. Preserve every native mean record
@@ -125,8 +133,8 @@ bracket, the maximum residuals against the PDF curve centre lines were
 comparisons. At the worked example areas, the maximum absolute raw-depth
 residuals against the worksheets were 0.821 mm for log-area and 2.713 mm
 for linear-area. These checks favor log-area interpolation between the
-original nodes. Keep the exact-only interim contract pending independent
-review in #20 and agreement with #24 and Datapack #4.
+original nodes. The working decision above selects log-area for candidate
+replay; independent #20 engineering review remains separate.
 
 Using the log-area candidate and published factors, the installed engine
 matched 16 of 17 preliminary rounding rows, including all 11 rows for B.
@@ -145,8 +153,9 @@ preliminary estimate. Final depth and 12-hour validation belong to #11.
 The private replay used the installed calculation API and independent
 native-centre sampling with the prepared rasters. The installed provider
 and profile workflow was exercised with synthetic resources. Real-pack
-installation and provider replay require a reviewed numerical-compatible
-build and admitted local profiles from #6/#27. The separate exact-head
+installation and provider replay use compatible builds and authorised-local
+profiles from #6/#27. The old exact-only receipt remains valid historical
+evidence, not a restriction on new candidate testing. The separate exact-head
 synthetic GDA94 test composes the two profiles, verifies the selected
 resource identities and native means for both seasons, refuses a mismatched
 geometry CRS and exact-only off-node lookup, and exercises candidate log-area

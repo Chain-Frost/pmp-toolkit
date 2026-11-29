@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import cast
 
 from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
-from pmp_toolkit.core.models import Applicability, AssessmentRequest, CalculationStatus, Method, PackReference, SeasonKind
+from pmp_toolkit.core.models import (
+    Applicability,
+    AssessmentRequest,
+    CalculationStatus,
+    Method,
+    PackReference,
+    SeasonKind,
+)
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
@@ -578,7 +585,9 @@ def _parser() -> ArgumentParser:
     _selection_options(assess)
     assess.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     assess.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
-    assess.add_argument("--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value])
+    assess.add_argument(
+        "--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value]
+    )
     assess.add_argument("--area-evidence", dest="assessment_area_evidence")
     batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
     batch.add_argument("request", type=Path)

@@ -1,0 +1,131 @@
+# Qualified national method applicability (WP05)
+
+The prepared vector resources are not themselves a reviewed applicability
+policy. This loader joins the existing provider, conservative GIS evaluator and
+rule-driven assessment workflow. It deliberately ships no guessed BoM
+attribute map or default qualification digest. The exact installed native
+feature inventory and scientific interpretation must be independently reviewed
+before a national assessment can be qualified.
+
+## Source basis and limits
+
+- BoM (June 2003), *The Estimation of Probable Maximum Precipitation in
+  Australia: Generalised Short-Duration Method*, sections 4.1 and 7, figure 2:
+  three- and six-hour limits, linear intermediate duration interpolation,
+  catchment area up to 1,000 km²; April–November south of 30° S, seasonal
+  area at most 500 km². The GSDM calculation retains the existing DDA duration
+  domain (minimum 15 minutes) and its separate seasonal calculation workflow.
+- BoM (2003, HRS8), *Generalised Tropical Storm Method Revised*, sections
+  5.1–5.3, and the September 2005 corrected guidebook: coastal, inland and
+  SW WA winter cases; area 1–150,000 km². Use the current engine's source table
+  duration axes, not historical maximum-duration extrapolation. Coastal
+  summer and annual share the engine's annual table; SW WA uses its distinct
+  winter table. Other winter coastal estimates require special BoM material
+  and are not supplied by that table.
+- BoM GTSMR correction notice (26 May 2004): transition-layer hollow
+  symbology is a display correction, not a geometry repair. Preserve the
+  original overlaps. HRS8 section 5.3 describes the WA transition with an
+  inland tropical estimate, whereas a reproduced guidebook worksheet refers
+  to a coastal tropical estimate. Do not choose one by feature order.
+- BoM GSAM guide and HRS4: published area/duration limits and regional
+  differences require exact-edition review; the loader accepts separately
+  qualified external method domains rather than assuming that the broad
+  5–100,000 km² and 12–120 h limits apply to every site.
+- WCTas: separate method, published 24–72 h scope; no guessed area threshold
+  or blanket assignment of an unlabelled feature. Both GSAM and WCTas
+  remain external/blocked for calculation even where eligible.
+
+References: see [SOURCES.md](SOURCES.md), [GIS contract](COMMON_CONTRACTS.md),
+[vector preparation receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/25#issuecomment-7242997588),
+and [Datapack #2](https://github.com/Chain-Frost/pmp-datapack/pull/2).
+No reference data is redistributed by this change.
+
+## Qualification record, schema 1
+
+The qualification JSON is an independently reviewed policy record, not a
+new reference data provider. Supply its independently trusted SHA-256 and
+the selected installed vector profile. All keys are required, and unrecognised
+keys fail. The record is tied to the selected vector manifest digest and
+GeoPackage digest. Use `read_vector` with the named fields to inventory the
+actual resource. The record must include:
+
+| Key | Meaning |
+| --- | --- |
+| schema_version | Integer 1 |
+| review | Source editions, review receipt and reviewer reference |
+| vector_manifest_sha256 | Exact installed vector manifest hash |
+| geopackage_sha256 | Exact shared native GeoPackage hash |
+| features | Eight records with integer `fid`, exact `label` (PMP_ZONE), numeric `area` (Area, preserve integer/real type), and reviewed `role` |
+| zone_uncertainty_m | Reviewed nonnegative zone boundary uncertainty |
+| duration_uncertainty_m | Reviewed nonnegative duration boundary uncertainty |
+| wa_tropical_zone | coastal, inland, or null if unresolved |
+| inland_precedence | Explicit reviewed boolean for overlapping ordinary coastal/inland zones |
+| gsdm_controls | Reviewed interior longitude/latitude/band controls, one or more per face; [] if not qualified |
+| gsdm_distance_policy | null or `albers-nearest-adjacent-lines-whole-catchment-bounds-v1` |
+| external_domains | Reviewed GSAM/WCTas role/season/duration/area domains, or [] if not qualified |
+
+Roles: gtsmr-coastal, gtsmr-inland, swwa-winter, gsam-coastal, gsam-inland,
+coastal-transition, wa-transition, and either wctas or unclassified.
+These are internal semantic roles, not asserted literal source attributes.
+The eight native records, including the blank and sentinel values, must
+match exactly. External domains are objects with `role`, `season` (annual,
+summer or winter), `durations_s` (unique positive integer seconds),
+`min_area_km2`, `max_area_km2`, and a nonblank `evidence` reference.
+Use only supported source axes; no implicit interpolation of external methods.
+
+The source line labels are `3 hour Limit Line`, `6 hour Limit Line`,
+and `30° South Limit Line`. Controls use `longitude`, `latitude` and
+`band` (three, intermediate or six). The implementation nodes the native
+lines with the classified source coverage boundary, polygonizes the result
+without snapping and refuses incomplete or contradictory partitions.
+Unqualified controls permit only the conservative three-hour floor.
+The 30° S seasonal split is used only when the named line confirms that
+parallel. Do not silently move any original source features.
+
+The proposed intermediate convention uses EPSG:9473 distances to adjacent
+three- and six-hour line segments. At a point, limit = 10,800 +
+10,800*d3/(d3+d6) seconds. For polygons, nearest distances, bounding-box
+diagonal and reviewed uncertainty give conservative lower and upper bounds;
+only durations at or below the lower bound pass; above the upper bound fail;
+between bounds remain uncertain. This specific distance convention is an
+implementation proposal requiring source qualification, not a claim that
+the BoM guide uniquely specifies this algorithm. Null leaves intermediate
+durations above three hours uncertain. If the native topology fails,
+long-duration rules remain available independently.
+
+Existing GIS resolution handles GDA94/GDA2020 and WGS84 interchange. The
+source resources must already be EPSG:4283. No custom datum transformations,
+new providers, coastline repair, raster conversion or source geometry changes
+are used. Partial coverage, mixed zones, boundary uncertainty and screening
+points remain uncertain through the existing evaluator.
+
+## Use
+
+```sh
+pmp-toolkit assess request.json --config project.json \
+  --qualification reviewed-rules.json --qualification-sha256 REVIEWED_SHA256
+```
+
+This is eligibility-only by default. Add `--route native --area-evidence ID`
+or `--route manual --area-evidence ID` to request preliminary calculation.
+Manual factors still require explicit request overrides and one explicitly
+selected season. Python callers can use `assess_australian` with case-specific
+`CandidateOptions`. The automatic GSDM limit passed to the existing engine is
+a conservative maximum of applicable requested durations, not a new source
+maximum estimate; an explicit user override may further restrict calculation.
+
+Default discovery retains all four methods and annual/winter pairs. Explicit
+method, season and duration selections are respected; default durations use
+qualified native table axes. Monthly GSDM eligibility can be queried
+explicitly, but seasonal adjustment remains separate. Missing, incompatible
+and unadmitted resources and unknown domains do not establish scientific
+inapplicability. External-method cases and unsupported calculations remain in
+the result. No governing rainfall, flood or engineering adoption is selected.
+
+CLI output contains the canonical assessment, rule decisions and any
+preliminary calculation receipts. See `tests/test_bom_rules.py` for fully
+invented qualification and pack examples. No BoM policy is established by
+these synthetic tests. Owner-local verification must bind the held edition,
+actual attributes, overlap/precedence, blank record interpretation, coverage,
+seasonal and distance convention, and representative catchments before
+qualifying an actual record. Issue #20 retains scientific acceptance.

@@ -5,16 +5,21 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from shapely.geometry import box
 
 from pmp_toolkit.data.contract import PackError, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
+from pmp_toolkit.gis.catchments import resolve_geometry
 from pmp_toolkit.methods.gsdm.dda import DURATIONS_MIN, GsdmError, load_dda
+from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.spatial import (
     TABLE2_RESOURCE_ID,
     TABLE2_SCHEMA_ID,
     TEMPLATE_RESOURCE_ID,
     TEMPLATE_SCHEMA_ID,
+    Placement,
+    calculate_spatial,
 )
 from pmp_toolkit.methods.gsdm.spatial_resources import decode_table2, decode_template, load_spatial_resources
 from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm
@@ -170,4 +175,21 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None) -> 
     assert loaded.template.resource == registry.reference(TEMPLATE_RESOURCE_ID)
     assert loaded.table2.select(3600).resource == registry.reference(TABLE2_RESOURCE_ID)
     assert loaded.distribution == "synthetic"
-    assert load_dda(registry).reference.pack == loaded.template.resource.pack
+    dda = load_dda(registry)
+    assert dda.reference.pack == loaded.template.resource.pack
+    parent = resolve_geometry(box(-150, -3_000_150, 150, -2_999_850), "EPSG:9473")
+    inputs = GsdmInput(
+        parent.area_km2, 3600, 21600, "synthetic area", "synthetic limit", Moisture(1, "fixture"), Elevation(1, "fixture")
+    )
+    estimate = calculate_gsdm(inputs, dda)
+    result = calculate_spatial(
+        parent, loaded.template, Placement(0, -3_000_000, 0, "fixture"), estimate, dda, loaded.table2.select(3600)
+    )
+    assert [ring.source for ring in result.rings] == ["table2", "dda"]
+    assert result.resources == (
+        dda.reference,
+        registry.reference(TEMPLATE_RESOURCE_ID),
+        registry.reference(TABLE2_RESOURCE_ID),
+    )
+    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+

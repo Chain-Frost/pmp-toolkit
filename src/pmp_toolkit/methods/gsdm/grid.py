@@ -14,7 +14,7 @@ from shapely.geometry.base import BaseGeometry
 from pmp_toolkit.gis.catchments import to_area_polygon, validated_crs
 
 from .dda import GsdmError, finite_number, positive_number
-from .spatial import GsdmSpatialResult, _close, _real_polygon
+from .spatial import GsdmSpatialResult, require_closure, require_real_polygon
 
 _MAX_CELLS = 100_000
 _M2_PER_KM2 = 1_000_000
@@ -74,7 +74,7 @@ class GriddedRainfall:
 def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     """Integrate the canonical ring geometries over the requested grid, not pixel centres."""
     crs = validated_crs(result.output.crs_wkt if spec.crs is None else spec.crs)
-    parent = _real_polygon(result.parent)
+    parent = require_real_polygon(result.parent)
     shape = (spec.height, spec.width)
     full: NDArray[np.float64] = np.zeros(shape, dtype=np.float64)
     covered: NDArray[np.float64] = np.zeros(shape, dtype=np.float64)
@@ -101,7 +101,7 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
                 continue
             clipped.append(portion)
             parts = tuple(portion.intersection(ring).area / _M2_PER_KM2 for ring in result.ring_geometries)
-            _close(fsum(parts), area, "grid cell ring coverage")
+            require_closure(fsum(parts), area, "grid cell ring coverage")
             for totals, part in zip(per_ring, parts, strict=True):
                 totals.append(part)
             volume = fsum(part * (ring.depth_mm or 0.0) for part, ring in zip(parts, result.rings, strict=True))
@@ -116,12 +116,12 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     # Check both gaps and double counting, rather than relying on cancellation
     # of signed area or volume residuals across the projected cells.
     union = shapely.union_all(clipped)
-    _close(union.area / _M2_PER_KM2, result.parent.area_km2, "grid coverage")
-    _close(float(np.sum(covered)), union.area / _M2_PER_KM2, "grid nonoverlap")
+    require_closure(union.area / _M2_PER_KM2, result.parent.area_km2, "grid coverage")
+    require_closure(float(np.sum(covered)), union.area / _M2_PER_KM2, "grid nonoverlap")
     for totals, ring in zip(per_ring, result.rings, strict=True):
-        _close(fsum(totals), ring.area_km2, f"grid coverage of {ring.ellipse_id}")
-    _close(float(np.sum(raw)), result.raw_volume_mm_km2, "raw grid volume")
-    _close(float(np.sum(gross)), result.gross_volume_mm_km2, "gross grid volume")
+        require_closure(fsum(totals), ring.area_km2, f"grid coverage of {ring.ellipse_id}")
+    require_closure(float(np.sum(raw)), result.raw_volume_mm_km2, "raw grid volume")
+    require_closure(float(np.sum(gross)), result.gross_volume_mm_km2, "gross grid volume")
     for values in (full, covered, raw, gross, raw_depth, gross_depth, equivalent):
         values.setflags(write=False)
     return GriddedRainfall(

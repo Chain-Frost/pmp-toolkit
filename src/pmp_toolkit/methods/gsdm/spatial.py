@@ -49,12 +49,14 @@ def _nonnegative(value: float, name: str) -> float:
     return value
 
 
-def _close(actual: float, expected: float, name: str) -> None:
+def require_closure(actual: float, expected: float, name: str) -> None:
+    """Require spatial area or volume closure at the provisional numerical tolerance."""
     if not isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-12):
         raise GsdmError(f"{name} does not close: {actual!r} versus {expected!r}")
 
 
-def _real_polygon(catchment: ResolvedCatchment) -> BaseGeometry:
+def require_real_polygon(catchment: ResolvedCatchment) -> Polygonal:
+    """Reject screening and non-geometric catchment receipts."""
     if catchment.screening or catchment.geometry is None:
         raise GsdmError("spatial rainfall requires a real catchment polygon")
     return catchment.geometry
@@ -148,7 +150,7 @@ class TemplateFit:
 
 def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
     """Evaluate one explicit placement; no automatic centre/orientation search or rescaling."""
-    polygon = _real_polygon(parent)
+    polygon = require_real_polygon(parent)
     source = _input_crs(parent) if placement.crs is None else validated_crs(placement.crs)
     orientation: Literal["grid", "true_north_at_anchor"] = "grid"
     if source.is_geographic:
@@ -166,7 +168,7 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
         if metres_per_unit != 1:
             rotated = scale(rotated, xfact=1 / metres_per_unit, yfact=1 / metres_per_unit, origin=(0, 0))
         in_frame = validate_polygon(translate(rotated, xoff=x, yoff=y))
-        _close(
+        require_closure(
             in_frame.area * metres_per_unit**2 / _M2_PER_KM2,
             ellipse.polygon.area / _M2_PER_KM2,
             "placed template grid area",
@@ -296,7 +298,7 @@ def derive_ring_depths(inputs: tuple[RingInput, ...], *, maf: float, eaf: float)
         previous_adjusted = adjusted
     if result[-1].enclosed_area_km2 == 0:
         raise GsdmError("spatial distribution has no positive area")
-    _close(fsum(item.volume_mm_km2 for item in result), previous_volume, "ring volume")
+    require_closure(fsum(item.volume_mm_km2 for item in result), previous_volume, "ring volume")
     return tuple(result)
 
 
@@ -368,7 +370,7 @@ def _geometry_output(
     # Rebuild display/export bands from valid projected boundaries rather than
     # projecting thin intersection slivers independently. This is an output
     # geometry operation only: canonical physical areas and depths are unchanged.
-    output_parent = reproject_polygon(validate_polygon(_real_polygon(parent)), AREA_CRS, target, densify=True)
+    output_parent = reproject_polygon(validate_polygon(require_real_polygon(parent)), AREA_CRS, target, densify=True)
     output_rings: list[Polygonal | None] = []
     previous: BaseGeometry = Polygon()
     for index, (contour, canonical) in enumerate(zip(contours[: len(ring_geometries)], ring_geometries, strict=True)):
@@ -438,11 +440,11 @@ def calculate_spatial(
     output_crs: str | CRS | None = None,
 ) -> GsdmSpatialResult:
     """Compute historical volumes in the area CRS; return polygons in the requested CRS."""
-    polygon = _real_polygon(parent)
+    polygon = require_real_polygon(parent)
     target = _input_crs(parent) if output_crs is None else validated_crs(output_crs)
     if estimate.screening or estimate != calculate_gsdm(estimate.inputs, dda):
         raise GsdmError("spatial calculation requires the matching bound non-screening depth estimate")
-    _close(parent.area_km2, estimate.inputs.area_km2, "catchment and depth-input area")
+    require_closure(parent.area_km2, estimate.inputs.area_km2, "catchment and depth-input area")
     if table2.duration_s != estimate.inputs.duration_s:
         raise GsdmError("Table 2 duration does not match the estimate")
     if not {row.ellipse_id for row in table2.rows} <= {item.identifier for item in template.ellipses}:
@@ -477,7 +479,7 @@ def calculate_spatial(
         geometries.append(ring)
         areas.append(area)
         cumulative = fsum(areas)
-        _close(cumulative, item.enclosed_area_km2, "cumulative catchment area")
+        require_closure(cumulative, item.enclosed_area_km2, "cumulative catchment area")
         identifier = item.ellipse.identifier
         if area == 0:
             inputs.append(RingInput(identifier, area, None, "empty"))
@@ -496,7 +498,7 @@ def calculate_spatial(
             inputs.append(RingInput(identifier, area, initial, source))
         previous = enclosed
 
-    _close(fsum(areas), parent.area_km2, "catchment ring area")
+    require_closure(fsum(areas), parent.area_km2, "catchment ring area")
     rings = derive_ring_depths(tuple(inputs), maf=estimate.used_maf, eaf=estimate.used_eaf)
     raw_volume = rings[-1].enclosed_volume_mm_km2
     factor = 1.0
@@ -518,7 +520,7 @@ def calculate_spatial(
     )
     finite_number(result.gross_volume_mm_km2, "gross volume")
     if scaling.adopted_depth_mm is not None:
-        _close(result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume")
+        require_closure(result.normalised_volume_mm_km2, scaling.adopted_depth_mm * parent.area_km2, "normalised volume")
     return result
 
 
@@ -530,9 +532,9 @@ def aggregate_subareas(
     depths: list[SubareaGrossDepth] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
     for identifier, child in children:
-        polygon = _real_polygon(child)
+        polygon = require_real_polygon(child)
         areas = tuple(polygon.intersection(ring).area / _M2_PER_KM2 for ring in result.ring_geometries)
-        _close(fsum(areas), child.area_km2, f"ring coverage for {identifier}")
+        require_closure(fsum(areas), child.area_km2, f"ring coverage for {identifier}")
         for parts, area in zip(per_ring, areas, strict=True):
             parts.append(area)
         volume = fsum(area * (ring.depth_mm or 0.0) for area, ring in zip(areas, result.rings, strict=True))
@@ -549,12 +551,12 @@ def aggregate_subareas(
             )
         )
     for parts, ring in zip(per_ring, result.rings, strict=True):
-        _close(fsum(parts), ring.area_km2, f"partition coverage of {ring.ellipse_id}")
-    _close(fsum(item.raw_volume_mm_km2 for item in depths), result.raw_volume_mm_km2, "raw subarea volume")
-    _close(
+        require_closure(fsum(parts), ring.area_km2, f"partition coverage of {ring.ellipse_id}")
+    require_closure(fsum(item.raw_volume_mm_km2 for item in depths), result.raw_volume_mm_km2, "raw subarea volume")
+    require_closure(
         fsum(item.normalised_volume_mm_km2 for item in depths),
         result.normalised_volume_mm_km2,
         "normalised subarea volume",
     )
-    _close(fsum(item.gross_volume_mm_km2 for item in depths), result.gross_volume_mm_km2, "gross subarea volume")
+    require_closure(fsum(item.gross_volume_mm_km2 for item in depths), result.gross_volume_mm_km2, "gross subarea volume")
     return tuple(depths)

@@ -75,14 +75,21 @@ normalization is BoM-prescribed or independently qualified.
 
 ## Consumer contract and validation
 
-Per-subarea records expose identifier, area_km2, raw_depth_mm,
+Method-specific TAFSubareaResult records expose identifier, area_km2, raw_depth_mm,
 raw_volume_m3 and optional normalized_depth_mm/normalized_volume_m3.
 The parent record exposes selected_depth, target_volume_m3, raw_volume_m3,
 raw_volume_imbalance_m3, optional normalization_reference,
 normalization_factor and normalized_volume_m3. Method-specific TAF and
 geometry receipts remain separate. These are provisional in-memory records,
 not a new common wire schema or automatically adopted depths. Coordinate
-with WP11 (#13), reports (#17), model export (#18) and workflow (#42).
+with WP11 (#13, draft #44), reports (#17), model export (#18) and workflow
+(#42). Once the proposed shared spatial receipt is agreed and merged, the
+adapter can use raw_volume_mm_km2 = area_km2 * raw_depth_mm, the explicit
+normalization factor (identity 1 when not requested), and climate_factor = 1
+because the selected event depth is already adjusted. Preserve the exact
+native TAF calculation and selected event identity separately. Do not create
+a competing common receipt or treat a scenario-selected raw depth as a
+historical depth.
 
 Synthetic tests check nonuniform and uniform factors, unequal physical
 areas, explicit normalization, zero depth, upstream scenario scaling,

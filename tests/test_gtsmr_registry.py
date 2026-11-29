@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import rasterio
 from pyproj import Geod
-from rasterio.transform import from_origin
+from rasterio.transform import Affine
 
 from pmp_toolkit.core.models import SeasonKind
 from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
@@ -117,9 +117,9 @@ def install_fixture(
         # A slightly larger grid extent keeps the polygon covered while changing the affine.
         if identifier == DAF_ID and shifted:
             grid = np.full((3, 3), 0.8, dtype=np.float64)
-            origin = from_origin(139.999, -29.999, 0.005, 0.005)
+            origin = Affine(0.005, 0, 139.999, 0, -0.005, -29.999)
         else:
-            origin = from_origin(140, -30, 0.005, 0.005)
+            origin = Affine(0.005, 0, 140, 0, -0.005, -30)
         with rasterio.open(
             staged / path,
             "w",

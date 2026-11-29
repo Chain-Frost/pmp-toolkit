@@ -91,7 +91,9 @@ class TAFSubarea:
 
 
 @dataclass(frozen=True, slots=True)
-class SubareaGrossDepth:
+class TAFSubareaResult:
+    """Method-specific raw TAF values for the selected historical or scenario event."""
+
     identifier: str
     area_km2: float
     taf_mean: float
@@ -107,7 +109,7 @@ class GTSMRSpatialResult:
     selected_depth: SelectedGrossDepth
     catchment_area_km2: float
     catchment_taf_mean: float
-    subareas: tuple[SubareaGrossDepth, ...]
+    subareas: tuple[TAFSubareaResult, ...]
     target_volume_m3: float
     raw_volume_m3: float
     raw_volume_imbalance_m3: float
@@ -147,12 +149,12 @@ def distribute_taf(
             "weighted area",
         )
         factor = _number(area / weighted, "normalization factor")
-    rows: list[SubareaGrossDepth] = []
+    rows: list[TAFSubareaResult] = []
     for item, ratio in zip(subareas, ratios, strict=True):
         raw = _scale(depth, ratio, "raw depth")
         normalized = None if factor is None else _scale(raw, factor, "normalized depth")
         rows.append(
-            SubareaGrossDepth(
+            TAFSubareaResult(
                 item.identifier,
                 item.area_km2,
                 item.taf_mean,

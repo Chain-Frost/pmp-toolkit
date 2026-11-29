@@ -298,8 +298,9 @@ open. This acceptance used synthetic catchments and public geodetic references.
 
 Australian Albers (EPSG:9473) is the internal area-plane convention, not
 an input or output requirement. The common `reproject_polygon` helper
-validates both CRSs and uses the existing PROJ path and source-edge
-segmentization convention. Output projection does not change canonical
+validates both CRSs and uses the existing PROJ path. Its default preserves
+vertex-only projection for WP14; WP11 opts into the existing source-edge
+segmentization convention with `densify=True`. Output projection does not change canonical
 areas or scientific receipts. For geographic placement anchors,
 `local_equal_area_crs` uses a metre-based local LAEA frame on the supplied
 datum centred on the anchor. WP11 defaults to the input catchment CRS for

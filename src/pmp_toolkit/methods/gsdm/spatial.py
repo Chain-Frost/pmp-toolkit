@@ -166,7 +166,7 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
             ellipse.polygon.area / _M2_PER_KM2,
             "placed template grid area",
         )
-        placed = reproject_polygon(in_frame, frame, AREA_CRS)
+        placed = reproject_polygon(in_frame, frame, AREA_CRS, densify=True)
         if fits and not placed.covers(fits[-1].polygon):
             raise GsdmError("placed contours are no longer nested")
         encloses = placed.covers(polygon)
@@ -345,7 +345,7 @@ def _output_ring(geometry: BaseGeometry, target: CRS) -> Polygonal | None:
         return None
     polygon = validate_polygon(shapely.union_all(_polygon_parts(geometry)))
     _close(polygon.area / _M2_PER_KM2, geometry.area / _M2_PER_KM2, "output polygon area")
-    return reproject_polygon(polygon, AREA_CRS, target)
+    return reproject_polygon(polygon, AREA_CRS, target, densify=True)
 
 
 def _geometry_output(
@@ -353,7 +353,7 @@ def _geometry_output(
 ) -> SpatialGeometryOutput:
     return SpatialGeometryOutput(
         target.to_wkt(),
-        tuple(reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target) for item in fit.ellipses),
+        tuple(reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target, densify=True) for item in fit.ellipses),
         tuple(_output_ring(ring, target) for ring in ring_geometries),
     )
 

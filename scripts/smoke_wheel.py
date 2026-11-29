@@ -24,6 +24,7 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/temporal.py",
     "rainfall/spatial.py",
+    "workflow.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",

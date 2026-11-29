@@ -204,14 +204,17 @@ def _segmentized(geometry: Polygonal, source: CRS) -> Polygonal:
     return validate_polygon(shapely.segmentize(geometry, step))
 
 
-def reproject_polygon(geometry: BaseGeometry, source_crs: str | CRS, target_crs: str | CRS) -> Polygonal:
-    """Transform a polygon using the common source-edge convention and PROJ."""
-    source = validated_crs(source_crs)
-    target = validated_crs(target_crs)
+def reproject_polygon(
+    geometry: Polygonal, source: str | CRS, target: str | CRS, *, densify: bool = False
+) -> Polygonal:
+    """Project via PROJ; optionally apply the existing source-edge segmentization."""
+    source_crs, target_crs = validated_crs(source), validated_crs(target)
     polygon = validate_polygon(geometry)
-    if source == target:
+    if source_crs == target_crs:
         return polygon
-    return validate_polygon(_transform(_segmentized(polygon, source), source, target))
+    if densify:
+        polygon = _segmentized(polygon, source_crs)
+    return validate_polygon(_transform(polygon, source_crs, target_crs))
 
 
 def local_equal_area_crs(origin: Point, geographic_crs: str | CRS) -> CRS:

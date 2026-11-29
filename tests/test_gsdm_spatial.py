@@ -420,6 +420,7 @@ def test_parametric_calibration_and_prescribed_areas(dda: LoadedDda) -> None:
     assert result.rings[1].area_km2 == pytest.approx(3.7)
     assert result.rings[0].source == "table2"
     assert result.rings[1].source == "dda"
+    assert estimate.depth.adjusted_mm is not None
     assert result.raw_volume_mm_km2 == pytest.approx(estimate.depth.adjusted_mm * parent.area_km2)
     grid = grid_rainfall(result, GridSpec(-2000, -2_999_000, 1000, 1000, 4, 3))
     assert grid.raw_volume_mm_km2.sum() == pytest.approx(result.raw_volume_mm_km2)

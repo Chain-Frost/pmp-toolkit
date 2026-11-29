@@ -137,9 +137,10 @@ def test_native_rule_axes_and_missing_rules(prepared: tuple[RegistrySet, ZoneRul
     assert len(blocked.result.cases) == 2
     assert [case.availability for case in blocked.result.cases] == [Availability.MISSING, Availability.NOT_ADMITTED]
     assert all(case.depths == () for case in blocked.result.cases)
-    assert all(
-        decision.zone_availability in (Availability.MISSING, Availability.NOT_ADMITTED) for decision in blocked.decisions
-    )
+    assert {decision.zone_availability for decision in blocked.decisions} == {
+        Availability.MISSING,
+        Availability.NOT_ADMITTED,
+    }
     unknown = assess_with_rules(_request(), registries, (), qualification_reference="invented")
     assert all(case.availability is Availability.NOT_ASSESSED for case in unknown.result.cases)
     with pytest.raises(ValueError, match="absence for a supplied rule"):

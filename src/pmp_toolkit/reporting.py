@@ -135,7 +135,7 @@ def _word_table(
     rows: list[tuple[object, ...]],
     widths_mm: tuple[int, ...],
 ) -> None:
-    from docx.oxml import OxmlElement
+    from docx.oxml import OxmlElement  # pyright: ignore[reportUnknownVariableType]
     from docx.shared import Mm, Pt
 
     table = document.add_table(rows=1, cols=len(headers), style="Table Grid")
@@ -144,7 +144,7 @@ def _word_table(
         column.width = Mm(width)
     header = table.rows[0]
     # python-docx has no public repeating-header API.
-    header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportPrivateUsage]
+    header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
     for index, values in enumerate([headers, *rows]):
         row = header if index == 0 else table.add_row()
         for cell, value, width in zip(row.cells, values, widths_mm, strict=True):

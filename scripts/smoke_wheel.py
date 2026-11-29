@@ -22,6 +22,8 @@ PACKAGE_FILES = {
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/temporal.py",
+    "rainfall/climate.py",
+    "rainfall/seasonal.py",
     "workflow.py",
     "core/__init__.py",
     "core/models.py",
@@ -114,6 +116,9 @@ def main() -> None:
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
                 "assert envelope.depths[0].candidate_mm == 100; "
+                "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
+                "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
+                "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "
                 "print(installed_version)",
             ],
             cwd=workdir,

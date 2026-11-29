@@ -1,0 +1,117 @@
+from typing import cast
+
+import pytest
+
+from pmp_toolkit.core.models import DepthEstimate, Method, Season, SeasonKind
+from pmp_toolkit.rainfall.climate import (
+    RATE_NODES_S,
+    DepthStage,
+    Evidence,
+    HistoricalDepth,
+    Period,
+    RateChoice,
+    RateRow,
+    RateTable,
+    Warming,
+    calculate_scenario,
+    envelope_crossings,
+    scale_storm,
+)
+from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth
+
+EVIDENCE = Evidence("invented inputs", "test")
+BASELINE = Period(1961, 1990)
+
+
+def historical(duration: int = 86400, depth: float = 300, method: Method = Method.GTSMR) -> HistoricalDepth:
+    return HistoricalDepth(
+        "test", method, Season(SeasonKind.ANNUAL), DepthEstimate(duration, adjusted_mm=depth),
+        DepthStage.ADJUSTED, BASELINE, EVIDENCE,
+    )
+
+
+def rates() -> RateTable:
+    # Invented table with a single 8% arithmetic anchor, not admitted ARR data.
+    return RateTable(tuple(RateRow(d, 2, 12 if d < 86400 else 8, 20) for d in RATE_NODES_S), EVIDENCE)
+
+
+def warming(delta: float = 2.4) -> Warming:
+    return Warming("test", delta, BASELINE, 0, EVIDENCE)
+
+
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [(0, 300), (2.4, 360.8596037408464), (2.7, 369.28816924493634), (2.2, 355.3477065368468)],
+)
+def test_equation(delta: float, expected: float) -> None:
+    original = historical()
+    result = calculate_scenario(original, warming(delta), rates(), RateChoice.CENTRAL, development_only=True)
+    assert result.depth_mm == pytest.approx(expected)
+    assert result.historical is original
+    assert original.depth_mm == 300
+    assert result.development_only
+
+
+def test_gate_and_double_application() -> None:
+    original = historical()
+    with pytest.raises(ValueError, match="development-only"):
+        calculate_scenario(original, warming(), rates(), RateChoice.CENTRAL)
+    result = calculate_scenario(original, warming(), rates(), RateChoice.CENTRAL, development_only=True)
+    with pytest.raises(ValueError, match="unscaled historical"):
+        calculate_scenario(
+            cast(HistoricalDepth, result), warming(), rates(), RateChoice.CENTRAL, development_only=True
+        )
+
+
+def test_baseline_and_rate_selection() -> None:
+    shifted = Warming("test", 2.7, Period(1850, 1900), 0.3, EVIDENCE, EVIDENCE)
+    result = calculate_scenario(historical(), shifted, rates(), RateChoice.CENTRAL, development_only=True)
+    assert result.incremental_warming_c == pytest.approx(2.4)
+    assert rates().lookup(900).duration_s == 3600
+    assert rates().lookup(432000).duration_s == 86400
+    assert rates().lookup(3600).select(RateChoice.LOWER) == 2
+    assert rates().lookup(3600).select(RateChoice.UPPER) == 20
+    with pytest.raises(ValueError, match="Unlisted"):
+        rates().lookup(9000)
+    with pytest.raises(ValueError, match="offset evidence"):
+        Warming("test", 2.7, Period(1850, 1900), 0.3, EVIDENCE).relative_to(BASELINE)
+    with pytest.raises(ValueError, match="zero offset"):
+        Warming("test", 2.7, BASELINE, 0.3, EVIDENCE).relative_to(BASELINE)
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -1.0, True])
+def test_invalid_warming(invalid: float) -> None:
+    with pytest.raises(ValueError):
+        warming(invalid)
+
+
+def test_storm_and_envelope() -> None:
+    short = calculate_scenario(historical(3600), warming(), rates(), RateChoice.CENTRAL, development_only=True)
+    long = calculate_scenario(historical(86400), warming(), rates(), RateChoice.CENTRAL, development_only=True)
+    assert envelope_crossings((long, short)) == ((3600, 86400),)
+    temporal = scale_storm(long, (100, 0, 200))
+    assert sum(temporal.scenario_mm) == pytest.approx(long.depth_mm)
+    assert temporal.scenario_mm[1] == 0
+    spatial = scale_storm(long, (100, 400), areas_km2=(1, 2))
+    assert spatial.historical_volume_m3 == 900000
+    assert spatial.scenario_volume_m3 == pytest.approx(900000 * long.multiplier)
+    with pytest.raises(ValueError, match="closure"):
+        scale_storm(long, temporal.scenario_mm)
+
+
+def test_monthly_domain_and_retention() -> None:
+    annual = historical(3600, method=Method.GSDM)
+    result = gsdm_monthly_depth(
+        annual, month=7, area_km2=500, northernmost_latitude_deg=-31,
+        eligibility_reference="synthetic", moisture_percent=60, factor_evidence=EVIDENCE, development_only=True,
+    )
+    assert result.depth_mm == 180
+    assert result.annual is annual
+    assert result.season == Season(SeasonKind.MONTHLY, 7)
+    for month, area, latitude in ((3, 500, -31), (7, 501, -31), (7, 500, -30)):
+        with pytest.raises(ValueError):
+            gsdm_monthly_depth(
+                annual, month=month, area_km2=area, northernmost_latitude_deg=latitude,
+                eligibility_reference="synthetic", moisture_percent=60, factor_evidence=EVIDENCE,
+                development_only=True,
+            )

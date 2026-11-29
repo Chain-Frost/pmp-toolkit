@@ -194,9 +194,7 @@ class RingDepth:
     depth_mm: float | None
 
 
-def derive_ring_depths(
-    inputs: tuple[RingInput, ...], *, maf: float, eaf: float
-) -> tuple[RingDepth, ...]:
+def derive_ring_depths(inputs: tuple[RingInput, ...], *, maf: float, eaf: float) -> tuple[RingDepth, ...]:
     """Section 6 arithmetic, independent of geographic geometry and worksheet rounding."""
     positive_number(maf, "MAF")
     positive_number(eaf, "EAF")
@@ -364,9 +362,7 @@ def calculate_spatial(
                 ).weighted_dda_mm
                 source: DepthSource = "table2"
             else:
-                request = replace(
-                    estimate.inputs, area_km2=parent.area_km2 if item.encloses_catchment else cumulative
-                )
+                request = replace(estimate.inputs, area_km2=parent.area_km2 if item.encloses_catchment else cumulative)
                 initial = calculate_gsdm(request, dda).weighted_dda_mm
                 source = "dda"
             inputs.append(RingInput(identifier, area, initial, source))

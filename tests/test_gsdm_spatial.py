@@ -94,9 +94,7 @@ def test_ring_arithmetic_and_empty_intervals() -> None:
 
 def test_negative_volume_and_degenerate_refusals() -> None:
     with pytest.raises(GsdmError, match="incremental volume"):
-        derive_ring_depths(
-            (RingInput("a", 1, 100, "dda"), RingInput("b", 1, 10, "dda")), maf=1, eaf=1
-        )
+        derive_ring_depths((RingInput("a", 1, 100, "dda"), RingInput("b", 1, 10, "dda")), maf=1, eaf=1)
     with pytest.raises(GsdmError, match="no positive area"):
         derive_ring_depths((RingInput("a", 0, None, "empty"),), maf=1, eaf=1)
     with pytest.raises(GsdmError, match="empty rings"):

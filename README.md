@@ -6,7 +6,7 @@ Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python AP
 
 ## Scope and current capabilities
 
-See the [current supported-feature matrix](docs/STATUS.md) for what is implemented, which private diagnostic resources have been replayed and what is still gated. GSDM spatial reporting and editable Word reports remain integration work; automated terrain and GSAM are outside the initial release.
+See the [current supported-feature matrix](docs/STATUS.md) for what is implemented, which private diagnostic resources have been replayed and what is still gated. GSDM spatial calculations and editable Word reports remain integration work; automated terrain and GSAM are outside the initial release.
 
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate plus area screening, manual factors, and batch input.
 - GSDM and GTSMR depth estimates, catchment characterisation, applicability, seasonal cases, reviewed envelopes, temporal and spatial rainfall distributions.
@@ -33,7 +33,7 @@ The base installation omits GIS and model-export extras. Normal users need only 
 - [Programme and work packages](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
 - [Scientific sources and data rights](docs/SOURCES.md) · [Verification plan](docs/VERIFICATION.md)
 - [Future features](docs/FUTURE.md) · [Governance](docs/GOVERNANCE.md)
-- [Prepared data distribution and PMP Datapack](docs/DATAPACK.md) · [CLI and project replay](docs/CLI.md)
+- [Prepared data distribution and PMP Datapack](docs/DATAPACK.md) (optional development submodule at `vendor/pmp-datapack`) · [CLI and project replay](docs/CLI.md)
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 
 ## Licence and reference data

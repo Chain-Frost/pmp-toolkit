@@ -133,6 +133,7 @@ only-include = [
 sources = ["src"]
 
 [tool.ruff]
+extend-exclude = ["vendor/pmp-datapack"]
 target-version = "py311"
 line-length = 120
 

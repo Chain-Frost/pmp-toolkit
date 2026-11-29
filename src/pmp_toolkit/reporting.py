@@ -11,7 +11,7 @@ from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
 from pmp_toolkit.rainfall.temporal import RainfallSeries
-from pmp_toolkit.workflow import CandidateRun, EnvelopeRun, StormRun
+from pmp_toolkit.workflow import CandidateRun, EnvelopeRun, RuleAssessmentRun, StormRun
 
 if TYPE_CHECKING:
     from docx.document import Document as WordDocument
@@ -589,6 +589,57 @@ def envelope_run_report_data(run: EnvelopeRun) -> ReportData:
         "PMP preliminary and envelope worksheet",
         "duration_envelope_candidate",
         record,
+        evidence,
+        tuple(sections),
+    )
+
+
+def rule_assessment_report_data(run: RuleAssessmentRun) -> ReportData:
+    """Preserve rule decisions, resolved catchment and original candidate traces.
+
+    The rule qualification reference is an input attestation, not a new
+    source admission or engineering approval. Display canonical case statuses
+    and the original per-duration decisions rather than promoting traces.
+    """
+    result = run.result
+    candidates = dict(run.candidates)
+    if len(candidates) != len(run.candidates) or not candidates.keys() <= {case.case_id for case in result.cases}:
+        raise ValueError("Rule assessment candidate identities do not match cases")
+    evidence = asdict(result)
+    del evidence["cases"]
+    evidence["catchment_receipt"] = asdict(run.catchment)
+    evidence["qualification_reference"] = run.qualification_reference
+    evidence["qualification_note"] = "Caller-supplied rule evidence; independent engineering review remains required."
+    sections: list[ReportSection] = []
+    for case in result.cases:
+        case_evidence = asdict(case)
+        del case_evidence["depths"]
+        decisions = tuple(
+            decision
+            for decision in run.decisions
+            if (decision.method, decision.season, decision.zone_id) == (case.method, case.season, case.zone_id)
+        )
+        case_evidence["duration_decisions"] = [asdict(decision) for decision in decisions]
+        candidate = candidates.get(case.case_id)
+        if candidate is not None and (candidate.depths != case.depths or candidate.catchment != run.catchment):
+            raise ValueError("Rule assessment candidate trace differs from the canonical case")
+        case_evidence["candidate_trace"] = None if candidate is None else _json_record(asdict(candidate))
+        requested = tuple(decision.duration_s for decision in decisions) or result.request.durations_s
+        sections.append(
+            ReportSection(
+                case.case_id,
+                case_evidence,
+                _rows(case.case_id, case.calculation, case.review, case.depths, requested),
+                case.applicability,
+                case.availability,
+            )
+        )
+    canonical = asdict(run)
+    canonical["result"] = json.loads(result_to_json(result))
+    return _bundle(
+        "PMP rule-based assessment worksheet",
+        "rule_assessment_run",
+        _json_record(canonical),
         evidence,
         tuple(sections),
     )

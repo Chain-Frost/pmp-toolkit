@@ -157,6 +157,15 @@ Storm appendices retain the actual depth reference from the workflow;
 a caller-supplied event reference does not independently qualify their
 relationship to the parent assessment.
 
+For the merged rule-based workflow, use
+`rule_assessment_report_data(rule_run)` on an `assess_with_rules` result.
+The canonical common result is retained in the manifest, alongside the
+resolved catchment, caller-supplied qualification reference, exact duration
+decisions and case-ID-bound candidate traces. The Word worksheet presents
+the common case statuses and associated numerical/eligibility evidence;
+an uncalculated duration is not a zero depth. This does not qualify the
+supplied rules or create engineering adoption.
+
 ## Method-specific appendices
 
 `ReportTable` and `ReportAppendix` let method adapters append labelled tables

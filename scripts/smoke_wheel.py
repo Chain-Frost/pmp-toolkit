@@ -23,6 +23,9 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/temporal.py",
+    "rainfall/climate.py",
+    "rainfall/seasonal.py",
+    "rainfall/scenario_data.py",
     "rainfall/gtsmr_spatial.py",
     "rainfall/spatial.py",
     "workflow.py",
@@ -129,6 +132,11 @@ def main() -> None:
                 "assert spatial.target_volume_m3 == 300000 and spatial.normalized_volume_m3 == 300000; "
                 "from pmp_toolkit.rainfall.spatial import SubareaGrossDepth; "
                 "assert SubareaGrossDepth('a', 'synthetic', 2, 100).gross_depth_mm == 50; "
+                "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
+                "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
+                "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "
+                "from pmp_toolkit.rainfall.scenario_data import load_rates; "
+                "assert callable(load_rates); "
                 "print(installed_version)",
             ],
             cwd=workdir,

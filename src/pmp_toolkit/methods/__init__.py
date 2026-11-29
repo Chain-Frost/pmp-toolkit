@@ -1,1 +1,1 @@
-"""Method-specific PMP numerical kernels."""
+"""Method-specific numerical engines."""

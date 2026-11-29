@@ -1,1 +1,1 @@
-"""Duration envelopes and temporal gross rainfall patterns."""
+"""Rainfall depth envelopes and distribution calculations."""

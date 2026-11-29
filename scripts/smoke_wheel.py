@@ -19,10 +19,10 @@ PACKAGE_FILES = {
     "methods/gsdm/dda.py",
     "methods/gsdm/engine.py",
     "methods/gtsmr.py",
-    "workflow.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/temporal.py",
+    "workflow.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
@@ -106,14 +106,14 @@ def main() -> None:
                 "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
                 "from pmp_toolkit.methods.gsdm.engine import Elevation; "
                 "assert Elevation.from_mean(1500, 'synthetic').raw_factor == 1; "
+                "from pmp_toolkit.methods.gtsmr import round_preliminary, TableKind, standard_durations; "
+                "assert round_preliminary(75.0) == 80.0; "
+                "assert standard_durations(TableKind.SWWA_WINTER)[-1] == 345600; "
                 "from pmp_toolkit.core.models import DepthEstimate; "
                 "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
                 "assert envelope.depths[0].candidate_mm == 100; "
-                "from pmp_toolkit.methods.gtsmr import round_preliminary, TableKind, standard_durations; "
-                "assert round_preliminary(75.0) == 80.0; "
-                "assert standard_durations(TableKind.SWWA_WINTER)[-1] == 345600; "
                 "print(installed_version)",
             ],
             cwd=workdir,

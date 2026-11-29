@@ -293,3 +293,16 @@ The native results cover software behaviour and the listed probes. Full
 per-geometry operation and grid provenance, surveyed datum controls, real-zone
 qualification, raster inclusion and scientific engineering acceptance remain
 open. This acceptance used synthetic catchments and public geodetic references.
+
+### Spatial output CRS (WP11)
+
+Australian Albers (EPSG:9473) is the internal area-plane convention, not
+an input or output requirement. The common `reproject_polygon` helper
+validates both CRSs and uses the existing PROJ path and source-edge
+segmentization convention. Output projection does not change canonical
+areas or scientific receipts. For geographic placement anchors,
+`local_equal_area_crs` uses a metre-based local LAEA frame on the supplied
+datum centred on the anchor. WP11 defaults to the input catchment CRS for
+placement and output; the two can be selected independently. See
+[GSDM spatial rainfall](GSDM_SPATIAL.md). Do not relabel coordinates or
+infer an unknown source CRS. Actual raster grid creation remains separate.

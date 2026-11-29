@@ -1,15 +1,17 @@
 """Synthetic spatial arithmetic and overlay cases, not BoM template geometry."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from pyproj import CRS, Transformer
 from shapely.geometry import MultiPolygon, Polygon, box
 
 from pmp_toolkit.core.models import RawDepth
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
-from pmp_toolkit.gis.catchments import ResolvedCatchment, resolve_geometry
+from pmp_toolkit.gis.catchments import AREA_CRS, ResolvedCatchment, resolve_geometry
 from pmp_toolkit.methods.gsdm.dda import GsdmError, LoadedDda, load_dda
 from pmp_toolkit.methods.gsdm.engine import Elevation, GsdmInput, Moisture, calculate_gsdm
 from pmp_toolkit.methods.gsdm.spatial import (
@@ -110,13 +112,13 @@ def test_smallest_enclosing_at_explicit_placement() -> None:
     assert fit.outer_index == 2
     assert [row.enclosed_area_km2 for row in fit.ellipses] == pytest.approx([1, 3, 4.5])
     assert [row.completely_filled for row in fit.ellipses] == [True, False, False]
-    assert fit_template(parent, TEMPLATE, Placement(10000, PLACEMENT.y_m, 0, "offset")).outer_index is None
+    assert fit_template(parent, TEMPLATE, Placement(10000, PLACEMENT.y, 0, "offset")).outer_index is None
     offset = SpatialTemplate(
         (TemplateEllipse("a", box(-250, -250, 250, 250)), TemplateEllipse("b", box(-300, -1000, 700, 1000))),
         "synthetic offset centres",
     )
-    placed = fit_template(parent, offset, Placement(0, PLACEMENT.y_m, 90, "clockwise"))
-    assert placed.ellipses[1].polygon.centroid.y == pytest.approx(PLACEMENT.y_m - 200)
+    placed = fit_template(parent, offset, Placement(0, PLACEMENT.y, 90, "clockwise"))
+    assert placed.ellipses[1].polygon.centroid.y == pytest.approx(PLACEMENT.y - 200)
 
 
 def test_bound_dda_table_selection_and_volume(dda: LoadedDda) -> None:
@@ -167,6 +169,8 @@ def test_holes_and_multipart_empty_ring(dda: LoadedDda) -> None:
     result = calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, TABLE)
     assert [row.source for row in result.rings] == ["empty", "empty", "dda"]
     assert result.rings[0].depth_mm is None
+    assert result.output.rings[:2] == (None, None)
+    assert result.output.rings[2] is not None
     assert result.rings[2].area_km2 == pytest.approx(0.46)
     parts = aggregate_subareas(
         result,
@@ -181,7 +185,7 @@ def test_missing_table_and_invalid_scaling(dda: LoadedDda) -> None:
     with pytest.raises(GsdmError, match="missing Table 2"):
         calculate_spatial(parent, TEMPLATE, PLACEMENT, estimate, dda, Table2Depths(3600, (), "empty"))
     with pytest.raises(GsdmError, match="no supplied ellipse"):
-        calculate_spatial(parent, TEMPLATE, Placement(10000, PLACEMENT.y_m, 0, "offset"), estimate, dda, TABLE)
+        calculate_spatial(parent, TEMPLATE, Placement(10000, PLACEMENT.y, 0, "offset"), estimate, dda, TABLE)
     with pytest.raises(GsdmError, match="requires evidence"):
         SpatialScaling(100)
     with pytest.raises(GsdmError, match="scenario evidence"):
@@ -222,3 +226,71 @@ def test_shared_receipt_rejects_invalid_numeric_fields(index: int, bad: float) -
     values[index] = bad
     with pytest.raises(ValueError, match="finite"):
         SubareaGrossDepth("cell", "synthetic geometry", values[0], values[1], values[2], values[3])
+
+
+@pytest.mark.parametrize("epsg", [28355, 7855])
+def test_projected_input_defaults_to_native_placement_and_output(dda: LoadedDda, epsg: int) -> None:
+    crs = f"EPSG:{epsg}"
+    x, y = 500_000, 5_800_000
+    parent = resolve_geometry(box(x - 1500, y - 750, x + 1500, y + 750), crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    placement = Placement(x, y, 0, "native MGA grid")
+    result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE)
+    assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == epsg
+    assert CRS.from_wkt(result.fit.frame_crs_wkt).to_epsg() == epsg
+    assert CRS.from_wkt(result.fit.area_crs_wkt) == AREA_CRS
+    assert result.fit.orientation_reference == "grid"
+    assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == epsg
+    assert result.fit.outer_index == 2
+    assert [ring.source for ring in result.rings] == ["table2", "dda", "dda"]
+    assert result.output.contours[0].equals(box(x - 500, y - 500, x + 500, y + 500))
+    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+
+    alternate = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4283")
+    assert CRS.from_wkt(alternate.output.crs_wkt).to_epsg() == 4283
+    assert alternate.rings == result.rings
+    assert alternate.gross_volume_mm_km2 == result.gross_volume_mm_km2
+    assert alternate.fit == result.fit
+    assert alternate.output.rings[0] is not None
+    lon, lat = Transformer.from_crs(crs, "EPSG:4283", always_xy=True).transform(x, y)
+    assert alternate.output.contours[0].centroid.x == pytest.approx(lon, abs=1e-6)
+    assert alternate.output.contours[0].centroid.y == pytest.approx(lat, abs=1e-6)
+
+
+@pytest.mark.parametrize("epsg", [4283, 7844])
+def test_geographic_anchor_uses_local_metric_frame(dda: LoadedDda, epsg: int) -> None:
+    crs = f"EPSG:{epsg}"
+    parent = resolve_geometry(box(144.98, -38.007, 145.02, -37.993), crs)
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    placement = Placement(145, -38, 0, "geographic origin")
+    result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE)
+    frame = CRS.from_wkt(result.fit.frame_crs_wkt)
+    assert frame.is_projected
+    assert frame.axis_info[0].unit_conversion_factor == 1
+    assert frame.geodetic_crs == CRS.from_epsg(epsg)
+    assert result.fit.orientation_reference == "true_north_at_anchor"
+    assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == epsg
+    assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == epsg
+    assert result.fit.ellipses[0].frame_polygon.equals(TEMPLATE.ellipses[0].polygon)
+    assert result.fit.ellipses[0].polygon.area == pytest.approx(1_000_000, rel=1e-5)
+    assert result.fit.outer_index == 2
+    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+    assert result.output.contours[0].centroid.x == pytest.approx(145, abs=1e-6)
+    assert result.output.contours[0].centroid.y == pytest.approx(-38, abs=1e-6)
+
+
+def test_explicit_placement_crs_is_independent_of_output(dda: LoadedDda) -> None:
+    parent = resolve_geometry(box(144.98, -38.007, 145.02, -37.993), "EPSG:7844")
+    estimate = calculate_gsdm(estimate_input(parent), dda)
+    x, y = Transformer.from_crs("EPSG:7844", "EPSG:7855", always_xy=True).transform(145, -38)
+    placement = Placement(x, y, 90, "explicit projected anchor", crs="EPSG:7855")
+    result = calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:28355")
+    assert CRS.from_wkt(result.fit.placement_crs_wkt).to_epsg() == 7855
+    assert result.fit.orientation_reference == "grid"
+    assert CRS.from_wkt(result.output.crs_wkt).to_epsg() == 28355
+    assert result.fit.outer_index == 2
+    assert result.raw_depth_mm == pytest.approx(estimate.depth.adjusted_mm)
+    with pytest.raises(ValueError, match="unsupported input datum"):
+        calculate_spatial(parent, TEMPLATE, placement, estimate, dda, TABLE, output_crs="EPSG:4202")
+    with pytest.raises(ValueError, match="longitude/latitude"):
+        fit_template(parent, TEMPLATE, replace(placement, x=500_000, y=5_800_000, crs="EPSG:7844"))

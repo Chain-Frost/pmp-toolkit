@@ -204,6 +204,33 @@ def _segmentized(geometry: Polygonal, source: CRS) -> Polygonal:
     return validate_polygon(shapely.segmentize(geometry, step))
 
 
+def reproject_polygon(geometry: BaseGeometry, source_crs: str | CRS, target_crs: str | CRS) -> Polygonal:
+    """Transform a polygon using the common source-edge convention and PROJ."""
+    source = validated_crs(source_crs)
+    target = validated_crs(target_crs)
+    polygon = validate_polygon(geometry)
+    if source == target:
+        return polygon
+    return validate_polygon(_transform(_segmentized(polygon, source), source, target))
+
+
+def local_equal_area_crs(origin: Point, geographic_crs: str | CRS) -> CRS:
+    """A local metre-based LAEA frame on the supplied geographic datum."""
+    source = validated_crs(geographic_crs)
+    if not source.is_geographic:
+        raise ValueError("local equal-area origin requires a geographic CRS")
+    if origin.is_empty or origin.has_z or origin.has_m or not isfinite(origin.x) or not isfinite(origin.y):
+        raise ValueError("local equal-area origin must be a finite 2D point")
+    _check_australian_domain(origin, source)
+    return ProjectedCRS(
+        name=f"Local {source.name} LAEA",
+        conversion=LambertAzimuthalEqualAreaConversion(
+            latitude_natural_origin=origin.y, longitude_natural_origin=origin.x
+        ),
+        geodetic_crs=source,
+    )
+
+
 def to_area_polygon(geometry: BaseGeometry, crs: str | CRS) -> Polygonal:
     """Return validated geometry in EPSG:9473 using an explicit edge convention."""
     source = validated_crs(crs)
@@ -241,13 +268,7 @@ def resolve_geometry(geometry: BaseGeometry, crs: str | CRS) -> ResolvedCatchmen
 def _footprint(request: PointAreaCatchment, lonlat: Point) -> Polygonal:
     # Use the same GDA2020 datum as the resolved sample and working polygon.
     # A separate source-to-WGS84 path can shift the origin by metres.
-    local_crs = ProjectedCRS(
-        name="Local GDA2020 LAEA",
-        conversion=LambertAzimuthalEqualAreaConversion(
-            latitude_natural_origin=lonlat.y, longitude_natural_origin=lonlat.x
-        ),
-        geodetic_crs=_GDA2020_CRS,
-    )
+    local_crs = local_equal_area_crs(lonlat, _GDA2020_CRS)
     ratio = request.aspect_ratio if request.aspect_ratio is not None else 1.0
     angle = radians(request.orientation_deg if request.orientation_deg is not None else 0.0)
     n = _FOOTPRINT_VERTICES

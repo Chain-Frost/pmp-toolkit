@@ -11,14 +11,59 @@ adoption.
 Supply nested, ordered, simple polygons in metres relative to an explicit
 template anchor. Figure 6 contours are not assumed concentric. Retain
 source nominal area separately from geometric area; no implicit scaling or
-ellipse reconstruction. The current geometry convention places these local
-offsets in the existing EPSG:9473 equal-area working plane with explicit
-clockwise rotation from the native template grid orientation. This is a
-grid orientation, not true north; local projection distortion and orientation
-sensitivity require source-specific qualification. The input anchor is not
-inferred from the catchment centroid. All candidate placements may be evaluated
-with fit_template; the first covering contour is selected for each fixed
-placement. No global optimisation or flood maximisation is claimed.
+ellipse reconstruction. Specify the anchor as `Placement(x, y, clockwise_deg,
+evidence, crs=None)`. If no placement CRS is supplied, x/y are in the original
+catchment input CRS, including a vector file's CRS. For a projected CRS
+(e.g. MGA94 or MGA2020), the template is placed in that grid using the CRS
+axis units, and rotation is clockwise relative to the template's native
+orientation and grid north. Use a locally appropriate projection: projection
+scale and grid convergence are not assumed negligible. For a geographic
+CRS, x/y are longitude/latitude in degrees and the template is placed in a
+local metre-based Lambert azimuthal equal-area frame on the supplied datum,
+centred at the anchor; orientation is relative to north at the anchor.
+No angle is silently converted between grid north and true north.
+
+Transform placed contours to the existing internal EPSG:9473 equal-area
+calculation plane for catchment intersection and physical volumes. All CRS
+transformations use the common GIS helpers and PROJ, with the existing
+source-edge segmentization convention. Record placement input CRS, placement
+frame CRS, angle reference, and area CRS in the fit. Retain the original
+frame polygons separately from the area-plane polygons. No user has to
+convert their input files to Australian Albers. Source scale, projection
+distortion and orientation sensitivity still require independent
+qualification. The anchor is not inferred from the catchment centroid.
+All candidate placements may be evaluated with fit_template; the first
+covering contour is selected for each fixed placement. No global
+optimisation or flood maximisation is claimed.
+
+### Output CRS
+
+`calculate_spatial(..., output_crs=None)` returns `result.output` with
+contour polygons in fit order and ring polygons in result order, and an
+explicit output CRS WKT. The default output CRS is the original catchment
+input CRS, independently of the placement CRS; supply an explicit CRS to
+override it. A zero-area ring has no output polygon (None); boundary-only
+contacts are excluded. Contours are transformed directly from the placement
+frame, and ring polygons from the area calculation plane. The output
+geometries use the common source-edge approximation and need not reproduce
+the original input vertices exactly after a projection round trip.
+
+Internal fit/ring geometries and all numerical area, depth and volume
+results remain in the canonical calculation convention, regardless of the
+output CRS. In particular, do not compute physical areas in degrees or
+recalculate rainfall totals from output polygon areas. Output subarea
+polygons can use their original input or the common reproject_polygon
+helper; their canonical gross depth receipts are unchanged. Raster export
+will require a user-selected output grid CRS, resolution and alignment.
+Raster generation and writing remain a separate implementation step.
+
+Example (synthetic projected input, explicit output):
+
+```python
+placement = Placement(500_000, 5_800_000, 30, "reviewed grid placement", crs="EPSG:7855")
+result = calculate_spatial(parent, template, placement, estimate, dda, table2, output_crs="EPSG:4283")
+# result.output.crs_wkt identifies the output polygons; ring depths are in result.rings.
+```
 
 For each occupied annulus, intersect its actual polygon with the real
 catchment (including holes and multipart components). A completely filled

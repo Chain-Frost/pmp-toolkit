@@ -6,12 +6,23 @@ from dataclasses import dataclass, replace
 from math import fsum, isclose
 from typing import Literal
 
-from shapely.affinity import rotate, translate
-from shapely.geometry import Polygon
+import shapely
+from pyproj import CRS
+from shapely.affinity import rotate, scale, translate
+from shapely.geometry import GeometryCollection, MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from pmp_toolkit.core.models import RawDepth, ResourceReference
-from pmp_toolkit.gis.catchments import ResolvedCatchment, validate_partition, validate_polygon
+from pmp_toolkit.gis.catchments import (
+    AREA_CRS,
+    Polygonal,
+    ResolvedCatchment,
+    local_equal_area_crs,
+    reproject_polygon,
+    validate_partition,
+    validate_polygon,
+    validated_crs,
+)
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 
 from .dda import GsdmError, LoadedDda, finite_number, positive_number, validate_duration
@@ -80,29 +91,43 @@ class SpatialTemplate:
 
 @dataclass(frozen=True, slots=True)
 class Placement:
-    """Anchor in EPSG:9473 metres; clockwise rotation from the template's native grid orientation."""
+    """Anchor in an explicit CRS or the parent input CRS, with clockwise grid rotation.
 
-    x_m: float
-    y_m: float
+    Geographic anchors use degrees and a local equal-area frame with north at
+    the anchor. Projected anchors use the CRS axis units and grid orientation.
+    """
+
+    x: float
+    y: float
     clockwise_deg: float
     evidence: str
+    crs: str | None = None
 
     def __post_init__(self) -> None:
-        finite_number(self.x_m, "placement x")
-        finite_number(self.y_m, "placement y")
+        finite_number(self.x, "placement x")
+        finite_number(self.y, "placement y")
         if not 0 <= finite_number(self.clockwise_deg, "placement angle") < 360:
             raise GsdmError("placement rotation must be in [0, 360) degrees")
         _evidence(self.evidence)
+        if self.crs is not None:
+            validated_crs(self.crs)
+
+
+def _input_crs(parent: ResolvedCatchment) -> CRS:
+    if parent.source_crs_wkt is None:
+        raise GsdmError("spatial rainfall requires a known input CRS")
+    return validated_crs(parent.source_crs_wkt)
 
 
 @dataclass(frozen=True, slots=True)
 class EllipseFit:
     ellipse: TemplateEllipse
-    polygon: BaseGeometry
+    polygon: Polygonal
     enclosed_area_km2: float
     uncovered_area_km2: float
     completely_filled: bool
     encloses_catchment: bool
+    frame_polygon: Polygonal
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,19 +135,40 @@ class TemplateFit:
     placement: Placement
     ellipses: tuple[EllipseFit, ...]
     outer_index: int | None
+    placement_crs_wkt: str
+    frame_crs_wkt: str
+    area_crs_wkt: str
+    orientation_reference: Literal["grid", "true_north_at_anchor"]
 
 
 def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
     """Evaluate one explicit placement; no automatic centre/orientation search or rescaling."""
     polygon = _real_polygon(parent)
+    source = _input_crs(parent) if placement.crs is None else validated_crs(placement.crs)
+    orientation: Literal["grid", "true_north_at_anchor"] = "grid"
+    if source.is_geographic:
+        frame = local_equal_area_crs(Point(placement.x, placement.y), source)
+        x, y = 0.0, 0.0
+        orientation = "true_north_at_anchor"
+    else:
+        frame = source
+        x, y = placement.x, placement.y
+    metres_per_unit = frame.axis_info[0].unit_conversion_factor
     fits: list[EllipseFit] = []
     outer_index: int | None = None
     for index, ellipse in enumerate(template.ellipses):
         rotated = rotate(ellipse.polygon, -placement.clockwise_deg, origin=(0, 0))
-        placed = validate_polygon(translate(rotated, xoff=placement.x_m, yoff=placement.y_m))
+        if metres_per_unit != 1:
+            rotated = scale(rotated, xfact=1 / metres_per_unit, yfact=1 / metres_per_unit, origin=(0, 0))
+        in_frame = validate_polygon(translate(rotated, xoff=x, yoff=y))
+        _close(
+            in_frame.area * metres_per_unit**2 / _M2_PER_KM2,
+            ellipse.polygon.area / _M2_PER_KM2,
+            "placed template grid area",
+        )
+        placed = reproject_polygon(in_frame, frame, AREA_CRS)
         if fits and not placed.covers(fits[-1].polygon):
             raise GsdmError("placed contours are no longer nested")
-        _close(placed.area / _M2_PER_KM2, ellipse.polygon.area / _M2_PER_KM2, "placed template area")
         encloses = placed.covers(polygon)
         fits.append(
             EllipseFit(
@@ -132,11 +178,14 @@ def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement
                 polygon.difference(placed).area / _M2_PER_KM2,
                 polygon.covers(placed),
                 encloses,
+                in_frame,
             )
         )
         if encloses and outer_index is None:
             outer_index = index
-    return TemplateFit(placement, tuple(fits), outer_index)
+    return TemplateFit(
+        placement, tuple(fits), outer_index, source.to_wkt(), frame.to_wkt(), AREA_CRS.to_wkt(), orientation
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +320,45 @@ class SpatialScaling:
 
 
 @dataclass(frozen=True, slots=True)
+class SpatialGeometryOutput:
+    """Output polygons in one requested CRS; numerical integration stays in the area CRS.
+
+    Contours follow fit order, rings follow result order. An empty ring has no
+    output polygon. Boundary-only contacts do not constitute rainfall area.
+    """
+
+    crs_wkt: str
+    contours: tuple[Polygonal, ...]
+    rings: tuple[Polygonal | None, ...]
+
+
+def _polygon_parts(geometry: BaseGeometry) -> list[Polygon]:
+    if isinstance(geometry, Polygon):
+        return [] if geometry.is_empty else [geometry]
+    if isinstance(geometry, (MultiPolygon, GeometryCollection)):
+        return [part for item in geometry.geoms for part in _polygon_parts(item)]
+    return []
+
+
+def _output_ring(geometry: BaseGeometry, target: CRS) -> Polygonal | None:
+    if geometry.area == 0:
+        return None
+    polygon = validate_polygon(shapely.union_all(_polygon_parts(geometry)))
+    _close(polygon.area / _M2_PER_KM2, geometry.area / _M2_PER_KM2, "output polygon area")
+    return reproject_polygon(polygon, AREA_CRS, target)
+
+
+def _geometry_output(
+    fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...], target: CRS
+) -> SpatialGeometryOutput:
+    return SpatialGeometryOutput(
+        target.to_wkt(),
+        tuple(reproject_polygon(item.frame_polygon, fit.frame_crs_wkt, target) for item in fit.ellipses),
+        tuple(_output_ring(ring, target) for ring in ring_geometries),
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class GsdmSpatialResult:
     parent: ResolvedCatchment
     estimate: GsdmDepth
@@ -282,6 +370,7 @@ class GsdmSpatialResult:
     scaling: SpatialScaling
     normalisation_factor: float
     resources: tuple[ResourceReference, ...]
+    output: SpatialGeometryOutput
 
     @property
     def raw_volume_mm_km2(self) -> float:
@@ -320,9 +409,11 @@ def calculate_spatial(
     table2: Table2Depths,
     *,
     scaling: SpatialScaling = SpatialScaling(),
+    output_crs: str | CRS | None = None,
 ) -> GsdmSpatialResult:
-    """Compute a historical distribution; optional scaling does not alter geometry or raw volumes."""
+    """Compute historical volumes in the area CRS; return polygons in the requested CRS."""
     polygon = _real_polygon(parent)
+    target = _input_crs(parent) if output_crs is None else validated_crs(output_crs)
     if estimate.screening or estimate != calculate_gsdm(estimate.inputs, dda):
         raise GsdmError("spatial calculation requires the matching bound non-screening depth estimate")
     _close(parent.area_km2, estimate.inputs.area_km2, "catchment and depth-input area")
@@ -374,8 +465,19 @@ def calculate_spatial(
     factor = 1.0
     if scaling.adopted_depth_mm is not None:
         factor = _nonnegative(scaling.adopted_depth_mm * parent.area_km2 / raw_volume, "normalisation factor")
+    ring_geometries = tuple(geometries)
     result = GsdmSpatialResult(
-        parent, estimate, template, fit, table2, rings, tuple(geometries), scaling, factor, references
+        parent,
+        estimate,
+        template,
+        fit,
+        table2,
+        rings,
+        ring_geometries,
+        scaling,
+        factor,
+        references,
+        _geometry_output(fit, ring_geometries, target),
     )
     finite_number(result.gross_volume_mm_km2, "gross volume")
     if scaling.adopted_depth_mm is not None:

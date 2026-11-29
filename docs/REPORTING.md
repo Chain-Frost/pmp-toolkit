@@ -158,6 +158,27 @@ calculation API. Keep each method's full-precision JSON/CSV and geometry
 identity alongside the document. Concrete WP11/WP12/WP13 adapters should
 supply actual result values and review/normalisation/scenario evidence.
 
+## GTSMR spatial calculations
+
+```python
+from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
+
+spatial = gtsmr_spatial_report_data(native_distribution, event_reference="storm-1")
+Path("storm-1-spatial.json").write_text(spatial.manifest_json, encoding="utf-8")
+Path("storm-1-spatial.csv").write_text(spatial.subareas_csv, encoding="utf-8")
+word_path.write_bytes(render_docx(report, appendices=(spatial.appendix,)))
+```
+
+The adapter accepts the merged native TAF result or the pure arithmetic result.
+It preserves selected historical/scenario depth identity, physical area, raw
+ratios, raw and optional normalised depths and volumes, signed imbalance,
+explicit normalisation evidence and available native grid/geometry provenance.
+It does not apply another climate multiplier or assert adoption. Geometry
+and grid receipts remain accessible on the original result; the report
+manifest records their identities rather than serialising Shapely objects.
+The native reference and full-precision numerical values must accompany
+any subsequent GIS output. Keep spatial/parent event association explicit.
+
 ## Remaining acceptance
 
 Further WP15 work: add spatial appendices (#13/#14), climate worksheet (#15),

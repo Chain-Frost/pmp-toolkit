@@ -36,6 +36,7 @@ from pmp_toolkit.core.models import (
 )
 from pmp_toolkit.plotting import depth_duration_figure
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
+from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, TAFSubarea, distribute_taf
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
 from pmp_toolkit.reporting import (
     ReportAppendix,
@@ -47,6 +48,7 @@ from pmp_toolkit.reporting import (
     render_docx,
     temporal_report_data,
 )
+from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
 
 
 def _assessment() -> AssessmentResult:
@@ -304,3 +306,38 @@ def test_method_appendices_preserve_multiple_durations_and_missing_values() -> N
         ReportTable("wrong shape", ("a",), ((1, 2),), (100,))
     with pytest.raises(ValueError, match="finite"):
         ReportTable("nonfinite", ("a",), ((float("nan"),),), (100,))
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+def test_gtsmr_spatial_report_preserves_selected_scenario(normalize: bool) -> None:
+    result = distribute_taf(
+        SelectedGrossDepth(86400, 125, "historical depth", "explicit scenario"),
+        3,
+        1.25,
+        (TAFSubarea("north", 1, 1), TAFSubarea("south", 2, 1.5)),
+        normalization_reference="explicit comparison" if normalize else None,
+    )
+    report = gtsmr_spatial_report_data(result, event_reference="synthetic storm")
+    assert report.result is result
+    assert report == gtsmr_spatial_report_data(result, event_reference="synthetic storm")
+    record = json.loads(report.manifest_json)
+    assert record["distribution"] == json.loads(json.dumps(asdict(result)))
+    assert record["native"] is None
+    rows = _csv(report.subareas_csv)
+    for row, canonical in zip(rows, result.subareas, strict=True):
+        assert row["scenario_reference"] == "explicit scenario"
+        assert float(row["raw_depth_mm"]) == canonical.raw_depth_mm
+        assert float(row["raw_volume_m3"]) == canonical.raw_volume_m3
+        if canonical.normalized_depth_mm is None:
+            assert row["normalized_depth_mm"] == row["normalized_volume_m3"] == ""
+        else:
+            assert float(row["normalized_depth_mm"]) == canonical.normalized_depth_mm
+            assert float(row["normalized_volume_m3"]) == canonical.normalized_volume_m3
+    contents = render_docx(assessment_report_data(_assessment()), appendices=(report.appendix,))
+    text = _docx_text(contents)
+    assert "explicit scenario" in text
+    assert "No further climate scaling" in text
+    assert str(result.raw_volume_imbalance_m3) in text
+    assert "review_required" in text
+    with pytest.raises(ValueError, match="nonblank"):
+        gtsmr_spatial_report_data(result, event_reference="")

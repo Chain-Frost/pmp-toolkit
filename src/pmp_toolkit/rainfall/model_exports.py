@@ -1,5 +1,7 @@
 """Model-neutral gross interval rainfall for downstream model exports."""
 
+from __future__ import annotations
+
 import csv
 import io
 from dataclasses import dataclass
@@ -9,11 +11,15 @@ from importlib.metadata import PackageNotFoundError, version
 from itertools import pairwise
 from math import fsum, isclose, isfinite
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from packaging.version import Version
 
-from pmp_toolkit.rainfall.temporal import RainfallSeries
+from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
+from pmp_toolkit.rainfall.temporal import RainfallSeries, SelectedPattern, rainfall_series
+
+if TYPE_CHECKING:
+    from runoff_routing.tuflow_rainfall import PreparedRainfallBoundary
 
 
 def _tuple(value: object) -> None:
@@ -236,6 +242,45 @@ def storm_from_series(
     return GrossStorm(event_id, depth_kind, depth_reference, edges, tuple(subareas))
 
 
+def storm_from_spatial_depths(
+    *,
+    event_id: str,
+    depth_kind: str,
+    depth_reference: str,
+    subareas: tuple[SubareaGrossDepth, ...],
+    duration_seconds: int,
+    selection: SelectedPattern,
+    timestep_seconds: int,
+) -> GrossStorm:
+    """Distribute already-selected spatial gross depths exactly once.
+
+    The caller binds the same spatial event and parent pattern, verifies the
+    geometry/partition and retains the original method receipt. No
+    normalisation, climate adjustment, ARF or pattern reselection occurs.
+    """
+    _tuple(subareas)
+    if type(duration_seconds) is not int or duration_seconds != selection.duration_seconds:
+        raise ValueError("Spatial event duration must match selected temporal duration")
+    series: list[tuple[str, float, RainfallSeries]] = []
+    for area in subareas:
+        _identity(area.identifier)
+        _identity(area.geometry_sha256)
+        physical_area = _number(area.area_km2)
+        depth = _number(area.gross_depth_mm)
+        volume = _number(area.gross_volume_mm_km2)
+        if not _close(_volume(physical_area, depth), _volume(1, volume)):
+            raise ValueError("Spatial subarea gross depth and volume do not close")
+        series.append((area.identifier, physical_area, rainfall_series(selection, depth, timestep_seconds)))
+    storm = storm_from_series(
+        event_id=event_id, depth_kind=depth_kind, depth_reference=depth_reference, series=tuple(series)
+    )
+    if not _close(storm.total_area_km2, _number(selection.catchment_area_km2)):
+        raise ValueError("Spatial partition area must match selected temporal catchment area")
+    if not _close(storm.total_volume_m3, _sum(tuple(_volume(1, area.gross_volume_mm_km2) for area in subareas))):
+        raise ValueError("Spatial and temporal gross volumes do not close")
+    return storm
+
+
 @dataclass(frozen=True, slots=True)
 class RorbStormInputs:
     """Prepared codec arguments with original event and explicit model mapping.
@@ -351,6 +396,16 @@ class RorbStormExport:
             stream.write(self.payload)
 
 
+def _require_pyrorb(minimum: str, purpose: str) -> str:
+    try:
+        installed = version("pyrorb")
+    except PackageNotFoundError as exc:
+        raise ValueError(f"Install pmp-toolkit[models] for {purpose} export") from exc
+    if Version(installed) < Version(minimum):
+        raise ValueError(f"{purpose} export requires PyRORB >= {minimum}; upgrade pmp-toolkit[models]")
+    return installed
+
+
 def render_rorb_stm(
     storm: GrossStorm,
     model_subarea_order: tuple[str, ...],
@@ -367,12 +422,7 @@ def render_rorb_stm(
     _identity(title)
     if len(title) > 68 or not title.isascii() or not title.isprintable() or "," in title:
         raise ValueError("RORB title must be a printable ASCII single line, at most 68 characters, without commas")
-    try:
-        installed = version("pyrorb")
-    except PackageNotFoundError as exc:
-        raise ValueError("Install pmp-toolkit[models] for RORB STM export") from exc
-    if Version(installed) < Version("26.11.29.1"):
-        raise ValueError("RORB STM export requires PyRORB >= 26.11.29.1; upgrade pmp-toolkit[models]")
+    installed = _require_pyrorb("26.11.29.1", "RORB STM")
     try:
         from runoff_routing.rorb_codec import serialize_design_stm, serialize_direct_design_stm
         from runoff_routing.rorb_model import DirectDepthStorm, StormModel
@@ -401,3 +451,59 @@ def render_rorb_stm(
             )
             payload = serialize_design_stm(weighted)
     return RorbStormExport(inputs, installed, payload)
+
+
+@dataclass(frozen=True, slots=True)
+class TuflowStormExport:
+    """Canonical BC data boundary and its original gross storm and column mapping."""
+
+    storm: GrossStorm
+    column_mapping: tuple[tuple[str, str], ...]
+    pyrorb_version: str
+    boundary: PreparedRainfallBoundary
+
+    def to_csv(self) -> str:
+        """Return the canonical metric STEPPED rainfall boundary CSV."""
+        return self.boundary.to_csv()
+
+    def write_csv(self, path: Path) -> None:
+        """Delegate exclusive creation to the canonical BC data writer."""
+        self.boundary.write_csv(path)
+
+
+def render_tuflow_csv(storm: GrossStorm, column_mapping: tuple[tuple[str, str], ...]) -> TuflowStormExport:
+    """Render one gross interval-depth BC data file through released PyRORB.
+
+    Map every source subarea to a unique caller-selected BC data column.
+    The caller owns its physical boundary mapping; no geometry or BC
+    database is inferred. A boundary-only dry tail is not a storm interval.
+    """
+    if storm.rainfall_kind != "gross":
+        raise ValueError("Only gross rainfall can be exported to TUFLOW")
+    _tuple(column_mapping)
+    for pair in column_mapping:
+        _tuple(pair)
+        source_id, column = pair
+        _identity(source_id)
+        _identity(column)
+    by_id = {area.subarea_id: area for area in storm.subareas}
+    if len(column_mapping) != len(by_id) or {source_id for source_id, _ in column_mapping} != set(by_id):
+        raise ValueError("TUFLOW column mapping must identify every storm subarea exactly once")
+    if storm.uniform_timestep_seconds is None:
+        raise ValueError("TUFLOW prepared rainfall requires a uniform timestep")
+    installed = _require_pyrorb("26.11.29.2", "TUFLOW rainfall")
+    try:
+        from runoff_routing.tuflow_rainfall import build_prepared_tuflow_rainfall
+    except ImportError as exc:
+        raise ValueError("The installed PyRORB lacks the supported prepared TUFLOW writer") from exc
+    columns = tuple(column for _, column in column_mapping)
+    depths = tuple(
+        tuple(Decimal(str(depth)) for depth in by_id[source_id].depths_mm) for source_id, _ in column_mapping
+    )
+    boundary = build_prepared_tuflow_rainfall(
+        kind="gross",
+        columns=columns,
+        time_edges_seconds=storm.time_edges_seconds,
+        depths_mm=depths,
+    )
+    return TuflowStormExport(storm, column_mapping, installed, boundary)

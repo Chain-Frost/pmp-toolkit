@@ -21,8 +21,11 @@ from pmp_toolkit.rainfall.model_exports import (
     SubareaRainfall,
     prepare_rorb_inputs,
     render_rorb_stm,
+    render_tuflow_csv,
     storm_from_series,
+    storm_from_spatial_depths,
 )
+from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
 from pmp_toolkit.workflow import DepthKind, StormRequest, generate_storm
 from scripts.synthetic_pack import make_pack, stage_temporal
@@ -377,3 +380,139 @@ def test_rorb_stm_requires_compatible_released_optional_dependency(monkeypatch: 
     monkeypatch.setattr(model_exports, "version", older)
     with pytest.raises(ValueError, match="upgrade"):
         render_rorb_stm(storm, ("A",), 200, title="Synthetic")
+
+
+def test_tuflow_stepped_literal_and_independent_mass(tmp_path: Path) -> None:
+    storm = replace(_storm("scenario"), time_edges_seconds=(0, 450, 900, 1350))
+    mapping = (("B", "Rain_B_mm"), ("A", "Rain_A_mm"))
+    exported = render_tuflow_csv(storm, mapping)
+    expected = (
+        "Time_hours,Rain_B_mm,Rain_A_mm\n0,0,0\n0.125,1.25,3.0\n0.25,0.0,0.0\n0.375,5.5,1.25\n0.5,0,0\n"
+    )
+    assert exported.to_csv() == expected
+    assert exported.pyrorb_version == version("pyrorb")
+    assert exported.storm == storm
+    assert exported.column_mapping == mapping
+    assert exported.boundary.time_edges_seconds == storm.time_edges_seconds
+    assert exported.boundary.totals_mm == (Decimal("6.75"), Decimal("4.25"))
+    assert exported.boundary.trailing_zero_added
+    path = tmp_path / "rain.csv"
+    exported.write_csv(path)
+    assert path.read_bytes() == expected.encode()
+    with pytest.raises(FileExistsError):
+        exported.write_csv(path)
+    with pytest.raises(ValueError, match="extension"):
+        exported.write_csv(tmp_path / "rain.out")
+    assert path.read_bytes() == expected.encode()
+
+    rows = list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))))
+    times = tuple(Fraction(row["Time_hours"]) * 3600 for row in rows)
+    assert times == (0, 450, 900, 1350, 1800)
+    # Independent STEPPED consumer: latter depth applies to the preceding bin.
+    # The boundary-only dry tail has no volume.
+    depths = tuple((Fraction(row["Rain_B_mm"]), Fraction(row["Rain_A_mm"])) for row in rows[1:])
+    assert depths == ((Fraction("1.25"), 3), (0, 0), (Fraction("5.5"), Fraction("1.25")), (0, 0))
+    volumes = tuple((b * 3 + a * 2) * 1000 for b, a in depths)
+    assert volumes[:-1] == storm.interval_volumes_m3
+    assert volumes[-1] == 0
+    assert sum(volumes) == storm.total_volume_m3
+    assert tuple(sum(values) for values in zip(*depths, strict=True)) == (Fraction("6.75"), Fraction("4.25"))
+
+
+@pytest.mark.parametrize("depths", [(0.0, 2.0, 0.0), (0.0, 0.0, 0.0)])
+def test_tuflow_dry_end_and_recurring_hour_clock(depths: tuple[float, ...]) -> None:
+    storm = GrossStorm(
+        "dry",
+        "historical",
+        "explicit depth",
+        (0, 300, 600, 900),
+        (SubareaRainfall("A", 2.0, sum(depths), depths),),
+    )
+    exported = render_tuflow_csv(storm, (("A", "rain"),))
+    assert not exported.boundary.trailing_zero_added
+    rows = list(csv.DictReader(io.StringIO(exported.to_csv())))
+    assert len(rows) == len(storm.time_edges_seconds)
+    assert rows[1]["Time_hours"] == "0.083333333333333"
+    assert rows[-1]["Time_hours"] == "0.25"
+    assert rows[-1]["rain"] == "0.0"
+    assert all(
+        abs(Fraction(row["Time_hours"]) * 3600 - seconds) <= Fraction(18, 10**13)
+        for row, seconds in zip(rows, storm.time_edges_seconds, strict=True)
+    )
+    assert tuple(float(row["rain"]) for row in rows[1:]) == depths
+
+
+def test_tuflow_mapping_and_timing_refusals() -> None:
+    storm = _storm()
+    for mapping in (
+        (),
+        (("A", "rain"),),
+        (("A", "rain_a"), ("A", "rain_b")),
+        (("A", "rain_a"), ("unknown", "rain_b")),
+    ):
+        with pytest.raises(ValueError, match="exactly once"):
+            render_tuflow_csv(storm, mapping)
+    for names in (("rain", "RAIN"), ("Time_hours", "B"), ("bad,name", "B")):
+        with pytest.raises(ValueError, match="column names"):
+            render_tuflow_csv(storm, (("A", names[0]), ("B", names[1])))
+    with pytest.raises(ValueError, match="uniform timestep"):
+        render_tuflow_csv(replace(storm, time_edges_seconds=(0, 300, 600, 720)), (("A", "A"), ("B", "B")))
+    tiny = GrossStorm("E", "historical", "ref", (0, 450), (SubareaRainfall("A", 1.0, 1e-31, (1e-31,)),))
+    with pytest.raises(ValueError, match="supported precision"):
+        render_tuflow_csv(tiny, (("A", "A"),))
+
+
+def test_tuflow_requires_newer_published_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    def older(name: str) -> str:
+        assert name == "pyrorb"
+        return "26.11.29.1"
+
+    monkeypatch.setattr(model_exports, "version", older)
+    with pytest.raises(ValueError, match=r"PyRORB >= 26\.11\.29\.2"):
+        render_tuflow_csv(_storm(), (("A", "A"), ("B", "B")))
+
+
+def test_spatial_consumer_preserves_already_adjusted_depth_and_volume() -> None:
+    pattern = TemporalPattern(
+        "p", "gsdm", None, None, "synthetic", (0.0, 1 / 3, 2 / 3, 1.0), (0.0, 0.25, 0.25, 1.0)
+    )
+    selection = SelectedPattern(Method.GSDM, None, None, 1350, 5.0, pattern)
+    subareas = (
+        SubareaGrossDepth("B", "b", 3, 18, climate_factor=2),
+        SubareaGrossDepth("A", "a", 2, 4, climate_factor=2),
+    )
+    storm = storm_from_spatial_depths(
+        event_id="scenario",
+        depth_kind="scenario",
+        depth_reference="method parent and selected factor receipt",
+        subareas=subareas,
+        duration_seconds=1350,
+        selection=selection,
+        timestep_seconds=450,
+    )
+    assert storm.depth_kind == "scenario"
+    assert storm.depth_reference == "method parent and selected factor receipt"
+    assert storm.time_edges_seconds == (0, 450, 900, 1350)
+    assert tuple(area.subarea_id for area in storm.subareas) == ("B", "A")
+    assert storm.subareas[0].depths_mm == (3.0, 0.0, 9.0)
+    assert storm.subareas[1].depths_mm == (1.0, 0.0, 3.0)
+    assert storm.total_volume_m3 == 44000
+    rorb = render_rorb_stm(storm, ("A", "B"), 200, title="Spatial scenario")
+    assert parse_design_stm(rorb.payload).model.depths_mm == (Decimal(4), Decimal(12))
+    tuflow = render_tuflow_csv(storm, (("A", "A"), ("B", "B")))
+    assert tuflow.boundary.totals_mm == (Decimal(4), Decimal(12))
+    assert tuflow.storm == rorb.inputs.storm == storm
+    for duration, selected, match in (
+        (900, selection, "duration"),
+        (1350, replace(selection, catchment_area_km2=4), "partition area"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            storm_from_spatial_depths(
+                event_id="scenario",
+                depth_kind="scenario",
+                depth_reference="method parent",
+                subareas=subareas,
+                duration_seconds=duration,
+                selection=selected,
+                timestep_seconds=450,
+            )

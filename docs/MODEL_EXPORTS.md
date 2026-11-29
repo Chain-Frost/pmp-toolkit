@@ -1,4 +1,4 @@
-# WP16 — model exports (neutral and codec preparation)
+# WP16 — gross rainfall model exports
 
 `pmp_toolkit.rainfall.model_exports` is the model-neutral, gross interval-depth boundary.
 It accepts explicitly chosen historical or scenario depth identity, a stable event ID,
@@ -34,8 +34,19 @@ historical/scenario depth and a pinned prepared temporal resource. The export
 consumer uses `run.series`, `run.request.depth_kind.value` and
 `run.request.depth_reference` with the caller's event ID, physical subarea ID
 and area. The source run retains its exact pack, selected pattern and review
-state; the export does not adopt the candidate. A new integrated synthetic
+state; the export does not adopt the candidate. An integrated synthetic
 test replays a scenario from an installed pack through this public workflow.
+
+For spatial results, `storm_from_spatial_depths` accepts the shared
+`SubareaGrossDepth` receipts from merged WP12 (#46), also used by WP11.
+It calls the existing `rainfall_series` with the caller-selected parent
+pattern once for each subarea, checking spatial duration, parent physical
+area and gross volume closure. The parent method receipt owns case, geometry
+and historical/scenario evidence; retain it and supply its selected depth
+reference. There is no reapplication of normalisation or climate factors.
+The actual synthetic installed TAF provider test carries both native raw
+and explicitly normalized scenario depths through the common consumer to
+both native-format exporters. WP11 method integration follows its acceptance.
 
 `prepare_rorb_inputs(storm, model_subarea_order, calculation_increments)`
 prepares arguments for the canonical PyRORB DESIGN codecs, without importing
@@ -76,8 +87,9 @@ contains the qualified direct/weighted codecs. Its reviewed source is
 [publication](https://github.com/Chain-Frost/pyrorb/actions/runs/46240016700) succeeded.
 The released wheel SHA-256 is
 `d45e99485cfa723d62749da1b15ec295269741014750192eaa6166986aea6e85`.
-The minimum version is 26.11.29.1, not an exact lock; CI checks the
-actual compatible version installed from the package index, including
+The STM API itself requires at least 26.11.29.1. The combined models extra
+requires at least 26.11.29.2 for prepared TUFLOW support, not an exact lock.
+CI checks the actual compatible version installed from the package index, including
 the base wheel (no extra) and a separate offline optional-extra check.
 
 ```python
@@ -108,11 +120,65 @@ qualified native format where appropriate.
 
 For offline wheel smoke, include the optional dependency in the wheelhouse
 alongside the base runtime wheels: `python -m pip download --only-binary=:all:
---dest wheelhouse "pyrorb>=26.11.29.1"`.
+--dest wheelhouse "pyrorb>=26.11.29.2"`.
+
+## Optional TUFLOW rainfall BC data export
+
+The public [PyRORB v26.11.29.2](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.29.2)
+release includes the canonical prepared-gross API from #259, merged at
+`4911c83d7ee23d9dffadd39b66ca0889fa20073b`. The published source is
+`1caf3a75b38285681cdc797c756e7f1cdac72641`; [automatic publication](https://github.com/Chain-Frost/pyrorb/actions/runs/46244183882)
+succeeded. The verified wheel SHA-256 is
+`9b0c993fb1515ac4bcd6ac0639ff92fae8901dd6adda531e10dd485537a0eedf`.
+The [release coordinator](https://github.com/Chain-Frost/pyrorb/issues/213#issuecomment-7253378168)
+verified the public wheel and 93 focused rainfall/STM tests. The license remains
+Sustainable Use License 1.0 and the Python floor remains 3.11.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_tuflow_csv
+
+storm = GrossStorm(
+    "event-1",
+    "scenario",
+    "selected scenario receipt",
+    (0, 450, 900, 1350),
+    (
+        SubareaRainfall("A", 2.0, 4.25, (3.0, 0.0, 1.25)),
+        SubareaRainfall("B", 3.0, 6.75, (1.25, 0.0, 5.5)),
+    ),
+)
+exported = render_tuflow_csv(storm, (("B", "Rain_B_mm"), ("A", "Rain_A_mm")))
+exported.write_csv(Path("rainfall.csv"))
+```
+
+Every source subarea must map exactly once to a caller-selected unique
+BC data column. Column spelling, reserved names, dimensions and decimal
+precision are validated by the canonical upstream writer. The receipt
+retains the original storm, exact mapping, actual installed version and
+prepared PyRORB boundary (integer-second physical edges, Decimal rows,
+per-column totals and whether a dry boundary-only tail was added).
+`to_csv()` and exclusive `write_csv()` delegate to that writer; there is no
+duplicate native CSV grammar.
+
+The file is metric STEPPED interval-end rainfall in mm with simulation
+hours, not intensity or a BC database/control file. A zero anchor and a
+conditional dry boundary-only tail are necessary for the documented
+boundary convention; the latter does not extend the physical rainfall
+event or contribute volume. Nonuniform time edges (including a shorter
+last bin), invalid names, ambiguous or incomplete mappings and values
+outside the upstream decimal domain refuse without resampling. The
+caller sets the TUFLOW BC column mapping and appropriate metric STEPPED
+boundary controls, no time shift or additional depth multiplier. The
+existing #253 native 2026.3 HPC control covers the bounded uniform-clock
+convention. Toolkit's synthetic independent reader checks literal rows,
+interval-end timing, area-weighted interval mass and both wet/dry ends,
+without a new native simulation or claim of model-specific correctness.
 
 ## Native codec qualification and reuse
 
-Historical readback at first preparation (superseded for STM by the release above):
+Historical readback and retained upstream evidence:
 - PyRORB main `8409ea4a23ca32d803f6ab541d38d8298f0c13c1` uses Sustainable Use License 1.0
   (same license family as Toolkit) and Python >=3.11; checkout metadata is 0.0.0.dev0.
   The latest GitHub release [v26.11.24.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.24.1)
@@ -134,7 +200,7 @@ Historical readback at first preparation (superseded for STM by the release abov
   at `f10192aa999a3fe212740e756b1ac4b342146842`, with source/installed-wheel CI and independent review passed.
   It was squash-merged at `4911c83d7ee23d9dffadd39b66ca0889fa20073b`.
   Its supported clock is uniform integer seconds; it shares the existing serializer.
-  The v26.11.29.1 release predates this merge; the prepared TUFLOW adapter remains deferred.
+  The v26.11.29.2 release contains this merge and is the minimum for prepared TUFLOW.
 - The upstream [TUFLOW contract](https://github.com/Chain-Frost/pyrorb/blob/8409ea4a23ca32d803f6ab541d38d8298f0c13c1/docs/TUFLOW_RAINFALL_EXPORT.md)
   specifies metric STEPPED interval-end depths in simulation hours: a zero anchor
   at time zero; first wet depth at the first end; dry interiors preserved;
@@ -147,10 +213,10 @@ Historical readback at first preparation (superseded for STM by the release abov
   Its paired native RORBwin 6.52 direct/weighted case is prior supporting evidence;
   the reverse converter remains owned there. Do not duplicate it.
 
-Next: verify a new released PyRORB wheel containing #259 (exact version,
-source commit, wheel hash and license), and integrate the prepared TUFLOW writer. Compare
-first/last bins, gross-only refusal, clock and per-series/aggregate closure. Record
-exact model subarea mapping and caller-selected run horizon. RORB STM output is admitted as a bounded format adapter only; no model execution is performed. Native acceptance only if additional
-evidence is needed and authorized; no duplicate native execution required merely
-to recheck the previously accepted upstream control. Gridded NetCDF and other
-formats remain deferred. No PMF certification or loss/runoff claim.
+Both RORB STM and TUFLOW BC data CSV are bounded format adapters. Retain the
+original event, exact spatial/model association and source receipts; the
+export does not certify engineering applicability or model execution.
+WP11's concrete method-result integration follows its acceptance; the shared
+spatial consumer is already exercised through the merged WP12 provider.
+Gridded NetCDF and other formats remain deferred. No PMF certification or
+loss/runoff claim.

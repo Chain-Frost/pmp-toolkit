@@ -23,6 +23,8 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/temporal.py",
+    "rainfall/gtsmr_spatial.py",
+    "rainfall/spatial.py",
     "workflow.py",
     "core/__init__.py",
     "core/models.py",
@@ -121,6 +123,12 @@ def main() -> None:
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
                 "assert envelope.depths[0].candidate_mm == 100; "
+                "from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, TAFSubarea, distribute_taf; "
+                "spatial = distribute_taf(SelectedGrossDepth(86400, 100, 'synthetic'), 3, 1.25, "
+                "(TAFSubarea('a', 1, 1), TAFSubarea('b', 2, 1.5)), normalization_reference='synthetic'); "
+                "assert spatial.target_volume_m3 == 300000 and spatial.normalized_volume_m3 == 300000; "
+                "from pmp_toolkit.rainfall.spatial import SubareaGrossDepth; "
+                "assert SubareaGrossDepth('a', 'synthetic', 2, 100).gross_depth_mm == 50; "
                 "print(installed_version)",
             ],
             cwd=workdir,
@@ -162,7 +170,8 @@ def main() -> None:
                 "assert Path(runoff_routing.__file__).resolve().is_relative_to("
                 "Path(sysconfig.get_path('purelib')).resolve()); "
                 "from runoff_routing.rorb_codec import parse_direct_design_stm, parse_design_stm; "
-                "from pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_rorb_stm; "
+                "from pmp_toolkit.rainfall.model_exports import "
+                "GrossStorm, SubareaRainfall, render_rorb_stm, render_tuflow_csv; "
                 "direct = GrossStorm('smoke', 'historical', 'receipt', (0, 450), "
                 "(SubareaRainfall('A', 1.0, 3.0, (3.0,)),)); "
                 "exported = render_rorb_stm(direct, ('A',), 200, title='Smoke direct'); "
@@ -171,6 +180,10 @@ def main() -> None:
                 "(SubareaRainfall('A', 1.0, 3.0, (3.0,)), SubareaRainfall('B', 2.0, 6.0, (6.0,)))); "
                 "exported = render_rorb_stm(weighted, ('B', 'A'), 200, title='Smoke weighted'); "
                 "assert parse_design_stm(exported.payload).model.depths_mm == (Decimal(6), Decimal(3)); "
+                "boundary = render_tuflow_csv(weighted, (('A', 'rain_a'), ('B', 'rain_b'))); "
+                "assert boundary.boundary.totals_mm == (Decimal(3), Decimal(6)); "
+                "assert boundary.boundary.time_edges_seconds == (0, 450); "
+                "assert boundary.to_csv() == 'Time_hours,rain_a,rain_b\\n0,0,0\\n0.125,3.0,6.0\\n0.25,0,0\\n'; "
                 "print('Installed optional PyRORB codec:', version('pyrorb')); ",
             ],
             cwd=workdir,

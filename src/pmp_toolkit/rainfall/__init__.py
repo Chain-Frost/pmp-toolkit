@@ -1,1 +1,1 @@
-"""Rainfall distribution and duration-envelope calculations."""
+"""Rainfall depth envelopes and distribution calculations."""

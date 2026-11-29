@@ -2,7 +2,7 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — planned Python API and command-line application.
 
-**Status: pre-alpha. The Python package foundation and help/version CLI exist; no qualified calculation engine is available yet.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
+**Status: pre-alpha. The Python package foundation, offline prepared-pack CLI and request inspection are available; no qualified calculation engine is available yet.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
 
 ## Scope
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate plus area screening, manual factors, and batch input.
@@ -16,7 +16,7 @@ The coordinate-plus-area route is a screening approximation, not a surveyed catc
 - [Programme and work packages](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
 - [Scientific sources and data rights](docs/SOURCES.md) · [Verification plan](docs/VERIFICATION.md)
 - [Future features](docs/FUTURE.md) · [Governance](docs/GOVERNANCE.md)
-- [Prepared data distribution and PMP Datapack](docs/DATAPACK.md)
+- [Prepared data distribution and PMP Datapack](docs/DATAPACK.md) · [CLI and project replay](docs/CLI.md)
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 
 ## Licence and reference data

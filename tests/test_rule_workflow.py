@@ -124,10 +124,32 @@ def test_native_rule_axes_and_missing_rules(prepared: tuple[RegistrySet, ZoneRul
     assert len(run.result.cases) == 1
     assert run.result.cases[0].calculation is CalculationStatus.COMPUTED
     assert len(run.decisions) == 1 and run.decisions[0].duration_s == 3600
-    blocked = assess_with_rules(_request(), registries, (), qualification_reference="invented")
+    blocked = assess_with_rules(
+        _request(),
+        registries,
+        (),
+        qualification_reference="invented",
+        absent_zone_availability={
+            (Method.GSDM, ANNUAL): Availability.MISSING,
+            (Method.GSAM, ANNUAL): Availability.NOT_ADMITTED,
+        },
+    )
     assert len(blocked.result.cases) == 2
-    assert all(case.availability is Availability.MISSING for case in blocked.result.cases)
+    assert [case.availability for case in blocked.result.cases] == [Availability.MISSING, Availability.NOT_ADMITTED]
     assert all(case.depths == () for case in blocked.result.cases)
+    assert all(
+        decision.zone_availability in (Availability.MISSING, Availability.NOT_ADMITTED) for decision in blocked.decisions
+    )
+    unknown = assess_with_rules(_request(), registries, (), qualification_reference="invented")
+    assert all(case.availability is Availability.NOT_ASSESSED for case in unknown.result.cases)
+    with pytest.raises(ValueError, match="absence for a supplied rule"):
+        assess_with_rules(
+            _request(),
+            registries,
+            (rule,),
+            qualification_reference="invented",
+            absent_zone_availability={(Method.GSDM, ANNUAL): Availability.MISSING},
+        )
 
 
 def test_boundary_and_screening_do_not_calculate(prepared: tuple[RegistrySet, ZoneRule]) -> None:

@@ -187,7 +187,9 @@ scientific qualification or the provider's construction of the rule geometries.
 Unspecified methods and seasons discover the dimensions present in the supplied
 rules; unspecified durations use each zone's qualified duration axis. The
 result preserves all decisions, including absent/uncertain/ineligible durations
-and overlapping zones. It never chooses a governing result. Pass explicit
+and overlapping zones. Absent rules default to not assessed; the provider may
+supply an explicit per-method/season absent_zone_availability mapping for missing,
+incompatible or unadmitted cases. It never chooses a governing result. Pass explicit
 `CandidateOptions` per (Method, Season, zone ID) to calculate eligible cases;
 without options an applicable case stays blocked. Method-specific overrides
 are applied only to that method; use separate requests for different seasonal

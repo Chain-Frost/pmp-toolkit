@@ -458,6 +458,7 @@ def assess_with_rules(
     *,
     qualification_reference: str,
     case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
+    absent_zone_availability: Mapping[tuple[Method, Season], Availability] | None = None,
     base: Path = Path("."),
 ) -> RuleAssessmentRun:
     """Evaluate all caller-qualified rules; calculate only explicitly configured applicable cases.
@@ -467,13 +468,15 @@ def assess_with_rules(
     duration interpolation, automatic factor assignment or adoption is inferred.
     Requires the optional GIS extra. The caller must establish scientific rule
     qualification; resource identity and installation are verified here.
+    Absent rules default to not assessed; a provider can explicitly report a
+    missing, incompatible or unadmitted method/season pair.
     """
     _nonblank(qualification_reference, "Qualified rule evidence reference required")
     if request.packs and set(request.packs) != set(registries.packs):
         raise IncompatibleResource("Selected registry profiles must match the request's exact pins")
     resolved = _resolve_gis(request, base)
 
-    from pmp_toolkit.gis.applicability import evaluate_candidates
+    from pmp_toolkit.gis.applicability import evaluate_applicability, evaluate_candidates
 
     methods = request.methods or tuple(dict.fromkeys(rule.method for rule in rules))
     seasons = request.seasons or tuple(dict.fromkeys(rule.season for rule in rules if rule.method in methods))
@@ -482,13 +485,36 @@ def assess_with_rules(
     selected = tuple(rule for rule in rules if rule.method in methods and rule.season in seasons)
     _rule_reference_check(registries, selected)
     options = {} if case_options is None else case_options
+    absent = {} if absent_zone_availability is None else absent_zone_availability
+    pairs = {(method, season) for method in methods for season in seasons}
+    allowed_absence = (
+        Availability.MISSING,
+        Availability.INCOMPATIBLE,
+        Availability.NOT_ADMITTED,
+        Availability.NOT_ASSESSED,
+    )
+    if any(key not in pairs or state not in allowed_absence for key, state in absent.items()):
+        raise ValueError("Invalid rule availability for an unselected pair or ready state")
+    if any((rule.method, rule.season) in absent for rule in selected):
+        raise ValueError("Rule availability cannot declare absence for a supplied rule")
     request = replace(request, packs=registries.packs)
     groups: dict[tuple[Method, Season, str | None], tuple[ApplicabilityDecision, ...]] = {}
     for method in methods:
         for season in seasons:
             pair = tuple(rule for rule in selected if rule.method == method and rule.season == season)
             if request.durations_s is not None:
-                decisions = evaluate_candidates(resolved, (method,), (season,), request.durations_s, pair)
+                decisions = tuple(
+                    decision
+                    for duration in request.durations_s
+                    for decision in evaluate_applicability(
+                        resolved,
+                        method,
+                        season,
+                        duration,
+                        pair,
+                        absent_zone_availability=absent.get((method, season), Availability.NOT_ASSESSED),
+                    )
+                )
                 for zone in dict.fromkeys(decision.zone_id for decision in decisions):
                     groups[(method, season, zone)] = tuple(
                         decision for decision in decisions if decision.zone_id == zone
@@ -530,10 +556,11 @@ def assess_with_rules(
         option = None if zone is None else options.get((method, season, zone))
         if not decisions:
             diagnostics.append(Diagnostic("no_qualified_zone_rule", Severity.WARNING, "No qualified duration axis"))
-            availability = Availability.MISSING
+            availability = absent.get((method, season), Availability.NOT_ASSESSED)
         elif not applicable:
-            if all(decision.zone_availability is Availability.MISSING for decision in decisions):
-                availability = Availability.MISSING
+            zone_states = {decision.zone_availability for decision in decisions}
+            if len(zone_states) == 1 and Availability.READY not in zone_states:
+                availability = next(iter(zone_states))
             if applicability is Applicability.NOT_APPLICABLE:
                 calculation = CalculationStatus.NOT_RUN
         elif method not in (Method.GSDM, Method.GTSMR):

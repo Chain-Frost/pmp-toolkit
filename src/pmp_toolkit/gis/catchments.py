@@ -175,6 +175,11 @@ def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry
     return _apply_transform(geometry, transformer)
 
 
+def reproject_polygon(geometry: Polygonal, source: str | CRS, target: str | CRS) -> Polygonal:
+    """Project an existing polygon through the shared library path without resampling."""
+    return validate_polygon(_transform(validate_polygon(geometry), validated_crs(source), validated_crs(target)))
+
+
 def _check_australian_domain(geometry: BaseGeometry, source: CRS) -> None:
     if source.is_geographic:
         original = shapely.get_coordinates(geometry)

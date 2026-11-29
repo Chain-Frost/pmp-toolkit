@@ -18,8 +18,8 @@ from pmp_toolkit.gis.catchments import (
     ResolvedCatchment,
     local_equal_area_crs,
     reproject_polygon,
-    validate_polygon_partition,
     validate_polygon,
+    validate_polygon_partition,
     validated_crs,
 )
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
@@ -670,9 +670,7 @@ def calculate_spatial(
         finite_number(physical_depth, "physical ring depth")
         finite_number(physical_depth * factor * scaling.climate_factor, "gross physical ring depth")
     if scaling.adopted_depth_mm is not None:
-        require_closure(
-            result.normalised_volume_mm_km2, scaling.adopted_depth_mm * area_km2, "normalised volume"
-        )
+        require_closure(result.normalised_volume_mm_km2, scaling.adopted_depth_mm * area_km2, "normalised volume")
     return result
 
 
@@ -691,9 +689,8 @@ def aggregate_subareas(
     physical_depths = result.physical_ring_depths_mm
     for (_, child), (identifier, polygon) in zip(children, projected, strict=True):
         area_km2 = polygon.area * result.fit.km2_per_square_unit
-        areas = tuple(
-            polygon.intersection(ring).area * result.fit.km2_per_square_unit for ring in result.ring_geometries
-        )
+        area_factor = result.fit.km2_per_square_unit
+        areas = tuple(polygon.intersection(ring).area * area_factor for ring in result.ring_geometries)
         require_closure(fsum(areas), area_km2, f"ring coverage for {identifier}")
         for parts, area in zip(per_ring, areas, strict=True):
             parts.append(area)

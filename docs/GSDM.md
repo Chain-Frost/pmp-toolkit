@@ -105,10 +105,14 @@ monthly/winter factors, spatial or temporal storm generation in this PR.
 
 ## Acceptance still required
 
-Run the existing owner-local 21-duration BoM and Sorell replay packet using
-manual chart inputs, then the approved bound DDA; compare raw, adjusted
-and rounded results separately. Preserve source hashes and tolerance
-evidence. Exercise independent curve anchors, sub-km² joins, interpolated
+Retain the existing manual-chart 21-duration BoM/Sorell replay evidence.
+Use the existing log-area and log-depth/linear-duration policies for new
+bound DDA candidate replays with the current compatible Toolkit build,
+per the [working policy decision](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7253075667).
+Compare raw, adjusted and rounded results separately; record the actual
+build and resource hashes and tolerance evidence. No old-wheel restriction
+or repeat source extraction is needed. Engineering qualification remains
+separate from diagnostic testing. Exercise independent curve anchors, sub-km² joins, interpolated
 durations and missing endpoints. Keep the Sorell 45-minute discrepancy
 visible rather than forcing a match. Verify annual EPW against the existing
 GSAM Test B authorised control; it is supportive, not proof of general

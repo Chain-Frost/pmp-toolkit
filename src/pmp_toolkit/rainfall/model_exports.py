@@ -273,9 +273,7 @@ def _rorb_timestep(step_seconds: int, calculation_increments: int) -> Decimal:
     return hours
 
 
-def _relative_pattern(
-    series: tuple[tuple[Decimal, ...], ...], totals: tuple[Decimal, ...]
-) -> tuple[Decimal, ...]:
+def _relative_pattern(series: tuple[tuple[Decimal, ...], ...], totals: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
     # Prefer the largest positive total. The source increments are the weights;
     # there is no rounding to percentages or redistribution to force closure.
     reference = max(range(len(series)), key=lambda index: totals[index])

@@ -8,9 +8,7 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 
-def depth_duration_figure(
-    report: ReportData, *, record_id: str, stage: str, component: str | None = None
-) -> "Figure":
+def depth_duration_figure(report: ReportData, *, record_id: str, stage: str, component: str | None = None) -> "Figure":
     """Return an editable Figure for one explicit case, stage and raw component.
 
     Missing estimates are gaps, not zeros or interpolated points. No matplotlib
@@ -35,7 +33,7 @@ def depth_duration_figure(
         raise RuntimeError("Install pmp-toolkit[plots] to create default figures") from error
 
     ordered = sorted(durations)
-    depths = [float("nan") if values.get(duration) is None else values[duration] for duration in ordered]
+    depths = [float("nan") if (value := values.get(duration)) is None else value for duration in ordered]
     figure = Figure(figsize=(7, 4), layout="constrained")
     axes = figure.add_subplot()
     axes.plot([duration / 3600 for duration in ordered], depths, marker="o")

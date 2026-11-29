@@ -136,9 +136,7 @@ def _csv(sections: tuple[ReportSection, ...]) -> str:
     return stream.getvalue()
 
 
-def temporal_report_data(
-    series: RainfallSeries, *, event_reference: str, depth_reference: str
-) -> TemporalReportData:
+def temporal_report_data(series: RainfallSeries, *, event_reference: str, depth_reference: str) -> TemporalReportData:
     """Preserve prepared rainfall intervals without resampling, scaling or inferring adoption.
 
     References are supplied by the caller and do not themselves qualify the

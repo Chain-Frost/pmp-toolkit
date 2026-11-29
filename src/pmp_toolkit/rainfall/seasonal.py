@@ -2,8 +2,16 @@
 
 from dataclasses import dataclass
 
-from pmp_toolkit.core.models import Method, Season, SeasonKind, _instance, _number, _positive_int, _text
-from pmp_toolkit.rainfall.climate import Evidence, HistoricalDepth, _require_review
+from pmp_toolkit.core.models import Method, Season, SeasonKind
+from pmp_toolkit.rainfall.climate import (
+    Evidence,
+    HistoricalDepth,
+    require_instance,
+    require_number,
+    require_positive_int,
+    require_review,
+    require_text,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,26 +44,26 @@ def gsdm_monthly_depth(
     area cap. Northernmost latitude and eligibility refer to the whole
     catchment, not just its centroid. No supplied figure values are bundled.
     """
-    _instance(annual, HistoricalDepth, "annual historical depth")
+    require_instance(annual, HistoricalDepth, "annual historical depth")
     if annual.method is not Method.GSDM or annual.season.kind is not SeasonKind.ANNUAL:
         raise ValueError("Figure 7 requires an unscaled annual GSDM depth")
-    _positive_int(month, "month")
+    require_positive_int(month, "month")
     if not 4 <= month <= 11:
         raise ValueError("Figure 7 only provides April through November")
-    _number(area_km2, "catchment area", nonnegative=True)
+    require_number(area_km2, "catchment area", nonnegative=True)
     if area_km2 > 500:
         raise ValueError("Seasonal candidate exceeds conservative 500 km² limit")
-    _number(northernmost_latitude_deg, "northernmost latitude")
+    require_number(northernmost_latitude_deg, "northernmost latitude")
     if not -90 <= northernmost_latitude_deg < -30:
         raise ValueError("Figure 7 requires a catchment entirely south of 30 degrees south")
     if annual.estimate.duration_s > 21600:
         raise ValueError("GSDM duration exceeds six hours")
-    _text(eligibility_reference, "reviewed catchment and duration eligibility")
-    _number(moisture_percent, "monthly moisture percentage")
+    require_text(eligibility_reference, "reviewed catchment and duration eligibility")
+    require_number(moisture_percent, "monthly moisture percentage")
     if not 0 < moisture_percent <= 100:
         raise ValueError("Monthly moisture percentage must be in (0, 100]")
-    _instance(factor_evidence, Evidence, "monthly factor evidence")
-    _require_review((annual.evidence, factor_evidence), development_only)
+    require_instance(factor_evidence, Evidence, "monthly factor evidence")
+    require_review((annual.evidence, factor_evidence), development_only)
     return MonthlyDepth(
         annual,
         Season(SeasonKind.MONTHLY, month),

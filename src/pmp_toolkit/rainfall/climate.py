@@ -2,21 +2,46 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from math import fsum, isclose
+from math import fsum, isclose, isfinite
+from typing import cast
 
-from pmp_toolkit.core.models import (
-    DepthEstimate,
-    Method,
-    Season,
-    _instance,
-    _items,
-    _number,
-    _positive_int,
-    _text,
-)
+from pmp_toolkit.core.models import DepthEstimate, Method, Season
 
 # ARR v4.2 Table 1.6.5 duration classes, not a bundled rate table.
 RATE_NODES_S = (3600, 5400, 7200, 10800, 16200, 21600, 32400, 43200, 64800, 86400)
+
+
+def require_instance(value: object, expected: type[object], name: str) -> None:
+    if type(value) is not expected:
+        raise ValueError(f"{name} must be a {expected.__name__}")
+
+
+def require_items(value: object, expected: type[object], name: str) -> None:
+    if not isinstance(value, tuple):
+        raise ValueError(f"{name} must be an immutable tuple")
+    for item in cast(tuple[object, ...], value):
+        require_instance(item, expected, name)
+
+
+def require_number(value: object, name: str, *, nonnegative: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite real number")
+    try:
+        finite = isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite or (nonnegative and value < 0):
+        raise ValueError(f"{name} is outside its numeric domain")
+
+
+def require_positive_int(value: object, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+
+
+def require_text(value: object, name: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be nonblank text")
 
 
 class RateChoice(StrEnum):
@@ -41,10 +66,10 @@ class Evidence:
     review_reference: str | None = None
 
     def __post_init__(self) -> None:
-        _text(self.source, "source")
-        _text(self.edition, "edition")
+        require_text(self.source, "source")
+        require_text(self.edition, "edition")
         if self.review_reference is not None:
-            _text(self.review_reference, "review reference")
+            require_text(self.review_reference, "review reference")
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +78,8 @@ class Period:
     end_year: int
 
     def __post_init__(self) -> None:
-        _positive_int(self.start_year, "start year")
-        _positive_int(self.end_year, "end year")
+        require_positive_int(self.start_year, "start year")
+        require_positive_int(self.end_year, "end year")
         if self.end_year < self.start_year:
             raise ValueError("Reference period ends before it starts")
 
@@ -72,13 +97,13 @@ class HistoricalDepth:
     evidence: Evidence
 
     def __post_init__(self) -> None:
-        _text(self.case_id, "case ID")
-        _instance(self.method, Method, "method")
-        _instance(self.season, Season, "season")
-        _instance(self.estimate, DepthEstimate, "historical depth")
-        _instance(self.stage, DepthStage, "depth stage")
-        _instance(self.baseline, Period, "historical baseline")
-        _instance(self.evidence, Evidence, "historical evidence")
+        require_text(self.case_id, "case ID")
+        require_instance(self.method, Method, "method")
+        require_instance(self.season, Season, "season")
+        require_instance(self.estimate, DepthEstimate, "historical depth")
+        require_instance(self.stage, DepthStage, "depth stage")
+        require_instance(self.baseline, Period, "historical baseline")
+        require_instance(self.evidence, Evidence, "historical evidence")
         _ = self.depth_mm
 
     @property
@@ -105,14 +130,14 @@ class RateRow:
     upper: float
 
     def __post_init__(self) -> None:
-        _positive_int(self.duration_s, "rate duration")
+        require_positive_int(self.duration_s, "rate duration")
         for rate in (self.lower, self.central, self.upper):
-            _number(rate, "rate (% per degree Celsius)", nonnegative=True)
+            require_number(rate, "rate (% per degree Celsius)", nonnegative=True)
         if not self.lower <= self.central <= self.upper:
             raise ValueError("Rate bounds must be ordered")
 
     def select(self, choice: RateChoice) -> float:
-        _instance(choice, RateChoice, "rate choice")
+        require_instance(choice, RateChoice, "rate choice")
         return {RateChoice.LOWER: self.lower, RateChoice.CENTRAL: self.central, RateChoice.UPPER: self.upper}[choice]
 
 
@@ -122,13 +147,13 @@ class RateTable:
     evidence: Evidence
 
     def __post_init__(self) -> None:
-        _items(self.rows, RateRow, "rate rows")
-        _instance(self.evidence, Evidence, "rate evidence")
+        require_items(self.rows, RateRow, "rate rows")
+        require_instance(self.evidence, Evidence, "rate evidence")
         if tuple(row.duration_s for row in self.rows) != RATE_NODES_S:
             raise ValueError("Supply every standard duration class in order")
 
     def lookup(self, duration_s: int) -> RateRow:
-        _positive_int(duration_s, "storm duration")
+        require_positive_int(duration_s, "storm duration")
         if duration_s <= RATE_NODES_S[0]:
             return self.rows[0]
         if duration_s >= RATE_NODES_S[-1]:
@@ -157,28 +182,28 @@ class Warming:
     horizon: Period | None = None
 
     def __post_init__(self) -> None:
-        _text(self.scenario_id, "scenario ID")
-        _number(self.global_delta_c, "global warming", nonnegative=True)
-        _number(self.baseline_offset_c, "baseline temperature offset")
-        _instance(self.reference_period, Period, "temperature reference period")
-        _instance(self.evidence, Evidence, "warming evidence")
+        require_text(self.scenario_id, "scenario ID")
+        require_number(self.global_delta_c, "global warming", nonnegative=True)
+        require_number(self.baseline_offset_c, "baseline temperature offset")
+        require_instance(self.reference_period, Period, "temperature reference period")
+        require_instance(self.evidence, Evidence, "warming evidence")
         if self.offset_evidence is not None:
-            _instance(self.offset_evidence, Evidence, "offset evidence")
+            require_instance(self.offset_evidence, Evidence, "offset evidence")
         if (self.ssp is None) != (self.horizon is None):
             raise ValueError("SSP and horizon must be supplied together")
         if self.ssp is not None:
-            _text(self.ssp, "SSP")
-            _instance(self.horizon, Period, "scenario horizon")
+            require_text(self.ssp, "SSP")
+            require_instance(self.horizon, Period, "scenario horizon")
 
     def relative_to(self, baseline: Period) -> float:
-        _instance(baseline, Period, "historical baseline")
+        require_instance(baseline, Period, "historical baseline")
         if baseline == self.reference_period:
             if self.baseline_offset_c != 0:
                 raise ValueError("Matching reference periods require zero offset")
         elif self.offset_evidence is None:
             raise ValueError("Different reference periods require explicit offset evidence")
         delta = self.global_delta_c - self.baseline_offset_c
-        _number(delta, "incremental warming", nonnegative=True)
+        require_number(delta, "incremental warming", nonnegative=True)
         return delta
 
 
@@ -195,8 +220,8 @@ class ScenarioDepth:
     development_only: bool
 
 
-def _require_review(evidence: tuple[Evidence, ...], development_only: bool) -> None:
-    _instance(development_only, bool, "development-only flag")
+def require_review(evidence: tuple[Evidence, ...], development_only: bool) -> None:
+    require_instance(development_only, bool, "development-only flag")
     if not development_only and any(item.review_reference is None for item in evidence):
         raise ValueError("Unreviewed inputs require explicit development-only mode")
 
@@ -210,13 +235,13 @@ def calculate_scenario(
     development_only: bool = False,
 ) -> ScenarioDepth:
     """Apply the ARR compound equation once, without modifying the historical case."""
-    _instance(historical, HistoricalDepth, "unscaled historical depth")
-    _instance(warming, Warming, "warming")
-    _instance(rates, RateTable, "rate table")
+    require_instance(historical, HistoricalDepth, "unscaled historical depth")
+    require_instance(warming, Warming, "warming")
+    require_instance(rates, RateTable, "rate table")
     evidence = (historical.evidence, warming.evidence, rates.evidence)
     if warming.offset_evidence is not None:
         evidence += (warming.offset_evidence,)
-    _require_review(evidence, development_only)
+    require_review(evidence, development_only)
     delta = warming.relative_to(historical.baseline)
     row = rates.lookup(historical.estimate.duration_s)
     rate = row.select(choice)
@@ -225,8 +250,8 @@ def calculate_scenario(
     except OverflowError as exc:
         raise ValueError("Climate factor exceeds finite range") from exc
     depth = historical.depth_mm * multiplier
-    _number(multiplier, "climate factor")
-    _number(depth, "scenario depth", nonnegative=True)
+    require_number(multiplier, "climate factor")
+    require_number(depth, "scenario depth", nonnegative=True)
     return ScenarioDepth(historical, warming, rates, row, choice, delta, multiplier, depth, development_only)
 
 
@@ -251,8 +276,8 @@ class ScaledDepths:
 
 
 def _closure(actual: float, expected: float) -> None:
-    _number(actual, "mass total", nonnegative=True)
-    _number(expected, "expected mass total", nonnegative=True)
+    require_number(actual, "mass total", nonnegative=True)
+    require_number(expected, "expected mass total", nonnegative=True)
     if not isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-9):
         raise ValueError("Gross depth/volume closure failed")
 
@@ -268,29 +293,29 @@ def scale_storm(
     Inputs must be the unscaled gross values for the selected historical stage.
     Keep the original interval/geometry identity with the caller's storm.
     """
-    _instance(scenario, ScenarioDepth, "scenario")
-    _instance(historical_mm, tuple, "historical depths")
+    require_instance(scenario, ScenarioDepth, "scenario")
+    require_instance(historical_mm, tuple, "historical depths")
     if not historical_mm:
         raise ValueError("Storm depths must not be empty")
     for depth in historical_mm:
-        _number(depth, "storm depth", nonnegative=True)
+        require_number(depth, "storm depth", nonnegative=True)
     adjusted = tuple(depth * scenario.multiplier for depth in historical_mm)
     for depth in adjusted:
-        _number(depth, "scaled storm depth", nonnegative=True)
+        require_number(depth, "scaled storm depth", nonnegative=True)
     try:
         if areas_km2 is None:
             _closure(fsum(historical_mm), scenario.historical.depth_mm)
             _closure(fsum(adjusted), scenario.depth_mm)
         else:
-            _instance(areas_km2, tuple, "subarea areas")
+            require_instance(areas_km2, tuple, "subarea areas")
             if len(areas_km2) != len(historical_mm):
                 raise ValueError("Depth and area counts differ")
             for area in areas_km2:
-                _number(area, "subarea area")
+                require_number(area, "subarea area")
                 if area <= 0:
                     raise ValueError("Subareas must be positive")
             total = fsum(areas_km2)
-            _number(total, "total area")
+            require_number(total, "total area")
             weights = tuple(area / total for area in areas_km2)
             _closure(fsum(d * w for d, w in zip(historical_mm, weights, strict=True)), scenario.historical.depth_mm)
             _closure(fsum(d * w for d, w in zip(adjusted, weights, strict=True)), scenario.depth_mm)
@@ -307,7 +332,7 @@ def scale_storm(
 
 def envelope_crossings(scenarios: tuple[ScenarioDepth, ...]) -> tuple[tuple[int, int], ...]:
     """Report adjacent decreasing scenario depths without reconciling them."""
-    _items(scenarios, ScenarioDepth, "scenario depths")
+    require_items(scenarios, ScenarioDepth, "scenario depths")
     if not scenarios:
         raise ValueError("Supply scenario depths")
     ordered = sorted(scenarios, key=lambda item: item.historical.estimate.duration_s)

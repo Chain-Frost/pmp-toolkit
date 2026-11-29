@@ -200,8 +200,12 @@ CRS if required. The grid is north-up with caller-selected origin,
 resolution in CRS axis units, dimensions and alignment. Each cell is
 transformed directly into the selected spatial calculation CRS if needed, clipped to the
 canonical catchment and intersected with the canonical rainfall bands.
-No centroid sampling. Verify coverage and nonoverlap and per-ring,
-raw and gross physical-volume closure. The provisional budget is
+No centroid sampling. Intersect cells directly with the already clipped
+rings. Independently compare cell/catchment intersections, bounding the sum
+of absolute local coverage discrepancies by the catchment-scale numerical
+closure tolerance (1e-9 relative, 1e-12 km² absolute); this avoids treating
+tiny floating-point boundary slivers as significant fractions of a cell.
+Verify coverage and nonoverlap and per-ring, raw and gross volume closure. The provisional budget is
 100,000 cells; large-grid performance is not qualified.
 
 The receipt exposes Float64 arrays for full and covered physical area,

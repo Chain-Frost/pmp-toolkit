@@ -85,6 +85,7 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
     gross_depth: NDArray[np.float64] = np.full(shape, np.nan, dtype=np.float64)
     equivalent: NDArray[np.float64] = np.full(shape, np.nan, dtype=np.float64)
     clipped: list[BaseGeometry] = []
+    coverage_errors: list[float] = []
     per_ring: list[list[float]] = [[] for _ in result.rings]
     physical_depths = result.physical_ring_depths_mm
     for row in range(spec.height):
@@ -99,12 +100,16 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
             full_area = positive_number(cell.area * area_factor, "full cell area")
             full[row, col] = full_area
             portion = parent.intersection(cell)
-            area = portion.area * area_factor
+            parent_area = portion.area * area_factor
+            if parent_area > 0:
+                clipped.append(portion)
+            # Rings are already clipped to the catchment. Avoid intersecting
+            # the same parent boundary twice, which can lose tiny slivers.
+            parts = tuple(cell.intersection(ring).area * area_factor for ring in result.ring_geometries)
+            area = fsum(parts)
+            coverage_errors.append(abs(area - parent_area))
             if area == 0:
                 continue
-            clipped.append(portion)
-            parts = tuple(portion.intersection(ring).area * area_factor for ring in result.ring_geometries)
-            require_closure(fsum(parts), area, "grid cell ring coverage")
             for totals, part in zip(per_ring, parts, strict=True):
                 totals.append(part)
             volume = fsum(part * (depth or 0.0) for part, depth in zip(parts, physical_depths, strict=True))
@@ -120,6 +125,8 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
 
     # Check both gaps and double counting, rather than relying on cancellation
     # of signed area or volume residuals across the projected cells.
+    if fsum(coverage_errors) > max(1e-12, 1e-9 * result.area_km2):
+        raise GsdmError("grid cell ring coverage does not close")
     union = shapely.union_all(clipped)
     require_closure(union.area * area_factor, result.area_km2, "grid coverage")
     require_closure(float(np.sum(covered)), union.area * area_factor, "grid nonoverlap")

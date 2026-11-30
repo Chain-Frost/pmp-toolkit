@@ -115,7 +115,11 @@ The 30° S seasonal split is used only when the named line confirms that
 parallel. The evaluator projects the qualified coverage features individually
 and applies the projected parallel to their union. Catchment containment
 remains exact and the reviewed uncertainty still applies at the boundary.
-Do not silently move any original source features.
+Independently projected duration faces are intersected with that coverage
+before rule construction: differing segmentization chords cannot enlarge
+source coverage. This overlay is not a qualification of the native
+linework or distance convention. Do not silently move any original source
+features.
 
 The proposed intermediate convention uses EPSG:9473 distances to adjacent
 three- and six-hour line segments. At a point, limit = 10,800 +

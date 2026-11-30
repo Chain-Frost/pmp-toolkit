@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import shapely
 from pyogrio.raw import write
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Polygon, box
 
 from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import request_to_json, result_from_json, result_to_json
@@ -49,7 +49,7 @@ from pmp_toolkit.gis.bom_rules import (
     assess_australian,
     load_australian_rules,
 )
-from pmp_toolkit.gis.catchments import resolve_catchment
+from pmp_toolkit.gis.catchments import resolve_catchment, to_area_polygon
 from pmp_toolkit.methods.gtsmr import TABLE_SCHEMA, AreaInterpolation, TableKind, resource_id, standard_durations
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
@@ -76,7 +76,7 @@ def _install(staged: Path, root: Path) -> tuple[Registry, TrustedIndex]:
     return Registry(root, trusted, allow_synthetic=True), trusted
 
 
-def _vectors(staged: Path, *, bundled_rules: bool = False) -> None:
+def _vectors(staged: Path, *, bundled_rules: bool = False, sloping_boundary: bool = False) -> None:
     stage_synthetic(staged, VERSION, profile="vectors")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
@@ -101,6 +101,16 @@ def _vectors(staged: Path, *, bundled_rules: bool = False) -> None:
         box(142.8, -31.5, 143.2, -30.5),
         box(142.9, -29.5, 143.8, -29.0),
     )
+    if sloping_boundary:
+        # One exterior defines coverage; the remaining invented zones are
+        # strictly inside it. The vertical limits cut its oblique south edge.
+        polygons = (
+            Polygon([(140, -32), (144, -31.75), (144, -28), (140, -28)]),
+            box(141.1, -31, 141.9, -29),
+            box(142.1, -31, 142.9, -29),
+            box(143.1, -31, 143.9, -29),
+            *polygons[4:],
+        )
     write(
         gpkg,
         shapely.to_wkb(polygons),
@@ -308,6 +318,26 @@ def test_duration_season_and_coverage(
     assert _status(rules, 143.5, -31, 3600, Method.GSDM, Season(SeasonKind.MONTHLY, 1)) == {
         None: Applicability.NOT_ASSESSED
     }
+
+
+def test_sloping_coverage_clips_projected_duration_faces(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    _vectors(staged, bundled_rules=True, sloping_boundary=True)
+    registry, _ = _install(staged, tmp_path / "installed")
+    rules = load_australian_rules(RegistrySet((registry,)))
+    annual = tuple(rule for rule in rules.rules if rule.method is Method.GSDM and rule.season == ANNUAL)
+    assert len(annual) == 2
+    short = next(rule for rule in annual if 3600 in rule.durations_s)
+    long = next(rule for rule in annual if 21_600 in rule.durations_s)
+    expected = to_area_polygon(Polygon([(140, -32), (144, -31.75), (144, -28), (140, -28)]), "EPSG:4283")
+    assert short.coverage.equals(expected)
+    assert long.coverage.equals(expected)
+    # Allow only the existing GEOS overlay roundoff; no added source coverage.
+    assert long.region.difference(expected).area < 0.01
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 140.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM, WINTER)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
 
 
 def test_conservative_intermediate_bounds() -> None:

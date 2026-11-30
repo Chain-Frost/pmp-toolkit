@@ -440,7 +440,10 @@ def _gsdm_rules(
     for face, band in faces:
         if band is DurationBand.THREE:
             continue
-        projected = to_area_polygon(face, SOURCE_CRS)
+        # Independent segmentization of a partition face can produce
+        # different projected chords along the original source boundary.
+        # Intersect with the independently projected coverage; never expand it.
+        projected = _union(_polygons(to_area_polygon(face, SOURCE_CRS).intersection(projected_coverage)))
         long_parts.append(projected)
         if southern_mask is not None:
             southern_long_parts.extend(_polygons(projected.intersection(southern_mask)))

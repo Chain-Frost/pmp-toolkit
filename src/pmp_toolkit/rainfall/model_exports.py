@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact, localcontext
 from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
@@ -94,6 +94,39 @@ class SubareaRainfall:
 
 
 @dataclass(frozen=True, slots=True)
+class ParentGrossTarget:
+    """Independently selected parent event, physical area and final gross depth.
+
+    The caller obtains these from the parent method/assessment receipt, not
+    from the sum of the distributed subareas. Scenario depth is already scaled.
+    This numerical contract does not verify source eligibility or adoption.
+    """
+
+    event_id: str
+    depth_kind: str
+    depth_reference: str
+    duration_seconds: int
+    area_km2: float
+    gross_depth_mm: float
+
+    def __post_init__(self) -> None:
+        _identity(self.event_id)
+        _identity(self.depth_reference)
+        if self.depth_kind not in ("historical", "scenario"):
+            raise ValueError("Explicit historical or scenario parent identity required")
+        if type(self.duration_seconds) is not int or self.duration_seconds <= 0:
+            raise ValueError("Parent target duration must be positive integer seconds")
+        if _number(self.area_km2) <= 0:
+            raise ValueError("Parent target area must be positive")
+        _number(self.gross_depth_mm)
+        _number(self.volume_m3)
+
+    @property
+    def volume_m3(self) -> float:
+        return _volume(self.area_km2, self.gross_depth_mm)
+
+
+@dataclass(frozen=True, slots=True)
 class GrossStorm:
     """One event on a common integer-second clock; not a native model file."""
 
@@ -103,6 +136,7 @@ class GrossStorm:
     time_edges_seconds: tuple[int, ...]
     subareas: tuple[SubareaRainfall, ...]
     rainfall_kind: str = "gross"
+    parent_target: ParentGrossTarget | None = None
 
     def __post_init__(self) -> None:
         _identity(self.event_id)
@@ -132,6 +166,28 @@ class GrossStorm:
             raise ValueError("Aggregate interval volume does not close")
         if _number(self.mean_depth_mm) == 0 and self.total_volume_m3 > 0:
             raise ValueError("Mean rainfall depth underflow")
+        target = self.parent_target
+        if target is not None:
+            if type(target) is not ParentGrossTarget:
+                raise ValueError("Expected an independent ParentGrossTarget")
+            if (self.event_id, self.depth_kind, self.depth_reference, edges[-1]) != (
+                target.event_id,
+                target.depth_kind,
+                target.depth_reference,
+                target.duration_seconds,
+            ):
+                raise ValueError("Storm identity and duration must match the parent target")
+            if not _close(self.total_area_km2, target.area_km2):
+                raise ValueError("Storm physical area does not close to the parent target")
+            if not _close(self.total_volume_m3, target.volume_m3):
+                raise ValueError("Storm gross volume does not close to the parent target")
+            if not _close(self.mean_depth_mm, target.gross_depth_mm):
+                raise ValueError("Storm gross depth does not close to the parent target")
+
+    @property
+    def parent_target_verified(self) -> bool:
+        """True only when the independent numerical target passed construction checks."""
+        return self.parent_target is not None
 
     @property
     def total_area_km2(self) -> float:
@@ -257,6 +313,8 @@ def storm_from_spatial_depths(
     The caller binds the same spatial event and parent pattern, verifies the
     geometry/partition and retains the original method receipt. No
     normalisation, climate adjustment, ARF or pattern reselection occurs.
+    Without an independent parent target this is a diagnostic-only storm;
+    use design_storm_from_spatial_depths for a checked design candidate.
     """
     _tuple(subareas)
     if type(duration_seconds) is not int or duration_seconds != selection.duration_seconds:
@@ -279,6 +337,33 @@ def storm_from_spatial_depths(
     if not _close(storm.total_volume_m3, _sum(tuple(_volume(1, area.gross_volume_mm_km2) for area in subareas))):
         raise ValueError("Spatial and temporal gross volumes do not close")
     return storm
+
+
+def design_storm_from_spatial_depths(
+    *,
+    parent: ParentGrossTarget,
+    subareas: tuple[SubareaGrossDepth, ...],
+    selection: SelectedPattern,
+    timestep_seconds: int,
+) -> GrossStorm:
+    """Refuse a design candidate that does not conserve the independently selected parent target.
+
+    The parent supplies event identity, duration, area and already adjusted
+    gross depth. The caller retains the method and physical mapping evidence.
+    No normalization, climate adjustment or engineering adoption occurs here.
+    """
+    if type(parent) is not ParentGrossTarget:
+        raise ValueError("An independent ParentGrossTarget is required for design")
+    storm = storm_from_spatial_depths(
+        event_id=parent.event_id,
+        depth_kind=parent.depth_kind,
+        depth_reference=parent.depth_reference,
+        subareas=subareas,
+        duration_seconds=parent.duration_seconds,
+        selection=selection,
+        timestep_seconds=timestep_seconds,
+    )
+    return replace(storm, parent_target=parent)
 
 
 @dataclass(frozen=True, slots=True)
@@ -417,6 +502,7 @@ def render_rorb_stm(
 
     This is a format adapter, not a model run or a physical CATG association
     check. Keep the returned receipt with the caller's verified model mapping.
+    A storm without a verified parent target remains diagnostic-only.
     """
     inputs = prepare_rorb_inputs(storm, model_subarea_order, calculation_increments)
     _identity(title)
@@ -477,6 +563,7 @@ def render_tuflow_csv(storm: GrossStorm, column_mapping: tuple[tuple[str, str], 
     Map every source subarea to a unique caller-selected BC data column.
     The caller owns its physical boundary mapping; no geometry or BC
     database is inferred. A boundary-only dry tail is not a storm interval.
+    A storm without a verified parent target remains diagnostic-only.
     """
     if storm.rainfall_kind != "gross":
         raise ValueError("Only gross rainfall can be exported to TUFLOW")

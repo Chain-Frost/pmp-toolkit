@@ -72,8 +72,13 @@ depths and volumes, and normalized total separately; never overwrite raw
 values. Check area and normalized volume closure with relative tolerance
 1e-12 (floating-point arithmetic only, not a topology tolerance).
 The factor is independent of selected depth; a uniform upstream scenario
-scale propagates once. This optional calculation is not a claim that
-normalization is BoM-prescribed or independently qualified.
+scale propagates once. BoM HRS8 §4.4, Eq. (11), requires normalized ratios
+for a mass-conserving design distribution. The raw native-ratio result is
+diagnostic if it does not already close to the independently selected
+parent volume; retain it and explicitly request normalization for design.
+The assessing engineer must still check local design PMP depths and the
+physical partition; the toolkit does not silently cap subarea depths or
+adopt a design. See the [WP18 scientific disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7257816469).
 
 ## Consumer contract and validation
 
@@ -84,7 +89,7 @@ raw_volume_imbalance_m3, optional normalization_reference,
 normalization_factor and normalized_volume_m3. Method-specific TAF and
 geometry receipts remain separate. These are provisional in-memory records,
 not a new common wire schema or automatically adopted depths. Coordinate
-with WP11 (#13, draft #44), reports (#17), model export (#18) and workflow
+with WP11 (#13, merged #44), reports (#17), model export (#18) and workflow
 (#42). The native result's `gross_subareas` property returns the shared
 `rainfall.spatial.SubareaGrossDepth` receipt, reused unchanged from WP11
 PR #44 at `7c5806b46e55efbb9ef815d0efeb4aae234977d6`. It retains the
@@ -92,7 +97,10 @@ working geometry fingerprint, raw_volume_mm_km2 = area_km2 * raw_depth_mm,
 the explicit normalization factor (identity 1 when not requested), and
 climate_factor = 1 because the selected event depth is already adjusted.
 Use it with the original method-specific result and selected event identity;
-it is not a second climate adjustment or implicit adoption. The exact raw
+it is not a second climate adjustment or implicit adoption. Use
+`design_storm_from_spatial_depths` with a `ParentGrossTarget` built from the
+independently selected parent physical area and final gross depth for design
+exports. The neutral adapter without that target remains diagnostic-only. The exact raw
 TAF formula depth remains in the method result. The shared file is the
 same Git blob as WP11's reviewed file; neither WP11's method engine nor
 source data is imported into this PR.

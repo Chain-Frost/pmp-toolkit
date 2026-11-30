@@ -343,12 +343,14 @@ unexported event is still reportable without a model dependency.
 are explicit caller inputs and do not independently verify the association
 to a parent calculation or a physical model boundary. This is format and
 provenance reporting, not native model execution, new rainfall scaling or
-engineering acceptance. A low-level `GrossStorm` receipt has no independent
-selected parent target: this report explicitly marks parent-target verification
-as `not_recorded` and the receipt as `diagnostic_only`. The assessment/model
-boundary must separately verify the same physical area and selected gross
-depth/volume before design use. Internally consistent raw TAF intervals alone
-do not establish closure to that parent target. The report does not silently
+engineering acceptance. A low-level `GrossStorm` without an independent
+selected parent target is explicitly marked `not_recorded` and
+`diagnostic_only`. The checked `design_storm_from_spatial_depths` route
+binds the independently selected parent event, area and final gross depth.
+Its validated receipt is marked `verified` and `design_candidate`; it
+records the target area, depth, volume and residual without asserting
+engineering adoption. Internally consistent raw TAF intervals alone do
+not establish closure to the parent target. The report does not silently
 normalise them. See the [WP18 acceptance register](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7257816469).
 
 ## Remaining acceptance

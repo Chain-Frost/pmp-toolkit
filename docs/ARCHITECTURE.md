@@ -63,5 +63,5 @@ pmp-toolkit verify
 ```
 These are proposed interfaces, not working commands. Prefer immutable typed request/result records. Results include method, zone, season, duration, all factors and their source IDs, approximation flags, review state, diagnostics and dataset checksums. Use optional NumPy/SciPy, Shapely/PyProj/GeoPandas/Pyogrio/Rasterio, Pandas, Xarray and Matplotlib as appropriate; assess dependency licences and Windows wheels before adoption. Manual path should not require GDAL. Offline by default. Original source preparation belongs only in developer tooling; data install accepts prepared packs, not original BoM archives.
 
-Outputs: pmp_depths.csv, catchment_parameters.csv, manifest.json, temporal_patterns.csv, depth_duration.svg, assessment.html, optional spatial_rainfall.tif, catchment_parameters.gpkg, rainfall.nc and model-specific outputs. Source restrictions apply to every output. Model-format logic should reuse PyRORB canonical codecs where possible.
+Outputs: pmp_depths.csv, catchment_parameters.csv, manifest.json, temporal_patterns.csv, depth_duration.svg, assessment.docx, optional spatial_rainfall.tif, catchment_parameters.gpkg, rainfall.nc and model-specific outputs. Source restrictions apply to every output. Model-format logic should reuse PyRORB canonical codecs where possible.
 

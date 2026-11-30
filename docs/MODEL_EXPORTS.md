@@ -40,10 +40,48 @@ test replays a scenario from an installed pack through this public workflow.
 For spatial results, `storm_from_spatial_depths` accepts the shared
 `SubareaGrossDepth` receipts from merged WP12 (#46), also used by WP11.
 It calls the existing `rainfall_series` with the caller-selected parent
-pattern once for each subarea, checking spatial duration, parent physical
-area and gross volume closure. The parent method receipt owns case, geometry
+pattern once for each subarea, checking spatial duration, partition area
+against the selected pattern area, and closure between the supplied subarea
+volumes and the resulting intervals. This is internal closure, not an
+independent parent target check. The parent method receipt owns case, geometry
 and historical/scenario evidence; retain it and supply its selected depth
 reference. There is no reapplication of normalisation or climate factors.
+
+For assessment/design use, bind an independently selected parent target
+from the original method receipt, rather than deriving it from subarea
+sums. The checked path is:
+
+```python
+from pmp_toolkit.rainfall.model_exports import ParentGrossTarget, design_storm_from_spatial_depths
+
+target = ParentGrossTarget(
+    event_id=event_id,
+    depth_kind=depth_kind,
+    depth_reference=depth_reference,
+    duration_seconds=selected_duration_seconds,
+    area_km2=parent_physical_area_km2,
+    gross_depth_mm=parent_selected_gross_depth_mm,
+)
+storm = design_storm_from_spatial_depths(
+    parent=target,
+    subareas=spatial_receipts,
+    selection=parent_pattern,
+    timestep_seconds=timestep_seconds,
+)
+```
+
+The target includes any upstream adopted-depth normalisation and climate
+adjustment exactly once. The constructor verifies exact event identity and
+duration and independently compares physical area, gross depth and gross
+volume (relative tolerance 1e-12, zero absolute tolerance). Nonclosing
+raw TAF design candidates are refused; a raw receipt that already closes
+may pass. Explicitly normalized historical/scenario receipts are retained
+without further adjustment. The resulting storm exposes its target and
+`parent_target_verified`; model report provenance records the target and
+volume residual. This is a numerical design candidate, not engineering
+adoption. Existing neutral and native-format APIs remain available for
+diagnostic use without a target, but internal mass closure alone cannot
+qualify a design storm. Use the typed checked route for design preparation.
 The actual synthetic installed TAF provider test carries both native raw
 and explicitly normalized scenario depths through the common consumer to
 both native-format exporters. The GSDM consumer regression likewise uses

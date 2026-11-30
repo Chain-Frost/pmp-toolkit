@@ -36,7 +36,9 @@ def model_export_report_data(
 
     Source references are supplied by the caller; this projection does not
     independently bind the storm to a calculation, geometry or resource.
-    A model export is a format receipt, not native or engineering acceptance.
+    If present, retain the independent numerical parent-target verification
+    already performed by GrossStorm. A model export is a format receipt,
+    not native or engineering acceptance.
     Decimal codec values are recorded as exact strings in JSON and CSV.
     """
     if rorb is not None and rorb.inputs.storm != storm:
@@ -66,6 +68,23 @@ def model_export_report_data(
         ),
         "note": "Gross rainfall only; no additional losses, ARF, climate factors, normalisation or resampling.",
     }
+    if storm.parent_target is not None:
+        target = storm.parent_target
+        evidence.update(
+            {
+                "parent_target_verification": "verified",
+                "use": "design_candidate",
+                "parent_target_area_km2": target.area_km2,
+                "parent_target_gross_depth_mm": target.gross_depth_mm,
+                "parent_target_volume_m3": target.volume_m3,
+                "parent_target_volume_residual_m3": storm.total_volume_m3 - target.volume_m3,
+                "parent_target_note": (
+                    "Storm identity, duration, area, depth and physical volume close to the explicit parent target "
+                    "within 1e-12 relative tolerance (exact identity and duration). "
+                    "Source association, model mapping and engineering review remain the caller's responsibility."
+                ),
+            }
+        )
     exports: dict[str, object] = {"rorb": None, "tuflow": None}
     mapping_rows: list[tuple[str, str, str, int]] = []
     tables: list[ReportTable] = [

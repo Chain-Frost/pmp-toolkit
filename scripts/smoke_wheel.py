@@ -18,6 +18,9 @@ PACKAGE_FILES = {
     "methods/gsdm/__init__.py",
     "methods/gsdm/dda.py",
     "methods/gsdm/engine.py",
+    "methods/gsdm/grid.py",
+    "methods/gsdm/spatial_resources.py",
+    "methods/gsdm/spatial.py",
     "methods/gtsmr.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
@@ -32,6 +35,14 @@ PACKAGE_FILES = {
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
+    "reporting.py",
+    "climate_reporting.py",
+    "model_reporting.py",
+    "plotting.py",
+    "spatial_reporting.py",
+    "spatial_plotting.py",
+    "gsdm_reporting.py",
+    "gsdm_plotting.py",
     "gis/__init__.py",
     "gis/catchments.py",
     "gis/vector.py",
@@ -107,6 +118,20 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
+                "from pmp_toolkit.reporting import assessment_report_data, candidate_report_data; "
+                "assert callable(candidate_report_data); "
+                "from pmp_toolkit.plotting import depth_duration_figure; "
+                "assert callable(depth_duration_figure); "
+                "report = assessment_report_data(result); "
+                "assert not report.depth_rows; "
+                "from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data; "
+                "assert callable(gtsmr_spatial_report_data); "
+                "from pmp_toolkit.spatial_plotting import gtsmr_spatial_figure; "
+                "assert callable(gtsmr_spatial_figure); "
+                "from pmp_toolkit.gsdm_reporting import gsdm_spatial_report_data, gsdm_grid_report_data; "
+                "from pmp_toolkit.gsdm_plotting import gsdm_spatial_figure; "
+                "assert all(callable(item) for item in "
+                "(gsdm_spatial_report_data, gsdm_grid_report_data, gsdm_spatial_figure)); "
                 "from pmp_toolkit.data.contract import SCHEMAS, read_json; "
                 "from pmp_toolkit.data.registry import RegistrySet; "
                 "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
@@ -121,6 +146,9 @@ def main() -> None:
                 "storm = GrossStorm('synthetic', 'historical', 'receipt', (0, 300), "
                 "(SubareaRainfall('A', 2.0, 3.0, (3.0,)),)); "
                 "assert storm.total_volume_m3 == 6000; "
+                "from pmp_toolkit.model_reporting import model_export_report_data; "
+                "model_report = model_export_report_data(storm); "
+                "assert model_report.storm is storm and model_report.intervals_csv == storm.to_csv(); "
                 "assert prepare_rorb_inputs(storm, ('A',), 200).pattern_basis == 'direct_depth_mm'; "
                 "from importlib.util import find_spec; assert find_spec('runoff_routing') is None; "
                 "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
@@ -136,6 +164,10 @@ def main() -> None:
                 "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
                 "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
                 "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "
+                "from pmp_toolkit.climate_reporting import "
+                "scenario_report_data, monthly_report_data, scenario_temporal_report_data; "
+                "assert callable(scenario_report_data) and callable(monthly_report_data); "
+                "assert callable(scenario_temporal_report_data); "
                 "from pmp_toolkit.rainfall.scenario_data import load_rates; "
                 "assert callable(load_rates); "
                 "print(installed_version)",
@@ -192,8 +224,43 @@ def main() -> None:
                 "boundary = render_tuflow_csv(weighted, (('A', 'rain_a'), ('B', 'rain_b'))); "
                 "assert boundary.boundary.totals_mm == (Decimal(3), Decimal(6)); "
                 "assert boundary.boundary.time_edges_seconds == (0, 450); "
+                "from pmp_toolkit.model_reporting import model_export_report_data; "
+                "receipt = model_export_report_data(weighted, rorb=exported, tuflow=boundary); "
+                "assert receipt.rorb is exported and receipt.tuflow is boundary; "
                 "assert boundary.to_csv() == 'Time_hours,rain_a,rain_b\\n0,0,0\\n0.125,3.0,6.0\\n0.25,0,0\\n'; "
                 "print('Installed optional PyRORB codec:', version('pyrorb')); ",
+            ],
+            cwd=workdir,
+            check=True,
+        )
+        # The base wheel above must remain usable without document or plotting libraries.
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--no-index",
+                "--find-links",
+                wheelhouse,
+                f"{wheel}[reports]",
+            ],
+            cwd=workdir,
+            check=True,
+        )
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-c",
+                "from io import BytesIO; from docx import Document; "
+                "from pmp_toolkit.core.models import AssessmentRequest, AssessmentResult, ManualCatchment; "
+                "from pmp_toolkit.reporting import assessment_report_data, render_docx; "
+                "result = AssessmentResult(AssessmentRequest(ManualCatchment(1.0)), (), 'synthetic'); "
+                "document = Document(BytesIO(render_docx(assessment_report_data(result)))); "
+                "assert any('No method cases recorded' in p.text for p in document.paragraphs); ",
             ],
             cwd=workdir,
             check=True,

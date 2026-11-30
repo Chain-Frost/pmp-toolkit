@@ -5,14 +5,15 @@
 # pyright: reportUnknownArgumentType=false
 import json
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import pytest
 import rasterio
-from pyproj import Geod
+from pyogrio.raw import read
+from pyproj import CRS, Geod
 from rasterio.transform import Affine
 from runoff_routing.rorb_codec import parse_design_stm
 from shapely.geometry import box
@@ -57,6 +58,8 @@ from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import render_rorb_stm, render_tuflow_csv, storm_from_spatial_depths
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
+from pmp_toolkit.reporting import candidate_report_data, envelope_run_report_data
+from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data, write_gtsmr_geopackage
 from pmp_toolkit.workflow import (
     CandidateOptions,
     FactorRoute,
@@ -278,6 +281,15 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
     assert tuple(grid.centre_count for grid in native.gtsmr.grid_means) == (4, 4, 4)
     assert native.depths[0].duration_s == 86400
     assert native.depths[0].adopted_mm is None
+    report = candidate_report_data(native)
+    assert report.sections[0].applicability == "not_assessed"
+    assert json.loads(report.manifest_json)["record"]["run"] == json.loads(json.dumps(asdict(native)))
+    nan_grid = replace(native.gtsmr.grid_means[0], nodata=float("nan"))
+    nan_run = replace(native, gtsmr=replace(native.gtsmr, grid_means=(nan_grid, *native.gtsmr.grid_means[1:])))
+    assert (
+        json.loads(candidate_report_data(nan_run).manifest_json)["record"]["run"]["gtsmr"]["grid_means"][0]["nodata"]
+        == "nan"
+    )
 
     manual = AssessmentRequest(
         ManualCatchment(native.catchment.area_km2),
@@ -426,6 +438,10 @@ def test_candidate_envelope_replay(tmp_path: Path, capsys: pytest.CaptureFixture
     assert main(args) == 0
     first = capsys.readouterr().out
     assert json.loads(first)["run"]["envelope"]["rounded_candidate_mm"] == [240, 240, 240, 240]
+    report = envelope_run_report_data(fitted)
+    assert json.loads(report.manifest_json)["record"] == json.loads(first)
+    assert {row.record_id for row in report.depth_rows} == {"gsdm_preliminary", "gtsmr_preliminary", "historical"}
+    assert all(row.depth_mm is None for row in report.depth_rows if row.stage == "adopted")
     assert main(args) == 0
     assert capsys.readouterr().out == first
 
@@ -528,6 +544,13 @@ def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Pa
         assert receipt.geometry.geometry_sha256 is not None
         assert receipt.native_mean.valid_count == receipt.native_mean.centre_count
     distribution = result.distribution
+    report = gtsmr_spatial_report_data(result, event_reference="synthetic event")
+    assert report.result is result
+    record = json.loads(report.manifest_json)
+    assert record["distribution"] == json.loads(json.dumps(asdict(distribution)))
+    assert record["native"]["catchment"]["geometry"]["geometry_sha256"] == result.catchment.geometry.geometry_sha256
+    assert record["native"]["subareas"][0]["native_mean"]["centre_count"] == 2
+    assert record["native"]["subareas"][1]["native_mean"]["resource"]["resource_id"] == TAF_ID
     assert [row.raw_depth_mm for row in distribution.subareas] == [80, 120]
     # Independent physical integration, splitting at the raster cell-row
     # boundary. The southern subarea covers a fraction of the northern row.
@@ -775,3 +798,41 @@ def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path
     assert tuflow.boundary.time_edges_seconds == storm.time_edges_seconds
     assert tuflow.boundary.trailing_zero_added
     assert tuflow.storm == rorb.inputs.storm == storm
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+@pytest.mark.parametrize("output_crs", [None, "EPSG:28355"])
+def test_spatial_geopackage_roundtrip(tmp_path: Path, normalize: bool, output_crs: str | None) -> None:
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    parent, children = _partition(-30.004)
+    result = distribute_from_registry(
+        RegistrySet((registry,)),
+        SelectedGrossDepth(86400, 125, "synthetic depth", "synthetic scenario"),
+        catchment_wkt=parent,
+        subareas=children,
+        crs="EPSG:4283",
+        normalization_reference="synthetic normalization" if normalize else None,
+    )
+    path = tmp_path / "rainfall.gpkg"
+    assert write_gtsmr_geopackage(result, path, event_reference="test", output_crs=output_crs) == path
+    metadata, _, geometries, columns = read(path, layer="gtsmr_subareas")
+    assert CRS.from_user_input(metadata["crs"]) == CRS.from_user_input(output_crs or "EPSG:4283")
+    assert geometries is not None and len(geometries) == 2
+    fields = dict(zip(metadata["fields"], columns, strict=True))
+    assert list(fields["identifier"]) == [row.identifier for row in result.distribution.subareas]
+    assert list(fields["scenario_reference"]) == ["synthetic scenario"] * 2
+    assert list(fields["geometry_sha256"]) == [receipt.geometry.geometry_sha256 for _, receipt in result.subareas]
+    for index, row in enumerate(result.distribution.subareas):
+        assert fields["area_km2"][index] == row.area_km2
+        assert fields["raw_depth_mm"][index] == row.raw_depth_mm
+        assert fields["raw_volume_m3"][index] == row.raw_volume_m3
+        if normalize:
+            assert fields["normalized_depth_mm"][index] == row.normalized_depth_mm
+            assert fields["normalized_volume_m3"][index] == row.normalized_volume_m3
+        else:
+            assert np.isnan(fields["normalized_depth_mm"][index])
+            assert np.isnan(fields["normalized_volume_m3"][index])
+    before = file_digest(path)
+    with pytest.raises(FileExistsError):
+        write_gtsmr_geopackage(result, path, event_reference="duplicate")
+    assert file_digest(path) == before

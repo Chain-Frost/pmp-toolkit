@@ -62,6 +62,12 @@ assert polygon.area_km2 > 0
   containment and disjoint interiors; when complete, require exact union
   equality in the working geometry. No implicit sliver tolerance, snapping or
   geometry repair. Near-equal transformed partitions may require source review.
+- `reproject_polygon_partition` first applies the same exact checks to a
+  common original source partition. It nodes the boundary network and shares
+  projected edge coordinates, with parent junctions following the parent's
+  existing projected chords. Target topology is checked against that same
+  noded parent. GSDM keeps its original calculation parent and numerical
+  closure checks; see [shared-boundary projection](GSDM_SPATIAL.md#shared-boundary-subarea-projection).
 
 ## Area and resolved identity
 
@@ -293,3 +299,18 @@ The native results cover software behaviour and the listed probes. Full
 per-geometry operation and grid provenance, surveyed datum controls, real-zone
 qualification, raster inclusion and scientific engineering acceptance remain
 open. This acceptance used synthetic catchments and public geodetic references.
+
+### Spatial output CRS (WP11)
+
+The resolver retains the original source polygon as well as the existing
+Australian Albers receipt. WP11 uses one projected calculation frame:
+the source projected CRS by default or an explicitly selected placement
+CRS. For geographic placement anchors, `local_equal_area_crs` uses a
+metre-based local LAEA frame on the supplied datum centred on the anchor.
+No mandatory Albers transform or post-projection resizing is used in WP11.
+The common `reproject_polygon` helper uses the existing PROJ path and
+optional source-edge segmentization. Area, ring and partition calculations
+use the selected frame; output CRS is independent. This does not change
+the shared preliminary or GTSMR area convention. See
+[GSDM spatial rainfall](GSDM_SPATIAL.md). Do not relabel coordinates or
+infer an unknown source CRS.

@@ -20,6 +20,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+reports = ["python-docx>=1.2,<2"]
+plots = ["matplotlib>=3.10,<4"]
 gis = [
     "numpy>=1.26,<3",
     "shapely>=2.1,<3",
@@ -38,8 +40,10 @@ pmp-toolkit = "pmp_toolkit.cli:main"
 [dependency-groups]
 dev = [
     "build>=1.2,<2",
+    "matplotlib>=3.10,<4",
     "pyright>=1.1.400,<2",
     "pytest>=8.4,<10",
+    "python-docx>=1.2,<2",
     "ruff>=0.11,<1",
     "types-jsonschema>=4.23,<5",
     "pyrorb>=26.11.29.2",
@@ -60,6 +64,14 @@ only-include = [
     "src/pmp_toolkit/core/__init__.py",
     "src/pmp_toolkit/core/models.py",
     "src/pmp_toolkit/core/codec.py",
+    "src/pmp_toolkit/reporting.py",
+    "src/pmp_toolkit/climate_reporting.py",
+    "src/pmp_toolkit/model_reporting.py",
+    "src/pmp_toolkit/plotting.py",
+    "src/pmp_toolkit/spatial_reporting.py",
+    "src/pmp_toolkit/spatial_plotting.py",
+    "src/pmp_toolkit/gsdm_reporting.py",
+    "src/pmp_toolkit/gsdm_plotting.py",
     "src/pmp_toolkit/gis/__init__.py",
     "src/pmp_toolkit/gis/catchments.py",
     "src/pmp_toolkit/gis/vector.py",
@@ -71,6 +83,9 @@ only-include = [
     "src/pmp_toolkit/methods/gsdm/__init__.py",
     "src/pmp_toolkit/methods/gsdm/dda.py",
     "src/pmp_toolkit/methods/gsdm/engine.py",
+    "src/pmp_toolkit/methods/gsdm/grid.py",
+    "src/pmp_toolkit/methods/gsdm/spatial_resources.py",
+    "src/pmp_toolkit/methods/gsdm/spatial.py",
     "src/pmp_toolkit/methods/gtsmr.py",
     "src/pmp_toolkit/workflow.py",
     "src/pmp_toolkit/rainfall/__init__.py",
@@ -100,6 +115,14 @@ only-include = [
     "src/pmp_toolkit/core/__init__.py",
     "src/pmp_toolkit/core/models.py",
     "src/pmp_toolkit/core/codec.py",
+    "src/pmp_toolkit/reporting.py",
+    "src/pmp_toolkit/climate_reporting.py",
+    "src/pmp_toolkit/model_reporting.py",
+    "src/pmp_toolkit/plotting.py",
+    "src/pmp_toolkit/spatial_reporting.py",
+    "src/pmp_toolkit/spatial_plotting.py",
+    "src/pmp_toolkit/gsdm_reporting.py",
+    "src/pmp_toolkit/gsdm_plotting.py",
     "src/pmp_toolkit/gis/__init__.py",
     "src/pmp_toolkit/gis/catchments.py",
     "src/pmp_toolkit/gis/vector.py",
@@ -111,6 +134,9 @@ only-include = [
     "src/pmp_toolkit/methods/gsdm/__init__.py",
     "src/pmp_toolkit/methods/gsdm/dda.py",
     "src/pmp_toolkit/methods/gsdm/engine.py",
+    "src/pmp_toolkit/methods/gsdm/grid.py",
+    "src/pmp_toolkit/methods/gsdm/spatial_resources.py",
+    "src/pmp_toolkit/methods/gsdm/spatial.py",
     "src/pmp_toolkit/methods/gtsmr.py",
     "src/pmp_toolkit/workflow.py",
     "src/pmp_toolkit/rainfall/__init__.py",
@@ -135,6 +161,7 @@ only-include = [
 sources = ["src"]
 
 [tool.ruff]
+extend-exclude = ["vendor/pmp-datapack"]
 target-version = "py311"
 line-length = 120
 

@@ -3,10 +3,13 @@
 # Shapely's geometry helpers lack complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
-from dataclasses import replace
+import io
+import json
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
+from docx import Document
 from shapely.geometry import box
 
 from pmp_toolkit.core.codec import result_from_json, result_to_json
@@ -28,6 +31,7 @@ from pmp_toolkit.data.contract import IncompatibleResource, TrustedIndex, file_d
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, assess_with_rules
 from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic, stage_synthetic_gsdm
 
@@ -114,6 +118,26 @@ def test_all_zones_and_partial_applicable_durations(prepared: tuple[RegistrySet,
     assert len(run.candidates) == 2
     assert run.result.request.packs == registries.packs
     assert result_from_json(result_to_json(run.result)) == run.result
+    report = rule_assessment_report_data(run)
+    assert report == rule_assessment_report_data(run)
+    record = json.loads(report.manifest_json)["record"]
+    assert result_from_json(json.dumps(record["result"])) == run.result
+    assert record["decisions"] == json.loads(json.dumps([asdict(decision) for decision in run.decisions]))
+    assert record["candidates"] == json.loads(json.dumps(run.candidates, default=asdict))
+    assert record["catchment"] == json.loads(json.dumps(asdict(run.catchment)))
+    assert [section.applicability for section in report.sections] == [case.applicability for case in run.result.cases]
+    assert sum(row.stage == "no_estimate" for row in report.depth_rows) == 4
+    assert all(row.depth_mm is None for row in report.depth_rows if row.stage == "adopted")
+    document = Document(io.BytesIO(render_docx(report)))
+    values = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
+    assert "invented rule evidence" in values
+    assert "eligible_subset" in values
+    assert {decision.applicability.value for decision in run.decisions} <= values
+    assert {decision.reason for decision in run.decisions} <= values
+    assert rule.resource.resource_id in values
+    assert "Caller-supplied rule evidence; independent engineering review remains required." in values
+    with pytest.raises(ValueError, match="candidate identities"):
+        rule_assessment_report_data(replace(run, candidates=run.candidates + run.candidates))
 
 
 def test_native_rule_axes_and_missing_rules(prepared: tuple[RegistrySet, ZoneRule]) -> None:
@@ -137,6 +161,9 @@ def test_native_rule_axes_and_missing_rules(prepared: tuple[RegistrySet, ZoneRul
     assert len(blocked.result.cases) == 2
     assert [case.availability for case in blocked.result.cases] == [Availability.MISSING, Availability.NOT_ADMITTED]
     assert all(case.depths == () for case in blocked.result.cases)
+    report = rule_assessment_report_data(blocked)
+    assert all(row.stage == "no_estimate" for row in report.depth_rows)
+    assert [section.availability for section in report.sections] == [Availability.MISSING, Availability.NOT_ADMITTED]
     assert {decision.zone_availability for decision in blocked.decisions} == {
         Availability.MISSING,
         Availability.NOT_ADMITTED,

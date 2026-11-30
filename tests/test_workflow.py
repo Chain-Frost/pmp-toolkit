@@ -1,7 +1,7 @@
 """Preliminary workflow integration and per-request CLI failure isolation."""
 
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -25,7 +25,15 @@ from pmp_toolkit.core.models import (
 from pmp_toolkit.data.contract import TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
+from pmp_toolkit.reporting import candidate_report_data, storm_report_data
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    DepthKind,
+    FactorRoute,
+    StormRequest,
+    calculate_candidate,
+    generate_storm,
+)
 from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm, stage_temporal
 
 
@@ -71,6 +79,11 @@ def test_gsdm_candidate_partial(prepared: tuple[TrustedIndex, Registry]) -> None
     assert run.depths[0].adopted_mm is None
     assert run.gsdm[0].resources == (registry.reference("gsdm.dda"),)
     assert run.diagnostics[-1].code == "duration_blocked"
+    report = candidate_report_data(run)
+    assert report.sections[0].applicability == "not_assessed"
+    assert json.loads(report.manifest_json)["record"]["run"] == json.loads(json.dumps(asdict(run)))
+    assert any(row.stage == "no_estimate" and row.duration_s == 14400 for row in report.depth_rows)
+    assert all(row.depth_mm is None for row in report.depth_rows if row.stage == "adopted")
 
 
 def test_point_epw_screening(prepared: tuple[TrustedIndex, Registry]) -> None:
@@ -88,6 +101,9 @@ def test_point_epw_screening(prepared: tuple[TrustedIndex, Registry]) -> None:
     assert run.applicability is Applicability.UNCERTAIN
     assert run.depths[0].adjusted_mm == 240
     assert run.gsdm[0].inputs.moisture.native_mean is None
+    report = candidate_report_data(run)
+    assert report.sections[0].applicability == "uncertain"
+    assert json.loads(report.manifest_json)["record"]["run"]["options"]["route"] == "point-epw"
     with pytest.raises(ValueError, match="cannot use point-area"):
         calculate_candidate(screening, RegistrySet((registry,)), CandidateOptions(FactorRoute.NATIVE, "invented"))
 
@@ -168,6 +184,25 @@ def test_storm_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     scenario = json.loads(capsys.readouterr().out)
     assert scenario["run"]["request"]["depth_kind"] == "scenario"
     assert scenario["run"]["series"] == historical["run"]["series"]
+    run = generate_storm(
+        StormRequest(
+            Method.GSDM,
+            SeasonKind.ANNUAL,
+            10,
+            1200,
+            300,
+            100,
+            "fixture",
+            DepthKind.SCENARIO,
+            "historical worksheet",
+            "invented",
+        ),
+        RegistrySet((Registry(root, trusted, allow_synthetic=True),)),
+    )
+    appendix = storm_report_data(run, event_reference="test storm")
+    assert appendix.workflow is run
+    assert json.loads(appendix.manifest_json)["record"] == scenario
+    assert appendix.series is run.series
     assert main([*args, "--depth-kind", "scenario", "--pattern-id", "missing"]) == 2
     assert json.loads(capsys.readouterr().err)["status"] == "invalid_input"
 

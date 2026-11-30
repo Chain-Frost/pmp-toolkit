@@ -48,6 +48,7 @@ PACKAGE_FILES = {
     "gis/vector.py",
     "gis/batch.py",
     "gis/applicability.py",
+    "gis/bom_rules.py",
     "data/__init__.py",
     "data/contract.py",
     "data/installer.py",

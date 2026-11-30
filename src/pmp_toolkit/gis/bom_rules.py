@@ -537,6 +537,11 @@ def _method_rules(
     # Other coastal winter estimates need special BoM material. SW WA's
     # qualified coverage must not scientifically exclude them.
     winter_coverage = validate_polygon(coverage.difference(coastal.difference(swwa)))
+    # Independent unions can node the same projected edges differently.
+    # Intersect the tropical regions with their declared coverage before
+    # constructing rules, retaining the existing containment tolerance.
+    coastal = _union(_polygons(coastal.intersection(tropical_coverage)))
+    inland = _union(_polygons(inland.intersection(tropical_coverage)))
     rules: list[ZoneRule] = []
     for zone, region, season, kind in (
         ("coastal", coastal, ANNUAL, gtsmr.TableKind.COASTAL_ANNUAL),

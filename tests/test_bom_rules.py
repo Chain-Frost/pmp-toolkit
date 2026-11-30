@@ -46,10 +46,12 @@ from pmp_toolkit.gis.bom_rules import (
     GsdmDurationConstraint,
     IntermediateFace,
     ZoneRole,
+    _method_rules,  # pyright: ignore[reportPrivateUsage]
+    _qualification,  # pyright: ignore[reportPrivateUsage]
     assess_australian,
     load_australian_rules,
 )
-from pmp_toolkit.gis.catchments import resolve_catchment, to_area_polygon
+from pmp_toolkit.gis.catchments import Polygonal, resolve_catchment, to_area_polygon
 from pmp_toolkit.methods.gtsmr import TABLE_SCHEMA, AreaInterpolation, TableKind, resource_id, standard_durations
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
@@ -338,6 +340,27 @@ def test_sloping_coverage_clips_projected_duration_faces(tmp_path: Path) -> None
     assert _status(rules, 140.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
     assert _status(rules, 143.5, -31, 21_600, Method.GSDM, WINTER)["short-duration"] is Applicability.APPLICABLE
     assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
+
+
+def test_tropical_region_is_clipped_to_independently_derived_coverage(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    qualification = replace(_qualification(document), external_domains=())
+    resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
+    coverage = box(0, -3_000_000, 10_000, -2_990_000)
+    coastal = Polygon([(0, -3_000_000), (10_000, -3_000_000), (10_000, -2_989_999.6), (0, -2_990_000)])
+    interior = box(2_000, -2_998_000, 4_000, -2_996_000)
+    regions: dict[ZoneRole, Polygonal] = dict.fromkeys(ROLES, interior)
+    regions[ZoneRole.COASTAL] = coastal
+    assert coastal.difference(coverage).area > 0
+
+    rules = _method_rules(regions, coverage, qualification, resource)
+    tropical = next(rule for rule in rules if rule.zone_id == "coastal" and rule.season == ANNUAL)
+    assert tropical.coverage is coverage
+    assert tropical.region.equals(coverage)
+    assert tropical.region.covers(interior)
+    assert tropical.region.difference(coverage).is_empty
 
 
 def test_conservative_intermediate_bounds() -> None:

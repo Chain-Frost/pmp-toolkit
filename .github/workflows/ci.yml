@@ -56,3 +56,51 @@ jobs:
         run: python -m pip install --prefer-binary --find-links wheelhouse --group dev -e .
       - if: github.event_name == 'push'
         run: python -m pytest
+      - name: Record checked software artifacts
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import subprocess
+          from importlib.metadata import version
+          from pathlib import Path
+
+          def identity(path):
+              with path.open("rb") as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              return {"filename": path.name, "bytes": path.stat().st_size, "sha256": digest}
+
+          dist = Path("dist")
+          wheel, = dist.glob("*.whl")
+          sdist, = dist.glob("*.tar.gz")
+          receipt = {
+              "schema_version": 1,
+              "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "source_tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "event": os.environ["GITHUB_EVENT_NAME"],
+              "python": platform.python_version(),
+              "platform": platform.platform(),
+              "build_frontend": version("build"),
+              "build_backend_environment": "isolated build; see workflow log",
+              "distributions": [identity(wheel), identity(sdist)],
+              "offline_wheelhouse": [identity(path) for path in sorted(Path("wheelhouse").glob("*.whl"))],
+          }
+          (dist / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Retain checked software artifacts
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pmp-software-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/build-receipt.json
+          if-no-files-found: error
+          retention-days: 30

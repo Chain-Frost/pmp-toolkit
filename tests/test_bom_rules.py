@@ -1,0 +1,520 @@
+"""Invented national-zone and duration-line fixtures; not BoM source verification."""
+
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportUnknownArgumentType=false
+import json
+from dataclasses import replace
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shapely
+from pyogrio.raw import write
+from shapely.geometry import LineString, Polygon, box
+
+from pmp_toolkit.cli import main
+from pmp_toolkit.core.codec import request_to_json, result_from_json, result_to_json
+from pmp_toolkit.core.models import (
+    Applicability,
+    AssessmentRequest,
+    Availability,
+    CalculationStatus,
+    GeometryCatchment,
+    ManualOverride,
+    Method,
+    ParameterValue,
+    PointAreaCatchment,
+    Season,
+    SeasonKind,
+)
+from pmp_toolkit.data.contract import IncompatibleResource, TrustedIndex, file_digest, json_bytes, parse_manifest
+from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.applicability import evaluate_applicability
+from pmp_toolkit.gis.bom_rules import (
+    ANNUAL,
+    DISTANCE_POLICY,
+    LIMIT_ID,
+    LIMIT_SCHEMA,
+    RULE_ID,
+    RULE_SCHEMA,
+    WINTER,
+    ZONE_ID,
+    ZONE_SCHEMA,
+    AustralianRules,
+    GsdmDurationConstraint,
+    IntermediateFace,
+    ZoneRole,
+    assess_australian,
+    load_australian_rules,
+)
+from pmp_toolkit.gis.catchments import resolve_catchment, to_area_polygon
+from pmp_toolkit.methods.gtsmr import TABLE_SCHEMA, AreaInterpolation, TableKind, resource_id, standard_durations
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute
+from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
+
+ROLES = (
+    ZoneRole.COASTAL,
+    ZoneRole.INLAND,
+    ZoneRole.GSAM_COASTAL,
+    ZoneRole.GSAM_INLAND,
+    ZoneRole.SWWA,
+    ZoneRole.COASTAL_TRANSITION,
+    ZoneRole.WA_TRANSITION,
+    ZoneRole.WCTAS,
+)
+LABELS = ("invented A", "invented B", "invented C", "invented D", "invented E", "invented F", "invented G", "")
+AREAS = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, -999.0)
+VERSION = "0.1.0-synthetic.1"
+
+
+def _install(staged: Path, root: Path) -> tuple[Registry, TrustedIndex]:
+    index, archive = make_pack(staged, staged.parent)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    install_pack(trusted, archive, root)
+    return Registry(root, trusted, allow_synthetic=True), trusted
+
+
+def _vectors(staged: Path, *, bundled_rules: bool = False, sloping_boundary: bool = False) -> None:
+    stage_synthetic(staged, VERSION, profile="vectors")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    old = item["path"]
+    (staged / old).unlink()
+    del manifest["files"][old]
+    item["id"] = ZONE_ID
+    item["schema"] = ZONE_SCHEMA
+    item["path"] = "resources/pmp_boundaries.gpkg"
+    item["format"] = "gpkg"
+    item["layer"] = "pmp_zones"
+    item["crs"] = "EPSG:4283"
+    gpkg = staged / item["path"]
+    polygons = (
+        box(140, -32, 141, -28),
+        box(141, -32, 142, -28),
+        box(142, -32, 143, -28),
+        box(143, -32, 144, -28),
+        box(140.1, -31.5, 140.9, -30.5),
+        box(141.8, -29.8, 142.2, -29.2),
+        box(142.8, -31.5, 143.2, -30.5),
+        box(142.9, -29.5, 143.8, -29.0),
+    )
+    if sloping_boundary:
+        # One exterior defines coverage; the remaining invented zones are
+        # strictly inside it. The vertical limits cut its oblique south edge.
+        polygons = (
+            Polygon([(140, -32), (144, -31.75), (144, -28), (140, -28)]),
+            box(141.1, -31, 141.9, -29),
+            box(142.1, -31, 142.9, -29),
+            box(143.1, -31, 143.9, -29),
+            *polygons[4:],
+        )
+    write(
+        gpkg,
+        shapely.to_wkb(polygons),
+        [np.array(LABELS, dtype=object), np.array(AREAS, dtype=np.float64)],
+        ["PMP_ZONE", "Area"],
+        layer="pmp_zones",
+        driver="GPKG",
+        geometry_type="Polygon",
+        crs="EPSG:4283",
+    )
+    lines = (
+        LineString([(141, -32), (141, -28)]),
+        LineString([(142, -32), (142, -28)]),
+        LineString([(140, -30), (144, -30)]),
+    )
+    write(
+        gpkg,
+        shapely.to_wkb(lines),
+        [np.array(["3 hour Limit Line", "6 hour Limit Line", "30° South Limit Line"], dtype=object)],
+        ["GSDM_Limit"],
+        layer="gsdm_limits",
+        driver="GPKG",
+        geometry_type="LineString",
+        crs="EPSG:4283",
+    )
+    other = item.copy()
+    other["id"] = LIMIT_ID
+    other["schema"] = LIMIT_SCHEMA
+    other["layer"] = "gsdm_limits"
+    manifest["resources"].append(other)
+    manifest["files"][item["path"]] = file_digest(gpkg)
+    if bundled_rules:
+        qualification = _qualification_document(None, file_digest(gpkg)["sha256"])
+        rule_path = "resources/applicability.json"
+        (staged / rule_path).write_bytes(json_bytes(qualification))
+        rule = item.copy()
+        del rule["crs"]
+        del rule["layer"]
+        rule.update(id=RULE_ID, schema=RULE_SCHEMA, path=rule_path, format="json")
+        manifest["resources"].append(rule)
+        manifest["files"][rule_path] = file_digest(staged / rule_path)
+    manifest_path.write_bytes(json_bytes(manifest))
+
+
+def _qualification_document(manifest_sha256: str | None, geopackage_sha256: str) -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "review": "invented test qualification",
+        "vector_manifest_sha256": manifest_sha256,
+        "geopackage_sha256": geopackage_sha256,
+        "features": [
+            {"fid": i + 1, "label": label, "area": area, "role": role.value}
+            for i, (label, area, role) in enumerate(zip(LABELS, AREAS, ROLES, strict=True))
+        ],
+        "zone_uncertainty_m": 10,
+        "duration_uncertainty_m": 10,
+        "wa_tropical_zone": "inland",
+        "inland_precedence": False,
+        "gsdm_controls": [
+            {"longitude": 140.5, "latitude": -31, "band": "three"},
+            {"longitude": 141.5, "latitude": -31, "band": "intermediate"},
+            {"longitude": 143.5, "latitude": -31, "band": "six"},
+        ],
+        "gsdm_distance_policy": DISTANCE_POLICY,
+        "external_domains": [
+            {
+                "role": role.value,
+                "season": "annual",
+                "durations_s": [86_400, 172_800, 259_200],
+                "min_area_km2": 5,
+                "max_area_km2": 1000,
+                "evidence": "invented domain, not a published threshold",
+            }
+            for role in (ZoneRole.GSAM_COASTAL, ZoneRole.GSAM_INLAND, ZoneRole.WCTAS)
+        ],
+    }
+
+
+@pytest.fixture
+def prepared(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
+    root = tmp_path / "installed"
+    (tmp_path / "vectors").mkdir()
+    (tmp_path / "gsdm").mkdir()
+    staged = tmp_path / "vectors" / "staged"
+    _vectors(staged)
+    vectors, vector_index = _install(staged, root)
+    staged = tmp_path / "gsdm" / "staged"
+    stage_synthetic_gsdm(staged, VERSION)
+    gsdm, gsdm_index = _install(staged, root)
+    ref = vectors.reference(ZONE_ID)
+    return (
+        RegistrySet((vectors, gsdm)),
+        (vector_index, gsdm_index),
+        _qualification_document(ref.pack.manifest_sha256, ref.sha256),
+    )
+
+
+def _site(x: float, y: float, width: float = 0.03) -> GeometryCatchment:
+    return GeometryCatchment(box(x, y, x + width, y + width).wkt, "EPSG:4283")
+
+
+def _load(registries: RegistrySet, document: dict[str, object]) -> AustralianRules:
+    data = json_bytes(document)
+    return load_australian_rules(registries, data, expected_sha256=sha256(data).hexdigest())
+
+
+def _status(
+    rules: AustralianRules, x: float, y: float, duration: int, method: Method, season: Season = ANNUAL
+) -> dict[str | None, Applicability]:
+    resolved = resolve_catchment(_site(x, y))
+    return {
+        decision.zone_id: decision.applicability
+        for decision in evaluate_applicability(resolved, method, season, duration, rules.rules)
+    }
+
+
+def test_national_regions_and_transitions(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    rules = _load(registries, document)
+    assert _status(rules, 140.2, -29, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 141.2, -29, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
+    assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
+    assert _status(rules, 140.2, -29, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.UNCERTAIN
+    assert _status(rules, 141.2, -29, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 142.1, -29.5, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 142.1, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
+    assert _status(rules, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    assert _status(rules, 143.3, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.APPLICABLE
+    unresolved = _load(registries, {**document, "wa_tropical_zone": None})
+    assert _status(unresolved, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.UNCERTAIN
+    assert _status(unresolved, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    corrected_guide = _load(registries, {**document, "wa_tropical_zone": "coastal"})
+    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
+    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+
+
+def test_partial_external_qualification(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    coastal = {
+        "role": "gsam-coastal",
+        "season": "annual",
+        "durations_s": [86_400],
+        "min_area_km2": 1,
+        "max_area_km2": 40_000,
+        "evidence": "invented ordinary domain",
+    }
+    narrower = {**coastal, "durations_s": [259_200], "max_area_km2": 1000}
+    rules = _load(registries, {**document, "external_domains": [coastal, narrower]})
+    assert _status(rules, 142.4, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 143.4, -31, 86_400, Method.GSAM)["coastal"] is Applicability.UNCERTAIN
+    assert _status(rules, 142.4, -29.5, 259_200, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    inland = resolve_catchment(_site(143.3, -31.3, 0.5))
+    assert inland.area_km2 > 1000
+    (unknown,) = evaluate_applicability(inland, Method.GSAM, ANNUAL, 259_200, rules.rules)
+    assert unknown.applicability is Applicability.UNCERTAIN
+    assert unknown.reason == "incomplete_source_coverage"
+    coastal_site = resolve_catchment(_site(142.3, -31.3, 0.5))
+    assert coastal_site.area_km2 > 1000
+    (excluded,) = evaluate_applicability(coastal_site, Method.GSAM, ANNUAL, 259_200, rules.rules)
+    assert excluded.applicability is Applicability.NOT_APPLICABLE
+    assert excluded.reason == "outside_qualified_area_range"
+    with pytest.raises(ValueError, match="Overlapping external"):
+        _load(registries, {**document, "external_domains": [coastal, coastal]})
+    with pytest.raises(ValueError, match="ordinary 2005 guidebook"):
+        _load(registries, {**document, "external_domains": [{**coastal, "max_area_km2": 100_000}]})
+
+
+def test_tasmania_envelope_leaves_gsam_coastal_outside_wctas(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    roles = (*ROLES[:-1], ZoneRole.TASMANIA_ENVELOPE)
+    rules = _load(
+        registries,
+        {
+            **document,
+            "features": [
+                {"fid": i + 1, "label": label, "area": area, "role": role.value}
+                for i, (label, area, role) in enumerate(zip(LABELS, AREAS, roles, strict=True))
+            ],
+        },
+    )
+    assert _status(rules, 142.95, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.3, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.APPLICABLE
+
+
+def test_duration_season_and_coverage(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    rules = _load(registries, document)
+    assert _status(rules, 140.5, -31, 10_800, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 140.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 143.5, -29, 10_800, Method.GSDM, WINTER)["short-duration"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.5, -31, 10_800, Method.GSDM, WINTER)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 139.99, -31, 3600, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 141, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 143.5, -31, 3600, Method.GTSMR)["coastal"] is Applicability.NOT_ASSESSED
+    assert _status(rules, 143.5, -31, 3600, Method.GSDM, Season(SeasonKind.MONTHLY, 1)) == {
+        None: Applicability.NOT_ASSESSED
+    }
+
+
+def test_sloping_coverage_clips_projected_duration_faces(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    _vectors(staged, bundled_rules=True, sloping_boundary=True)
+    registry, _ = _install(staged, tmp_path / "installed")
+    rules = load_australian_rules(RegistrySet((registry,)))
+    annual = tuple(rule for rule in rules.rules if rule.method is Method.GSDM and rule.season == ANNUAL)
+    assert len(annual) == 2
+    short = next(rule for rule in annual if 3600 in rule.durations_s)
+    long = next(rule for rule in annual if 21_600 in rule.durations_s)
+    expected = to_area_polygon(Polygon([(140, -32), (144, -31.75), (144, -28), (140, -28)]), "EPSG:4283")
+    assert short.coverage.equals(expected)
+    assert long.coverage.equals(expected)
+    # Allow only the existing GEOS overlay roundoff; no added source coverage.
+    assert long.region.difference(expected).area < 0.01
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 140.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM, WINTER)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
+
+
+def test_conservative_intermediate_bounds() -> None:
+    region = box(0, 0, 100, 100)
+    face = IntermediateFace(region, LineString([(0, 0), (0, 100)]), LineString([(100, 0), (100, 100)]))
+    constraint = GsdmDurationConstraint(box(100, 0, 200, 100), (face,), True)
+    polygon = box(49, 49, 51, 51)
+    assert constraint.evaluate(polygon, 14_400, 0)[0] is Applicability.APPLICABLE
+    assert constraint.evaluate(polygon, 18_000, 0)[0] is Applicability.NOT_APPLICABLE
+    assert constraint.evaluate(polygon, 16_200, 0)[0] is Applicability.UNCERTAIN
+    assert replace(constraint, interpolate=False).evaluate(polygon, 14_400, 0)[0] is Applicability.UNCERTAIN
+
+
+def test_unqualified_and_incompatible(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    request = AssessmentRequest(_site(140.5, -31), durations_s=(3600,))
+    data = json_bytes(document)
+    for payload, digest, availability in (
+        (None, None, Availability.NOT_ADMITTED),
+        (data, "0" * 64, Availability.NOT_ADMITTED),
+    ):
+        run = assess_australian(request, registries, payload, expected_sha256=digest)
+        assert {case.method for case in run.result.cases} == set(Method)
+        assert all(case.availability is availability and not case.depths for case in run.result.cases)
+    with pytest.raises(IncompatibleResource, match="inventory"):
+        _load(
+            registries,
+            {
+                **document,
+                "features": [
+                    {"fid": i + 10, "label": label, "area": area, "role": role.value}
+                    for i, (label, area, role) in enumerate(zip(LABELS, AREAS, ROLES, strict=True))
+                ],
+            },
+        )
+    no_vectors = RegistrySet((registries.resolve("gsdm.dda"),))
+    missing = assess_australian(request, no_vectors, data, expected_sha256=sha256(data).hexdigest())
+    assert all(case.availability is Availability.MISSING for case in missing.result.cases)
+    no_controls = _load(registries, {**document, "gsdm_controls": [], "gsdm_distance_policy": None})
+    assert _status(no_controls, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_ASSESSED
+
+
+def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    _vectors(staged, bundled_rules=True)
+    registry, _ = _install(staged, tmp_path / "installed")
+    registries = RegistrySet((registry,))
+    request = AssessmentRequest(_site(140.2, -29), methods=(Method.GTSMR,), seasons=(ANNUAL,), durations_s=(86_400,))
+    run = assess_australian(request, registries)
+    coastal = next(case for case in run.result.cases if case.zone_id == "coastal")
+    assert coastal.applicability is Applicability.APPLICABLE
+    assert registry.reference(RULE_ID) in coastal.resources
+    assert registry.pack.manifest_sha256 in run.qualification_reference
+    # A detached record must not omit the exact vector manifest pin.
+    data = json_bytes(_qualification_document(None, registry.reference(ZONE_ID).sha256))
+    blocked = assess_australian(request, registries, data, expected_sha256=sha256(data).hexdigest())
+    assert all(case.availability is Availability.NOT_ADMITTED for case in blocked.result.cases)
+
+
+def test_long_duration_transition_dispatch(
+    tmp_path: Path,
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    root = registries.resolve(ZONE_ID).root
+    directory = tmp_path / "gtsmr"
+    directory.mkdir()
+    staged = directory / "staged"
+    stage_synthetic(staged, VERSION, profile="gtsmr")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    kind = TableKind.COASTAL_ANNUAL
+    item["id"] = resource_id(kind)
+    item["schema"] = TABLE_SCHEMA
+    item["units"] = "mm"
+    item["interpolation"] = AreaInterpolation.LINEAR_AREA.value
+    payload = {
+        "table_kind": kind.value,
+        "interpolation": AreaInterpolation.LINEAR_AREA.value,
+        "policy_evidence": "invented test policy",
+        "curves": [
+            {
+                "duration_s": duration,
+                "samples": [
+                    {"area_km2": 1, "depth_mm": 200, "missing_reason": None},
+                    {"area_km2": 100, "depth_mm": 100, "missing_reason": None},
+                ],
+            }
+            for duration in standard_durations(kind)
+        ],
+    }
+    (staged / item["path"]).write_bytes(json_bytes(payload))
+    manifest["files"][item["path"]] = file_digest(staged / item["path"])
+    manifest_path.write_bytes(json_bytes(manifest))
+    numeric, _ = _install(staged, root)
+    selected = RegistrySet((registries.resolve(ZONE_ID), numeric))
+    request = AssessmentRequest(
+        _site(142.1, -29.5),
+        methods=(Method.GTSMR, Method.GSAM),
+        seasons=(ANNUAL,),
+        durations_s=(86_400,),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, value, unit, "invented"), "invented", Method.GTSMR)
+            for name, value, unit in (("epw_mm", 120, "mm"), ("daf", 1, "dimensionless"), ("taf", 1, "dimensionless"))
+        ),
+    )
+    data = json_bytes(document)
+    run = assess_australian(
+        request,
+        selected,
+        data,
+        expected_sha256=sha256(data).hexdigest(),
+        default_options=CandidateOptions(FactorRoute.MANUAL, "invented"),
+    )
+    coastal = {case.method: case for case in run.result.cases if case.zone_id == "coastal"}
+    assert coastal[Method.GTSMR].calculation is CalculationStatus.COMPUTED
+    assert coastal[Method.GTSMR].depths[0].adopted_mm is None
+    assert coastal[Method.GSAM].applicability is Applicability.APPLICABLE
+    assert coastal[Method.GSAM].calculation is CalculationStatus.BLOCKED
+    assert not coastal[Method.GSAM].depths
+    assert any(diagnostic.code == "external_method" for diagnostic in coastal[Method.GSAM].diagnostics)
+    assert len(run.candidates) == 1
+
+
+def test_dispatch_and_cli(
+    tmp_path: Path,
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    registries, indices, document = prepared
+    data = json_bytes(document)
+    digest = sha256(data).hexdigest()
+    request = AssessmentRequest(
+        _site(140.5, -31, 0.005),
+        methods=(Method.GSDM,),
+        seasons=(ANNUAL,),
+        durations_s=(3600,),
+        overrides=tuple(
+            ManualOverride(ParameterValue(name, 1, "dimensionless", "invented"), "invented", Method.GSDM)
+            for name in ("maf", "eaf")
+        ),
+    )
+    options = CandidateOptions(FactorRoute.MANUAL, "invented")
+    run = assess_australian(request, registries, data, expected_sha256=digest, default_options=options)
+    (case,) = run.result.cases
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert case.depths[0].adopted_mm is None
+    assert {r.resource_id for r in case.resources} >= {ZONE_ID, LIMIT_ID, "gsdm.dda"}
+    assert result_from_json(result_to_json(run.result)) == run.result
+    screened = replace(request, catchment=PointAreaCatchment(140.5, -31, "EPSG:4283", 1))
+    blocked = assess_australian(screened, registries, data, expected_sha256=digest, default_options=options)
+    assert blocked.result.cases[0].applicability is Applicability.UNCERTAIN
+    assert not blocked.candidates
+    request_path, qualification_path = tmp_path / "request.json", tmp_path / "qualification.json"
+    request_path.write_text(request_to_json(request), encoding="utf-8")
+    qualification_path.write_bytes(data)
+    args = [
+        "assess",
+        str(request_path),
+        "--data-root",
+        str(registries.resolve(ZONE_ID).root),
+        "--allow-synthetic",
+        "--qualification",
+        str(qualification_path),
+        "--qualification-sha256",
+        digest,
+        "--route",
+        "manual",
+        "--area-evidence",
+        "invented",
+    ]
+    for index in indices:
+        args.extend(["--index", str(index.path), index.sha256])
+    assert main(args) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["kind"] == "australian_rule_assessment"
+    assert output["run"]["result"]["cases"][0]["calculation"] == "computed"

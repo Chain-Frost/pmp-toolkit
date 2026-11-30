@@ -48,6 +48,7 @@ PACKAGE_FILES = {
     "gis/vector.py",
     "gis/batch.py",
     "gis/applicability.py",
+    "gis/bom_rules.py",
     "data/__init__.py",
     "data/contract.py",
     "data/installer.py",
@@ -160,6 +161,16 @@ def main() -> None:
                 "assert spatial.target_volume_m3 == 300000 and spatial.normalized_volume_m3 == 300000; "
                 "from pmp_toolkit.rainfall.spatial import SubareaGrossDepth; "
                 "assert SubareaGrossDepth('a', 'synthetic', 2, 100).gross_depth_mm == 50; "
+                "from pmp_toolkit.core.models import Method; "
+                "from pmp_toolkit.rainfall.model_exports import ParentGrossTarget, design_storm_from_spatial_depths; "
+                "from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern; "
+                "pattern = TemporalPattern('p', 'gsdm', None, None, 'synthetic', (0., 1.), (0., 1.)); "
+                "target = ParentGrossTarget('synthetic', 'historical', 'receipt', 300, 2., 3.); "
+                "checked = design_storm_from_spatial_depths(parent=target, "
+                "subareas=(SubareaGrossDepth('A', 'synthetic', 2., 6.),), "
+                "selection=SelectedPattern(Method.GSDM, None, None, 300, 2., pattern), timestep_seconds=300); "
+                "assert checked.parent_target_verified and checked.total_volume_m3 == 6000; "
+                "assert model_export_report_data(checked).appendix.evidence['use'] == 'design_candidate'; "
                 "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
                 "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
                 "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "

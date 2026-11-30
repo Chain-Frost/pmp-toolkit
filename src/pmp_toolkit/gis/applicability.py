@@ -3,7 +3,8 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass
-from math import isfinite
+from math import isfinite, ulp
+from typing import Protocol
 
 from shapely.geometry.base import BaseGeometry
 
@@ -14,6 +15,12 @@ from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, ResolvedCatchment, t
 def _require_type(value: object, expected: type[object], name: str) -> None:
     if type(value) is not expected:
         raise ValueError(f"{name} must be a {expected.__name__}")
+
+
+class DurationConstraint(Protocol):
+    """Additional source-qualified duration condition for an otherwise applicable polygon."""
+
+    def evaluate(self, polygon: Polygonal, duration_s: int, uncertainty_m: float) -> tuple[Applicability, str]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,18 +37,25 @@ class ZoneRule:
     max_area_km2: float
     boundary_uncertainty_m: float
     resource: ResourceReference
+    duration_constraint: DurationConstraint | None = None
+    area_bounds_require_coverage: bool = False
 
     def __post_init__(self) -> None:
         _require_type(self.method, Method, "zone method")
         _require_type(self.season, Season, "zone season")
         _require_type(self.resource, ResourceReference, "zone resource")
         _require_type(self.durations_s, tuple, "zone durations")
+        _require_type(self.area_bounds_require_coverage, bool, "coverage-dependent area bounds")
         if not self.zone_id.strip():
             raise ValueError("zone ID must be nonblank")
         to_area_polygon(self.region, AREA_CRS)
         to_area_polygon(self.coverage, AREA_CRS)
-        if not self.coverage.covers(self.region):
-            raise ValueError("zone region must be contained in its declared source coverage")
+        if self.region is not self.coverage:
+            # GEOS can round overlay nodes off a shared segment. Allow only
+            # roundoff-scale area here; catchment containment remains exact.
+            coordinate_ulp = max(ulp(coordinate) for coordinate in self.region.bounds)
+            if self.region.difference(self.coverage).area > 8 * coordinate_ulp * self.region.length:
+                raise ValueError("zone region must be contained in its declared source coverage")
         if (
             not self.durations_s
             or len(set(self.durations_s)) != len(self.durations_s)
@@ -107,7 +121,8 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
             coverage,
         )
 
-    if not rule.min_area_km2 <= catchment.area_km2 <= rule.max_area_km2:
+    outside_area = not rule.min_area_km2 <= catchment.area_km2 <= rule.max_area_km2
+    if outside_area and not rule.area_bounds_require_coverage:
         return decision(Applicability.NOT_APPLICABLE, "outside_qualified_area_range")
     polygon = catchment.geometry
     if polygon is None:
@@ -126,11 +141,16 @@ def _evaluate(catchment: ResolvedCatchment, rule: ZoneRule, duration_s: int) -> 
         return decision(Applicability.UNCERTAIN, "approximate_footprint", overlap, coverage)
     if coverage != 1.0:
         return decision(Applicability.UNCERTAIN, "incomplete_source_coverage", overlap, coverage)
+    if outside_area:
+        return decision(Applicability.NOT_APPLICABLE, "outside_qualified_area_range", overlap, coverage)
     if overlap not in (0.0, 1.0):
         return decision(Applicability.UNCERTAIN, "partial_zone_overlap", overlap, coverage)
     if _near_boundary(polygon, rule):
         return decision(Applicability.UNCERTAIN, "boundary_contact_or_uncertainty", overlap, coverage)
     if overlap == 1.0:
+        if rule.duration_constraint is not None:
+            status, reason = rule.duration_constraint.evaluate(polygon, duration_s, rule.boundary_uncertainty_m)
+            return decision(status, reason, overlap, coverage)
         return decision(Applicability.APPLICABLE, "fully_inside_qualified_zone", overlap, coverage)
     if polygon.disjoint(rule.region):
         return decision(Applicability.NOT_APPLICABLE, "outside_qualified_zone", overlap, coverage)

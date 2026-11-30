@@ -125,10 +125,12 @@ pmp-toolkit envelope long.json --config project.json --route manual --zone coast
   --case-reference case-a --eligibility-reference reviewed-case-a
 ```
 
-The default 12 h policy is omit. Explicit interpolate, extrapolate or provided
-requires `--twelve-hour-reference`; provided also requires
-`--twelve-hour-depth-mm`. The existing envelope engine enforces anchor and
-monotonic constraints. Its result is a provisional fit, never automatic adoption.
+The default 12 h policy is omit. For the bounded diagnostic workflow use a supplied
+manual depth with `--twelve-hour-reference` and `--twelve-hour-depth-mm` (provided
+policy). Explicit interpolate/extrapolate also require a reference, but remain
+diagnostic options rather than an automatic recommended method. The existing
+engine enforces anchor and monotonic constraints; the result is a provisional fit,
+never automatic adoption. See [duration envelope](DURATION_ENVELOPE.md) and #20.
 
 `storm` takes an explicitly chosen gross depth and depth identity, not an
 automatically selected stage of the assessment. Select the method, season,
@@ -244,5 +246,5 @@ CLI automatic applicability requires the source-backed rule mapping/loader from
 #7/#25. Climate replay is available with explicitly selected historical cases
 and appropriate admitted inputs. Reporting and model-specific exports remain
 separate consumers.
-Coordinate scenarios (#15), reports (#17) and exports (#18). Do not introduce another
+Coordinate completed scenario contracts (#15), reports (#17) and exports (#18). Do not introduce another
 installer, scientific calculator or data authority.

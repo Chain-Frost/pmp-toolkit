@@ -2,11 +2,11 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-**Status: pre-alpha (`0.1.0.dev1`). The integrated source provides offline prepared-pack access, GSDM/GTSMR preliminary depth candidates, provisional envelopes, temporal series, native GTSMR spatial calculations, seasonal and climate scenarios, qualified-rule workflow interfaces and gross rainfall model exports. No public data pack, PyPI release or engineering-qualified assessment is available.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
+**Status: pre-alpha (`0.1.0.dev1`). The integrated source provides offline prepared-pack access, GSDM/GTSMR preliminary depth candidates, provisional envelopes, temporal series, GSDM/GTSMR spatial calculations, seasonal and climate scenarios, qualified-rule workflow interfaces, editable Word reports and gross rainfall model exports. No public data pack, PyPI release or engineering-qualified assessment is available.** This is an independent project, not endorsed by the Bureau of Meteorology (BoM). Results will require professional hydrometeorological and engineering review.
 
 ## Scope and current capabilities
 
-See the [current supported-feature matrix](docs/STATUS.md) for what is implemented, which private diagnostic resources have been replayed and what is still gated. GSDM spatial calculations and editable Word reports remain integration work; automated terrain and GSAM are outside the initial release.
+See the [current supported-feature matrix](docs/STATUS.md) for what is implemented, which private diagnostic resources have been replayed and what is still gated. GSDM spatial calculations, editable Word reports, source-qualified applicability software and checked parent-volume design exports are integrated. The final owner-local data admission and installed scientific replay remain pending. Automated terrain and GSAM calculations are outside the initial release.
 
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate plus area screening, manual factors, and batch input.
 - GSDM and GTSMR depth estimates, catchment characterisation, applicability, seasonal cases, reviewed envelopes, temporal and spatial rainfall distributions.
@@ -31,7 +31,7 @@ The base installation omits GIS and model-export extras. Normal users need only 
 
 ## Development
 - [Programme and work packages](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
-- [Scientific sources and data rights](docs/SOURCES.md) · [Verification plan](docs/VERIFICATION.md)
+- [Scientific sources and data rights](docs/SOURCES.md) · [Verification plan](docs/VERIFICATION.md) · [Release preparation](docs/RELEASE.md)
 - [Future features](docs/FUTURE.md) · [Governance](docs/GOVERNANCE.md)
 - [Prepared data distribution and PMP Datapack](docs/DATAPACK.md) (optional development submodule at `vendor/pmp-datapack`) · [CLI and project replay](docs/CLI.md)
 - [Programme coordination issue](https://github.com/Chain-Frost/pmp-toolkit/issues/1)

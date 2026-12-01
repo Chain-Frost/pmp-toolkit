@@ -1,0 +1,85 @@
+name: Issue 58 authenticated wheel consumption
+
+on:
+  push:
+    branches: [validation/issue-58-pyrorb-wheel]
+
+permissions:
+  contents: read
+
+jobs:
+  installed:
+    name: Issue 58 Windows Python 3.14 authenticated canonical wheel
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.14"
+      - run: python -m pip install "build>=1.2,<2"
+      - run: python -m build
+      - name: Verify and consume the independently authenticated first canonical release
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          import venv
+          from pathlib import Path
+
+          root = Path.cwd()
+          wheel, = (root / "dist").glob("*.whl")
+          house = root / "wheelhouse"
+          def run(*args, cwd=root):
+              subprocess.run(args, cwd=cwd, check=True)
+
+          run(sys.executable, "-m", "pip", "download", "--only-binary=:all:",
+              "--dest", str(house), "pyrorb==26.11.30.1")
+          upstream = house / "pyrorb-26.11.30.1-py3-none-any.whl"
+          with upstream.open("rb") as stream:
+              digest = hashlib.file_digest(stream, "sha256").hexdigest()
+          assert upstream.stat().st_size == 366127
+          assert digest == "3781f16ed90f757d2b4a14dafe0e6f235cd0230fd42eb1e865b389db066c729e"
+          print("Authenticated released PyRORB wheel", upstream.name, digest, flush=True)
+          run(sys.executable, "-m", "pip", "download", "--only-binary=:all:",
+              "--dest", str(house), str(upstream), str(wheel) + "[gis,models,reports]", "pytest>=8.4,<10")
+          run(sys.executable, str(root / "scripts/smoke_wheel.py"), str(root / "dist"),
+              "--wheelhouse", str(house))
+          with tempfile.TemporaryDirectory(prefix="pmp-issue58-") as temporary:
+              work = Path(temporary)
+              venv.create(work / "venv", with_pip=True)
+              python = work / "venv" / "Scripts" / "python.exe"
+              run(str(python), "-I", "-m", "pip", "--isolated", "install",
+                  "--no-index", "--find-links", str(house), str(upstream),
+                  str(wheel) + "[gis,models,reports]", "pytest>=8.4,<10", cwd=work)
+              run(str(python), "-I", "-m", "pip", "check", cwd=work)
+              run(str(python), "-I", "-c",
+                  "import pyrorb, pmp_toolkit, sysconfig; "
+                  "from pathlib import Path; from importlib.metadata import version; "
+                  "from importlib.util import find_spec; "
+                  "site = Path(sysconfig.get_path('purelib')).resolve(); "
+                  "assert Path(pyrorb.__file__).resolve().is_relative_to(site); "
+                  "assert Path(pmp_toolkit.__file__).resolve().is_relative_to(site); "
+                  "assert version('pyrorb') == '26.11.30.1'; "
+                  "assert find_spec('runoff_routing') is None; "
+                  "print('External installed origins:', pyrorb.__file__, pmp_toolkit.__file__)",
+                  cwd=work)
+              tests = ("test_model_exports.py", "test_gsdm_model_exports.py",
+                       "test_parent_volume_guard.py", "test_gtsmr_registry.py",
+                       "test_model_reporting.py")
+              (work / "tests").mkdir()
+              (work / "scripts").mkdir()
+              for test in tests:
+                  shutil.copy2(root / "tests" / test, work / "tests" / test)
+              shutil.copy2(root / "scripts" / "synthetic_pack.py", work / "scripts" / "synthetic_pack.py")
+              env = {k: v for k, v in os.environ.items() if k.upper() not in {"PYTHONPATH", "PYTHONHOME"}}
+              subprocess.run([str(python), "-m", "pytest", "--import-mode=importlib",
+                              "tests", "-q"], cwd=work, env=env, check=True)
+          PY

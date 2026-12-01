@@ -2,12 +2,12 @@
 
 import csv
 import io
-import sys
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from pyrorb.rorb_codec import parse_design_stm, parse_direct_design_stm
@@ -383,18 +383,22 @@ def test_rorb_stm_requires_compatible_released_optional_dependency(monkeypatch: 
         render_rorb_stm(storm, ("A",), 200, title="Synthetic")
 
 
-def test_canonical_codec_imports_required(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_canonical_codec_imports_required() -> None:
     storm = _storm()
-    monkeypatch.setitem(sys.modules, "pyrorb.rorb_codec", None)
-    with pytest.raises(ValueError, match="supported DESIGN STM codecs"):
+    with (
+        patch.dict("sys.modules", {"pyrorb.rorb_codec": None}),
+        pytest.raises(ValueError, match="supported DESIGN STM codecs"),
+    ):
         render_rorb_stm(
             replace(storm, subareas=(storm.subareas[0],)),
             ("A",),
             200,
             title="Synthetic",
         )
-    monkeypatch.setitem(sys.modules, "pyrorb.tuflow_rainfall", None)
-    with pytest.raises(ValueError, match="supported prepared TUFLOW writer"):
+    with (
+        patch.dict("sys.modules", {"pyrorb.tuflow_rainfall": None}),
+        pytest.raises(ValueError, match="supported prepared TUFLOW writer"),
+    ):
         render_tuflow_csv(storm, (("A", "A"), ("B", "B")))
 
 

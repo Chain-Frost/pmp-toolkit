@@ -487,7 +487,7 @@ def _require_pyrorb(minimum: str, purpose: str) -> str:
     except PackageNotFoundError as exc:
         raise ValueError(f"Install pmp-toolkit[models] for {purpose} export") from exc
     if Version(installed) < Version(minimum):
-        raise ValueError(f"{purpose} export requires PyRORB >= {minimum}; upgrade PyRORB (pip install --upgrade pyrorb)")
+        raise ValueError(f"{purpose} export requires PyRORB >= {minimum}; run pip install --upgrade pyrorb")
     return installed
 
 

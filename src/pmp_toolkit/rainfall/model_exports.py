@@ -19,7 +19,7 @@ from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from pmp_toolkit.rainfall.temporal import RainfallSeries, SelectedPattern, rainfall_series
 
 if TYPE_CHECKING:
-    from runoff_routing.tuflow_rainfall import PreparedRainfallBoundary
+    from pyrorb.tuflow_rainfall import PreparedRainfallBoundary
 
 
 def _tuple(value: object) -> None:
@@ -487,7 +487,7 @@ def _require_pyrorb(minimum: str, purpose: str) -> str:
     except PackageNotFoundError as exc:
         raise ValueError(f"Install pmp-toolkit[models] for {purpose} export") from exc
     if Version(installed) < Version(minimum):
-        raise ValueError(f"{purpose} export requires PyRORB >= {minimum}; upgrade pmp-toolkit[models]")
+        raise ValueError(f"{purpose} export requires PyRORB >= {minimum}; run pip install --upgrade pyrorb")
     return installed
 
 
@@ -508,10 +508,10 @@ def render_rorb_stm(
     _identity(title)
     if len(title) > 68 or not title.isascii() or not title.isprintable() or "," in title:
         raise ValueError("RORB title must be a printable ASCII single line, at most 68 characters, without commas")
-    installed = _require_pyrorb("26.11.29.1", "RORB STM")
+    installed = _require_pyrorb("26.11.30.1", "RORB STM")
     try:
-        from runoff_routing.rorb_codec import serialize_design_stm, serialize_direct_design_stm
-        from runoff_routing.rorb_model import DirectDepthStorm, StormModel
+        from pyrorb.rorb_codec import serialize_design_stm, serialize_direct_design_stm
+        from pyrorb.rorb_model import DirectDepthStorm, StormModel
     except ImportError as exc:
         raise ValueError("The installed PyRORB lacks the supported DESIGN STM codecs") from exc
 
@@ -578,9 +578,9 @@ def render_tuflow_csv(storm: GrossStorm, column_mapping: tuple[tuple[str, str], 
         raise ValueError("TUFLOW column mapping must identify every storm subarea exactly once")
     if storm.uniform_timestep_seconds is None:
         raise ValueError("TUFLOW prepared rainfall requires a uniform timestep")
-    installed = _require_pyrorb("26.11.29.2", "TUFLOW rainfall")
+    installed = _require_pyrorb("26.11.30.1", "TUFLOW rainfall")
     try:
-        from runoff_routing.tuflow_rainfall import build_prepared_tuflow_rainfall
+        from pyrorb.tuflow_rainfall import build_prepared_tuflow_rainfall
     except ImportError as exc:
         raise ValueError("The installed PyRORB lacks the supported prepared TUFLOW writer") from exc
     columns = tuple(column for _, column in column_mapping)

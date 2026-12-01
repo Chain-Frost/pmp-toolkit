@@ -124,15 +124,17 @@ bytes and retains the original event and mapping in its receipt.
 ## Optional RORB STM export
 
 Install the optional `models` extra (no PyRORB dependency in a base installation).
-The released [v26.11.29.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.29.1)
-contains the qualified direct/weighted codecs. Its reviewed source is
-`dcfd6942eefa8071220d67714df06ed5980f49e8`; the protected
-[publication](https://github.com/Chain-Frost/pyrorb/actions/runs/46240016700) succeeded.
-The released wheel SHA-256 is
-`d45e99485cfa723d62749da1b15ec295269741014750192eaa6166986aea6e85`.
-The STM API itself requires at least 26.11.29.1. The combined models extra
-requires at least 26.11.29.2 for prepared TUFLOW support, not an exact lock.
-CI checks the actual compatible version installed from the package index, including
+Both model exporters use the canonical `pyrorb` import namespace introduced by
+[PyRORB v26.11.30.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.30.1),
+source `f8cb603319ac63af88ae1dffb2a77a41cff20f96`.
+The [independently authenticated wheel](https://github.com/Chain-Frost/pyrorb/issues/266#issuecomment-7280312939)
+has SHA-256 `3781f16ed90f757d2b4a14dafe0e6f235cd0230fd42eb1e865b389db066c729e`.
+The optional dependency is declared as bare `pyrorb`, without a version pin.
+Export calls require version 26.11.30.1 or newer and the supported canonical
+APIs; missing or older installations are refused with an installation/upgrade
+diagnostic. No legacy namespace fallback is provided. To upgrade an existing
+older installation, run `python -m pip install --upgrade pyrorb`.
+CI checks the resolved dependency from the package index, including
 the base wheel (no extra) and a separate offline optional-extra check.
 
 ```python
@@ -163,11 +165,11 @@ qualified native format where appropriate.
 
 For offline wheel smoke, include the optional dependency in the wheelhouse
 alongside the base runtime wheels: `python -m pip download --only-binary=:all:
---dest wheelhouse "pyrorb>=26.11.29.2"`.
+--dest wheelhouse pyrorb`.
 
 ## Optional TUFLOW rainfall BC data export
 
-The public [PyRORB v26.11.29.2](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.29.2)
+The historical [PyRORB v26.11.29.2](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.29.2)
 release includes the canonical prepared-gross API from #259, merged at
 `4911c83d7ee23d9dffadd39b66ca0889fa20073b`. The published source is
 `1caf3a75b38285681cdc797c756e7f1cdac72641`; [automatic publication](https://github.com/Chain-Frost/pyrorb/actions/runs/46244183882)
@@ -224,7 +226,7 @@ without a new native simulation or claim of model-specific correctness.
 Historical readback and retained upstream evidence:
 - PyRORB main `8409ea4a23ca32d803f6ab541d38d8298f0c13c1` uses Sustainable Use License 1.0
   (same license family as Toolkit) and Python >=3.11; checkout metadata is 0.0.0.dev0.
-  The latest GitHub release [v26.11.24.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.24.1)
+  The historical GitHub release [v26.11.24.1](https://github.com/Chain-Frost/pyrorb/releases/tag/v26.11.24.1)
   lacks the direct codec and TUFLOW export. This older release is not used for model export.
 - [#252](https://github.com/Chain-Frost/pyrorb/pull/252) merged at
   `175feac7b525e96eb7be1750f16926ef6d270e50`: `DirectDepthStorm` and
@@ -243,7 +245,8 @@ Historical readback and retained upstream evidence:
   at `f10192aa999a3fe212740e756b1ac4b342146842`, with source/installed-wheel CI and independent review passed.
   It was squash-merged at `4911c83d7ee23d9dffadd39b66ca0889fa20073b`.
   Its supported clock is uniform integer seconds; it shares the existing serializer.
-  The v26.11.29.2 release contains this merge and is the minimum for prepared TUFLOW.
+  The v26.11.29.2 release contains this merge; current Toolkit exports require the canonical
+  namespace introduced in v26.11.30.1.
 - The upstream [TUFLOW contract](https://github.com/Chain-Frost/pyrorb/blob/8409ea4a23ca32d803f6ab541d38d8298f0c13c1/docs/TUFLOW_RAINFALL_EXPORT.md)
   specifies metric STEPPED interval-end depths in simulation hours: a zero anchor
   at time zero; first wet depth at the first end; dry interiors preserved;

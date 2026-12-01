@@ -150,7 +150,8 @@ def main() -> None:
                 "model_report = model_export_report_data(storm); "
                 "assert model_report.storm is storm and model_report.intervals_csv == storm.to_csv(); "
                 "assert prepare_rorb_inputs(storm, ('A',), 200).pattern_basis == 'direct_depth_mm'; "
-                "from importlib.util import find_spec; assert find_spec('runoff_routing') is None; "
+                "from importlib.util import find_spec; assert find_spec('pyrorb') is None; "
+                "assert find_spec('runoff_routing') is None; "
                 "from pmp_toolkit.rainfall.envelope import fit_duration_envelope; "
                 "envelope = fit_duration_envelope((), (DepthEstimate(86400, preliminary_rounded_mm=100),), "
                 "case_reference='smoke', eligibility_reference='synthetic'); "
@@ -216,11 +217,12 @@ def main() -> None:
                 python,
                 "-I",
                 "-c",
-                "import runoff_routing, sysconfig; "
+                "import pyrorb, sysconfig; "
                 "from importlib.metadata import version; from pathlib import Path; from decimal import Decimal; "
-                "assert Path(runoff_routing.__file__).resolve().is_relative_to("
+                "assert Path(pyrorb.__file__).resolve().is_relative_to("
                 "Path(sysconfig.get_path('purelib')).resolve()); "
-                "from runoff_routing.rorb_codec import parse_direct_design_stm, parse_design_stm; "
+                "from importlib.util import find_spec; assert find_spec('runoff_routing') is None; "
+                "from pyrorb.rorb_codec import parse_direct_design_stm, parse_design_stm; "
                 "from pmp_toolkit.rainfall.model_exports import "
                 "GrossStorm, SubareaRainfall, render_rorb_stm, render_tuflow_csv; "
                 "direct = GrossStorm('smoke', 'historical', 'receipt', (0, 450), "
@@ -238,6 +240,7 @@ def main() -> None:
                 "receipt = model_export_report_data(weighted, rorb=exported, tuflow=boundary); "
                 "assert receipt.rorb is exported and receipt.tuflow is boundary; "
                 "assert boundary.to_csv() == 'Time_hours,rain_a,rain_b\\n0,0,0\\n0.125,3.0,6.0\\n0.25,0,0\\n'; "
+                "assert exported.pyrorb_version == boundary.pyrorb_version == version('pyrorb'); "
                 "print('Installed optional PyRORB codec:', version('pyrorb')); ",
             ],
             cwd=workdir,

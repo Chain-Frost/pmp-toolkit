@@ -14,8 +14,8 @@ import pytest
 import rasterio
 from pyogrio.raw import read
 from pyproj import CRS, Geod
+from pyrorb.rorb_codec import parse_design_stm
 from rasterio.transform import Affine
-from runoff_routing.rorb_codec import parse_design_stm
 from shapely.geometry import box
 
 from pmp_toolkit.cli import main

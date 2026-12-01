@@ -9,7 +9,7 @@ from math import fsum, log10
 from pathlib import Path
 
 import pytest
-from runoff_routing.rorb_codec import parse_design_stm
+from pyrorb.rorb_codec import parse_design_stm
 from shapely.geometry import box
 
 from pmp_toolkit.core.models import Method, RawDepth

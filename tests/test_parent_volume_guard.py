@@ -7,7 +7,7 @@ from dataclasses import replace
 from math import fsum
 
 import pytest
-from runoff_routing.rorb_codec import parse_design_stm
+from pyrorb.rorb_codec import parse_design_stm
 
 from pmp_toolkit.core.models import Method, SeasonKind
 from pmp_toolkit.model_reporting import model_export_report_data

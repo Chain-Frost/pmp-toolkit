@@ -2,6 +2,7 @@
 
 import csv
 import io
+import sys
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -9,7 +10,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import pytest
-from runoff_routing.rorb_codec import parse_design_stm, parse_direct_design_stm
+from pyrorb.rorb_codec import parse_design_stm, parse_direct_design_stm
 
 from pmp_toolkit.core.models import Method, ReviewStatus, SeasonKind
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
@@ -375,11 +376,26 @@ def test_rorb_stm_requires_compatible_released_optional_dependency(monkeypatch: 
 
     def older(name: str) -> str:
         assert name == "pyrorb"
-        return "26.11.24.1"
+        return "26.11.29.2"
 
     monkeypatch.setattr(model_exports, "version", older)
     with pytest.raises(ValueError, match="upgrade"):
         render_rorb_stm(storm, ("A",), 200, title="Synthetic")
+
+
+def test_canonical_codec_imports_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    storm = _storm()
+    monkeypatch.setitem(sys.modules, "pyrorb.rorb_codec", None)
+    with pytest.raises(ValueError, match="supported DESIGN STM codecs"):
+        render_rorb_stm(
+            replace(storm, subareas=(storm.subareas[0],)),
+            ("A",),
+            200,
+            title="Synthetic",
+        )
+    monkeypatch.setitem(sys.modules, "pyrorb.tuflow_rainfall", None)
+    with pytest.raises(ValueError, match="supported prepared TUFLOW writer"):
+        render_tuflow_csv(storm, (("A", "A"), ("B", "B")))
 
 
 def test_tuflow_stepped_literal_and_independent_mass(tmp_path: Path) -> None:
@@ -463,10 +479,10 @@ def test_tuflow_mapping_and_timing_refusals() -> None:
 def test_tuflow_requires_newer_published_api(monkeypatch: pytest.MonkeyPatch) -> None:
     def older(name: str) -> str:
         assert name == "pyrorb"
-        return "26.11.29.1"
+        return "26.11.29.2"
 
     monkeypatch.setattr(model_exports, "version", older)
-    with pytest.raises(ValueError, match=r"PyRORB >= 26\.11\.29\.2"):
+    with pytest.raises(ValueError, match=r"PyRORB >= 26\.11\.30\.1"):
         render_tuflow_csv(_storm(), (("A", "A"), ("B", "B")))
 
 

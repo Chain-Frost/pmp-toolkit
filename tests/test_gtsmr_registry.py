@@ -4,6 +4,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 import json
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -183,6 +184,15 @@ def install_fixture(
 def make_registry(tmp_path: Path, *, missing: bool = False, shifted: bool = False) -> RegistrySet:
     _, registry = install_fixture(tmp_path, tmp_path / "installed", missing=missing, shifted=shifted)
     return RegistrySet((registry,))
+
+
+@pytest.fixture(scope="module")
+def spatial_registry(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Registry]:
+    # Reuse only the unchanged, valid spatial pack. Invalid-grid cases create separate packs.
+    tmp_path = tmp_path_factory.mktemp("gtsmr-spatial")
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+    yield registry
+    registry.verify()
 
 
 def test_native_and_manual_results(tmp_path: Path) -> None:
@@ -518,8 +528,8 @@ def _geodetic_area(top: float, bottom: float) -> float:
     return abs(area) / 1e6
 
 
-def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Path) -> None:
-    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+def test_spatial_taf_native_receipts_and_fractional_physical_volume(spatial_registry: Registry) -> None:
+    registry = spatial_registry
     registries = RegistrySet((registry,))
     parent, children = _partition(-30.004)
     depth = SelectedGrossDepth(86400, 100, "synthetic historical")
@@ -603,8 +613,8 @@ def test_spatial_taf_native_receipts_and_fractional_physical_volume(tmp_path: Pa
             )
 
 
-def test_spatial_taf_shared_boundary_and_refusals(tmp_path: Path) -> None:
-    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+def test_spatial_taf_shared_boundary_and_refusals(spatial_registry: Registry) -> None:
+    registry = spatial_registry
     registries = RegistrySet((registry,))
     depth = SelectedGrossDepth(86400, 100, "synthetic")
     parent, children = _partition(-30.0025)
@@ -748,8 +758,8 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("normalize", [False, True])
-def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path, normalize: bool) -> None:
-    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+def test_spatial_taf_to_model_exports_preserves_selected_scenario(spatial_registry: Registry, normalize: bool) -> None:
+    registry = spatial_registry
     parent, children = _partition(-30.004)
     selected_depth = SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%")
     result = distribute_from_registry(
@@ -802,8 +812,10 @@ def test_spatial_taf_to_model_exports_preserves_selected_scenario(tmp_path: Path
 
 @pytest.mark.parametrize("normalize", [False, True])
 @pytest.mark.parametrize("output_crs", [None, "EPSG:28355"])
-def test_spatial_geopackage_roundtrip(tmp_path: Path, normalize: bool, output_crs: str | None) -> None:
-    _, registry = install_fixture(tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283")
+def test_spatial_geopackage_roundtrip(
+    tmp_path: Path, spatial_registry: Registry, normalize: bool, output_crs: str | None
+) -> None:
+    registry = spatial_registry
     parent, children = _partition(-30.004)
     result = distribute_from_registry(
         RegistrySet((registry,)),

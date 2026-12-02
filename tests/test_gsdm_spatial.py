@@ -64,8 +64,10 @@ def parent_box() -> ResolvedCatchment:
     return resolve_geometry(box(-1500, -3_000_750, 1500, -2_999_250), "EPSG:9473")
 
 
-@pytest.fixture
-def dda(tmp_path: Path) -> LoadedDda:
+@pytest.fixture(scope="module")
+def dda(tmp_path_factory: pytest.TempPathFactory) -> LoadedDda:
+    # The decoded table and resource reference are immutable.
+    tmp_path = tmp_path_factory.mktemp("gsdm-dda")
     staged = tmp_path / "staged"
     stage_synthetic_gsdm(staged, "0.1.0-synthetic.1")
     index, bundle = make_pack(staged, tmp_path)

@@ -4,7 +4,9 @@ See [governance](docs/GOVERNANCE.md), [source admission](docs/SOURCES.md), [road
 
 ## Local checks
 
-In a fresh virtual environment with Python 3.11–3.14, run the following commands from the repository root. Use a fresh build output directory for each interpreter.
+Routine PR and main CI uses one Windows Python 3.11 job for source quality, the full test suite and the clean installed-wheel checks. Python 3.11–3.14 remains the supported target, subject to dependency compatibility. Additional platform or interpreter checks are targeted to material changes rather than run as a standing matrix.
+
+In a fresh virtual environment, run the following commands from the repository root. Use a fresh build output directory for each interpreter.
 
 ```sh
 python -m pip install --upgrade "pip>=25.1"
@@ -12,9 +14,10 @@ python -m pip install --group dev -e .
 python -m ruff check .
 python -m ruff format --check .
 python -m pyright
-python -m pytest
+python -m pytest --durations=30 --durations-min=0.1
 python -m build --outdir build/verification
-python scripts/smoke_wheel.py build/verification
+python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" pyrorb "python-docx>=1.2,<2"
+python scripts/smoke_wheel.py build/verification --wheelhouse wheelhouse
 ```
 
 The wheel check inspects both distributions and installs the wheel offline in a fresh environment. The installed CLI provides help and version information. Track proposed request, result and provenance contracts in [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4).

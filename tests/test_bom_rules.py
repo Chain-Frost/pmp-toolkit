@@ -3,6 +3,8 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 import json
+from collections.abc import Iterator
+from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -191,8 +193,8 @@ def _qualification_document(manifest_sha256: str | None, geopackage_sha256: str)
     }
 
 
-@pytest.fixture
-def prepared(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
+def _prepare(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     root = tmp_path / "installed"
     (tmp_path / "vectors").mkdir()
     (tmp_path / "gsdm").mkdir()
@@ -210,6 +212,25 @@ def prepared(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dic
     )
 
 
+@pytest.fixture(scope="module")
+def shared_prepared(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]]:
+    # Read-only installed profiles; extra-profile installation tests use _prepare directly.
+    result = _prepare(tmp_path_factory.mktemp("bom-rules"))
+    yield result
+    for identifier in (ZONE_ID, "gsdm.dda"):
+        result[0].resolve(identifier).verify()
+
+
+@pytest.fixture
+def prepared(
+    shared_prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
+    registries, indices, document = shared_prepared
+    return registries, indices, deepcopy(document)
+
+
 def _site(x: float, y: float, width: float = 0.03) -> GeometryCatchment:
     return GeometryCatchment(box(x, y, x + width, y + width).wkt, "EPSG:4283")
 
@@ -217,6 +238,14 @@ def _site(x: float, y: float, width: float = 0.03) -> GeometryCatchment:
 def _load(registries: RegistrySet, document: dict[str, object]) -> AustralianRules:
     data = json_bytes(document)
     return load_australian_rules(registries, data, expected_sha256=sha256(data).hexdigest())
+
+
+@pytest.fixture(scope="module")
+def default_rules(
+    shared_prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> AustralianRules:
+    registries, _, document = shared_prepared
+    return _load(registries, document)
 
 
 def _status(
@@ -231,9 +260,10 @@ def _status(
 
 def test_national_regions_and_transitions(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+    default_rules: AustralianRules,
 ) -> None:
     registries, _, document = prepared
-    rules = _load(registries, document)
+    rules = default_rules
     assert _status(rules, 140.2, -29, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 141.2, -29, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
     assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
@@ -304,11 +334,8 @@ def test_tasmania_envelope_leaves_gsam_coastal_outside_wctas(
     assert _status(rules, 143.3, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.APPLICABLE
 
 
-def test_duration_season_and_coverage(
-    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
-) -> None:
-    registries, _, document = prepared
-    rules = _load(registries, document)
+def test_duration_season_and_coverage(default_rules: AustralianRules) -> None:
+    rules = default_rules
     assert _status(rules, 140.5, -31, 10_800, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
     assert _status(rules, 140.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
     assert _status(rules, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
@@ -422,11 +449,9 @@ def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
     assert all(case.availability is Availability.NOT_ADMITTED for case in blocked.result.cases)
 
 
-def test_long_duration_transition_dispatch(
-    tmp_path: Path,
-    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
-) -> None:
-    registries, _, document = prepared
+def test_long_duration_transition_dispatch(tmp_path: Path) -> None:
+    # This test installs an extra profile, so do not modify the shared data root.
+    registries, _, document = _prepare(tmp_path / "base")
     root = registries.resolve(ZONE_ID).root
     directory = tmp_path / "gtsmr"
     directory.mkdir()

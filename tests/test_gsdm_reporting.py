@@ -37,8 +37,9 @@ from tests.test_gsdm_spatial import PLACEMENT, TABLE, TEMPLATE, estimate_input, 
 from tests.test_gsdm_spatial import dda as dda
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def spatial(dda: LoadedDda) -> GsdmSpatialResult:
+    # Reporting tests consume one immutable result without rerunning the method.
     parent = parent_box()
     return calculate_spatial(
         parent,

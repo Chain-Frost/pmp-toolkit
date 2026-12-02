@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from math import fsum
-from pathlib import Path
 
 import numpy as np
 import pytest

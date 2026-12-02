@@ -219,8 +219,8 @@ def shared_prepared(
     # Read-only installed profiles; extra-profile installation tests use _prepare directly.
     result = _prepare(tmp_path_factory.mktemp("bom-rules"))
     yield result
-    for resource_id in (ZONE_ID, "gsdm.dda"):
-        result[0].resolve(resource_id).verify()
+    for identifier in (ZONE_ID, "gsdm.dda"):
+        result[0].resolve(identifier).verify()
 
 
 @pytest.fixture

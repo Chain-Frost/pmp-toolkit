@@ -26,14 +26,14 @@ campaigns, or move restricted inputs into public Git or hosted CI.
 ## Obtain a checked software distribution
 
 The ordinary read-only CI workflow retains the checked wheel, sdist and a
-build receipt from the Ubuntu Python 3.11 wheel lane as a short-lived
+build receipt from the Windows Python 3.11 quality/wheel lane as a short-lived
 Actions artifact. It does not upload private data, dependency wheels,
 logs or secrets, create Git tags, upload to PyPI or publish a release.
 Only the public source distribution members already checked by
 `scripts/smoke_wheel.py` are retained, plus the receipt.
 
 1. Select the successful **main push** run for the exact intended revision.
-   Check all five main jobs and exact-head independent review. A PR artifact
+   Check the applicable main CI and exact-head independent review. A PR artifact
    records the actual checkout (normally a synthetic merge commit); do not
    treat it as a main release artifact.
 2. Download its `pmp-software-<commit>-<attempt>` artifact. Verify

@@ -756,9 +756,7 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
             default_options=CandidateOptions(FactorRoute.NATIVE, "invented polygon"),
         )
 
-    eligibility = assess_polygon(
-        gpkg, registries, methods=(Method.GSDM,), seasons=(ANNUAL,), durations_s=(7200,)
-    )
+    eligibility = assess_polygon(gpkg, registries, methods=(Method.GSDM,), seasons=(ANNUAL,), durations_s=(7200,))
     assert eligibility.result.cases[0].applicability is Applicability.APPLICABLE
     assert not eligibility.result.cases[0].depths
     assert not eligibility.candidates

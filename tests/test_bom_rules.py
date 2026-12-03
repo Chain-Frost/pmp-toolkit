@@ -349,6 +349,26 @@ def test_duration_season_and_coverage(default_rules: AustralianRules) -> None:
     }
 
 
+def test_fixed_duration_bands_without_interpolation(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    rules = _load(registries, {**document, "gsdm_distance_policy": None})
+    assert "GSDM intermediate policy=unqualified" in rules.qualification_reference
+    # Independent fixed-band semantics on the invented rectangular partition.
+    for duration in (14_400, 18_000, 21_600):
+        assert _status(rules, 143.5, -31, duration, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+        assert _status(rules, 140.5, -31, duration, Method.GSDM)["short-duration"] is Applicability.NOT_APPLICABLE
+        assert _status(rules, 141.5, -31, duration, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 141.5, -31, 10_800, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    # Crossing either duration boundary must not qualify a longer event.
+    assert _status(rules, 140.99, -31, 14_400, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 141.99, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 139.99, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.UNCERTAIN
+    assert _status(rules, 143.5, -31, 21_600, Method.GSDM, WINTER)["short-duration"] is Applicability.APPLICABLE
+    assert _status(rules, 143.5, -29, 21_600, Method.GSDM, WINTER)["short-duration"] is Applicability.NOT_APPLICABLE
+
+
 def test_sloping_coverage_clips_projected_duration_faces(tmp_path: Path) -> None:
     staged = tmp_path / "staged"
     _vectors(staged, bundled_rules=True, sloping_boundary=True)
@@ -430,6 +450,21 @@ def test_unqualified_and_incompatible(
     assert all(case.availability is Availability.MISSING for case in missing.result.cases)
     no_controls = _load(registries, {**document, "gsdm_controls": [], "gsdm_distance_policy": None})
     assert _status(no_controls, 143.5, -31, 21_600, Method.GSDM)["short-duration"] is Applicability.NOT_ASSESSED
+    assert _status(no_controls, 143.5, -31, 10_800, Method.GSDM)["short-duration"] is Applicability.APPLICABLE
+    assert "GSDM duration controls=three-hour floor only" in no_controls.qualification_reference
+
+    # An incomplete claimed partition is not a qualified fixed-band resource.
+    incomplete = _load(
+        registries,
+        {
+            **document,
+            "gsdm_controls": [{"longitude": 143.5, "latitude": -31, "band": "six"}],
+            "gsdm_distance_policy": None,
+        },
+    )
+    assert "GSDM duration controls=blocked:" in incomplete.qualification_reference
+    assert _status(incomplete, 143.5, -31, 21_600, Method.GSDM) == {None: Applicability.NOT_ASSESSED}
+    assert _status(incomplete, 140.2, -29, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
 
 
 def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:

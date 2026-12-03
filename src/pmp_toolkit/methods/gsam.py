@@ -1,7 +1,8 @@
 """GSAM worksheet arithmetic; not a geographic or final-envelope assessment."""
 
 from dataclasses import dataclass, replace
-from math import isfinite
+from enum import StrEnum
+from math import floor, isfinite, log1p
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, GeometryCatchment, RawDepth, ResourceReference
@@ -127,6 +128,7 @@ def calculate_preliminary(
             duration_s=duration_s,
             raw_depths=(RawDepth("summer", summer_raw_mm), RawDepth("autumn", autumn_raw_mm)),
             adjusted_mm=max(summer, autumn),
+            preliminary_rounded_mm=10 * floor(max(summer, autumn) / 10 + 0.5),
         ),
     )
 
@@ -190,6 +192,30 @@ class DepthAreaTable:
                 return node
         raise ValueError("no exact GSAM source node; interpolation is not qualified")
 
+    def log_area_depth(self, season: str, duration_s: int, area_km2: float) -> tuple[float, str]:
+        """Interpolate in the published plot coordinates, using adjacent source cells."""
+        area = _positive(area_km2, "area")
+        if type(duration_s) is not int or duration_s not in WORKSHEET_DURATIONS_S:
+            raise ValueError("unsupported GSAM worksheet duration")
+        nodes = sorted(
+            (node for node in self.nodes if (node.season, node.duration_s) == (season, duration_s)),
+            key=lambda node: node.area_km2,
+        )
+        for node in nodes:
+            if node.area_km2 == area:
+                if node.depth_mm is None:
+                    raise ValueError(f"unavailable GSAM source node: {node.missing_reason}")
+                return node.depth_mm, node.source_locator
+        for left, right in zip(nodes, nodes[1:]):
+            if left.area_km2 < area < right.area_km2:
+                if left.depth_mm is None or right.depth_mm is None:
+                    raise ValueError("GSAM interpolation requires two available adjacent source nodes")
+                span = right.area_km2 - left.area_km2
+                fraction = log1p((area - left.area_km2) / left.area_km2) / log1p(span / left.area_km2)
+                depth = left.depth_mm + fraction * (right.depth_mm - left.depth_mm)
+                return depth, f"log-area interpolation between {left.source_locator} and {right.source_locator}"
+        raise ValueError("no GSAM source bracket; extrapolation is unsupported")
+
 
 def _object(value: object, fields: set[str]) -> dict[str, object]:
     if not isinstance(value, dict):
@@ -229,6 +255,11 @@ def decode_depth_area(value: object) -> DepthAreaTable:
     )
 
 
+class AreaInterpolation(StrEnum):
+    EXACT = "exact"
+    LOG_AREA = "log-area"
+
+
 @dataclass(frozen=True, slots=True)
 class RegistryCalculation:
     preliminary: PreliminaryResult
@@ -247,17 +278,18 @@ def calculate_with_manual_factors(
     factors: CatchmentFactors,
     *,
     eligibility_evidence: str,
+    interpolation: AreaInterpolation = AreaInterpolation.EXACT,
 ) -> RegistryCalculation:
-    """Read exact seasonal nodes from a selected pack and apply explicit factors.
+    """Read seasonal depths from a selected pack and apply explicit factors.
 
     The evidence reference is a caller attestation, not automatic geographic
     verification. This diagnostic route is not enabled in assessment dispatch.
-    The provisional ordinary-area bound deliberately excludes special requests.
+    The ordinary-area bound excludes special requests.
     """
     _evidence(eligibility_evidence, "eligibility")
     area = _positive(area_km2, "area")
-    if not 5 <= area <= 40_000:
-        raise ValueError("outside conservative GSAM ordinary area bound")
+    if not 1 <= area <= 40_000:
+        raise ValueError("outside GSAM ordinary area bound")
     if zone not in ("coastal", "inland"):
         raise ValueError("unknown GSAM zone")
     identifier = f"gsam.depth-area.{zone}"
@@ -267,16 +299,24 @@ def calculate_with_manual_factors(
     table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
     if table.zone != zone:
         raise ValueError("GSAM resource zone mismatch")
-    summer = table.exact_node("summer", duration_s, area)
-    autumn = table.exact_node("autumn", duration_s, area)
-    if summer.depth_mm is None or autumn.depth_mm is None:
-        raise ValueError("both seasonal source depths are required")
+    if interpolation is AreaInterpolation.LOG_AREA:
+        summer, summer_source = table.log_area_depth("summer", duration_s, area)
+        autumn, autumn_source = table.log_area_depth("autumn", duration_s, area)
+    elif interpolation is AreaInterpolation.EXACT:
+        summer_node = table.exact_node("summer", duration_s, area)
+        autumn_node = table.exact_node("autumn", duration_s, area)
+        if summer_node.depth_mm is None or autumn_node.depth_mm is None:
+            raise ValueError("both seasonal source depths are required")
+        summer, summer_source = summer_node.depth_mm, summer_node.source_locator
+        autumn, autumn_source = autumn_node.depth_mm, autumn_node.source_locator
+    else:
+        raise ValueError("select an explicit GSAM interpolation policy")
     result = calculate_preliminary(
         duration_s,
-        summer.depth_mm,
-        autumn.depth_mm,
+        summer,
+        autumn,
         factors,
-        raw_depth_evidence=f"{table.policy_evidence}; {summer.source_locator}; {autumn.source_locator}",
+        raw_depth_evidence=f"{table.policy_evidence}; {summer_source}; {autumn_source}",
     )
     return RegistryCalculation(result, area, zone, registry.reference(identifier), eligibility_evidence)
 
@@ -289,15 +329,15 @@ def calculate_with_native_factors(
     wkt: str,
     crs: str,
     eligibility_evidence: str,
+    interpolation: AreaInterpolation = AreaInterpolation.EXACT,
 ) -> RegistryCalculation:
     """Candidate native-factor route, requiring admitted GSAM-specific fields.
 
     Physical area is resolved from the submitted polygon using the existing GIS
     contract. The caller supplies eligibility evidence. Each source grid is
     sampled at its own native centres;
-    no common grid registration is assumed. The TAF resource must already be
-    modified for PMP, as specified in its preparation contract. No interpolation,
-    geometry repair, point fallback or climate adjustment is performed.
+    no common grid registration is assumed. The TAF must already be modified
+    for PMP. The selected interpolation policy applies to the table only.
     """
     from pmp_toolkit.gis.catchments import resolve_catchment
 
@@ -328,6 +368,12 @@ def calculate_with_native_factors(
         taf.resource.resource_id,
     )
     result = calculate_with_manual_factors(
-        registries, zone, area_km2, duration_s, factors, eligibility_evidence=eligibility_evidence
+        registries,
+        zone,
+        area_km2,
+        duration_s,
+        factors,
+        eligibility_evidence=eligibility_evidence,
+        interpolation=interpolation,
     )
     return replace(result, grid_means=(summer, autumn, taf))

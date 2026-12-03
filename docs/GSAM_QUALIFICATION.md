@@ -1,128 +1,117 @@
 # GSAM qualification (PMP2-F, #19)
 
-## Status
+The October 2006 guidebook and held GSAM version 1 media support a local,
+explicit candidate workflow. The national assessment continues to carry
+the existing GSAM applicability evidence and keeps calculation blocked
+pending scientific review. No governing PMP decision is inferred from
+depth. The retained guidebook SHA-256 is
+`4de45df36b7583eca6b38a81b150b8151c6d496b9b10ca088389d3d7143d04b7`.
+[BoM October 2006 media guide](https://www.bom.gov.au/water/designRainfalls/pmp/gsam_cd.shtml).
 
-The two-season worksheet arithmetic is implemented as a bounded, low-level
-calculation from explicit raw depths and factors. It is not yet an admitted
-GSAM assessment workflow. The existing external/blocked applicability status
-is unchanged. No new BoM payload or official worked-example values are shipped.
+## Operational interpretation
 
-## Primary and corroborating evidence
-
-- BoM HRS4, *Development of the Generalised Southeast Australia Method*
-  (August 1996 development report), printed pp. 23–33:
-  https://www.bom.gov.au/water/designRainfalls/document/hrs4web.pdf
-- BoM October 2006 GSAM guide/media page:
-  https://www.bom.gov.au/water/designRainfalls/pmp/gsam_cd.shtml
-- BoM design rainfall overview:
-  https://www.bom.gov.au/water/designRainfalls/
-- St Marys flood study (2018), Appendix A, printed p. 78, Tables 8-2 to 8-4 (PDF page index 78):
-  https://www.bodc.tas.gov.au/wp-content/uploads/2018/06/Flood-Study-Report-St-Marys-Flod-Risk-Investigation.pdf
-
-HRS4 documents four historical seasonal groups. The later two-season worksheet
-uses summer/annual and autumn EPW with standard values 80.80 and 71.00 mm.
-For each duration, multiply each seasonal raw depth by its own EPW ratio
-and the modified mean TAF. Retain both results and their unrounded maximum.
-No GTSMR DAF, GSDM divisor, additional elevation factor, or repeat application
-of source storm adjustments is appropriate. The modern operational edition
-and original source tables must be inspected before generalizing the
-two-season worksheet to all GSAM cases.
-
-The HRS4 Table 4 / Figure 17 topographic enhancement modification is piecewise: unity at or below
-1; unchanged from 1 to 1.5; half slope above 1.5 until 2.5; capped at 2.
-Apply this at native points only if the field is demonstrably unmodified;
-the already modified TAF mean is the worksheet input. Do not modify that
-mean again. Validate actual field semantics against the 2006 archive.
-
-## Qualification matrix
-
-| Component | Scope/status |
+| Component | Guidebook basis and candidate behaviour |
 | --- | --- |
-| Explicit depth arithmetic | Summer/autumn at 24, 36, 48, 72, 96 h; both seasons mandatory; not proof of eligibility at any site |
-| Geography | Existing admitted method-zone vectors/rules; no expanded applicability, no inference from GSDM-equivalent Test B MAF |
-| Area/duration | HRS4 distinguishes ordinary 5–40,000 km² from special requests and region-dependent 72/96/120 h limits; corrected GTSMR and 2006 GSAM must govern current applicability. No automatic interpolation or extrapolation |
-| Transition | Corrected GTSMR 2005 WA guidance differs from earlier GTSM weighting; coordinate with PMP2-E before enabling |
-| Raw depths | Candidate exact-node decoder and RegistrySet manual-factor route implemented; actual source axes and interpolation pending held archive inspection |
-| Factors | Native registry route implemented for shared annual EPW and separately admitted GSAM autumn EPW/modified TAF; actual new resources pending |
-| Final envelope | Pending source-specific 12 h/short-duration treatment, rounding and duration smoothing qualification; no automatic governing-PMP selection |
-| Spatial | HRS4 describes relative TAF distribution; qualify actual field semantics, partition volumes and normalization before enabling |
-| Temporal | GSAM zone, duration and area-specific patterns; verify source selection/ties and interval closure before using generic temporal/exports |
-| Climate | Not established for GSAM; no automatic climate adjustment |
-| Reporting/export | Reuse existing typed result, reporting and gross-rainfall interfaces only after method-specific validation |
+| Curves and seasons | §2.2 and the four supplied XLS files. Both summer/annual and April–May autumn run at 24, 36, 48, 72 and, where eligible, 96 h. The plots use linear depth against logarithmic area. Log-area interpolation is explicitly selectable between adjacent available nodes. A worksheet reproduction discrepancy remains. Exact nodes are the default. |
+| Adjustment | §2.3 uses annual EPW / 80.80 mm and autumn EPW / 71.00 mm, each multiplied by the supplied mean modified TAF. §3 establishes that `gsam_taf.asc` is already modified. Use the two GSAM grids plus shared annual EPW. HRS4's raw-field transformation remains available for evidenced unmodified input. |
+| Preliminary depths | §2.4 retains the seasonal adjusted values, their maximum and the nearest-10-mm preliminary. The candidate rounds only at the preliminary step. |
+| Geographic and duration scope | Table 1.1 gives ordinary 1–40,000 km² for the listed inland SA/Victoria/NSW and coastal Tasmania/Victoria/NSW domains. The NSW ordinary long-duration limit is 96 h and the other listed domains stop at 72 h. The media curves include rows outside the ordinary area domain. The native method-zone geometry and existing bounded applicability qualification are reused. A region-specific independent rule review is required to extend automatic assessment. |
+| Transition and overlap | §2.1.2 and corrected September 2005 GTSMR §2.1.2 pair Coastal GSAM with Coastal GTSMR in NSW, and Inland GSAM with Coastal GTSMR in WA. The guide calls for both GSAM zone estimates on the inland/coastal overlap. Keep all eligible alternatives and compare resulting PMFs after separate model runs. Table 1.1 does not supply stand-alone WA Inland duration/area limits. |
+| Envelope | §2.5 calls for a reviewed curve through eligible fixed GSDM anchors, at or above rounded GSAM preliminary points, increasing with duration, with priority to the 24 h depth. Supply the read-offs explicitly. Deviations over 10 mm are reported. The 12 h read-off requires independently eligible GSDM anchors and area below 1,000 km². The resulting curve remains a review candidate. |
+| Spatial | §3 applies the subarea-to-parent mean modified TAF ratio. The existing native partition and gross-depth contracts retain raw rainfall and any mismatch to physical-volume closure. Explicit normalization is a separately evidenced candidate when needed. |
+| Temporal | §4.1 and Table 4.1 select the annual design AVM pattern by zone, source duration and nearest standard area. Midpoint ties select the higher area. Native 3 h increments support conservative rebinning through the existing series contract. There is no native 12 h GSAM design AVM. The guide discusses separate 24 h GSAM and short GSDM pattern alternatives and combining modelled PMFs. The existing historical-depth replay requires an explicit eligible source duration. |
+| Pre-burst and climate | Pre-burst is stored by the source as antecedent increments relative to burst depth, with an independent clock. It is outside the unit-mass burst data contract. GSAM climate adjustments require separate evidence. |
+| Reporting and exports | Candidate reports retain both seasonal depths, resource references and native sampling receipts. Reviewed-envelope reports use the shared depth stages. Gross model exports use the existing independently selected parent volume target and report pattern/TAF identities. |
 
-## Existing verification and unresolved evidence
+The owner adopted EPSG:4283 metadata for the original PMP datasets.
+The new autumn and TAF grids were independently verified for every
+native value and mask cell. Original registration and NoData were
+preserved. The annual EPW and method-zone payloads are reused from
+public.3. The [previous A/B annual verification](https://github.com/Chain-Frost/pmp-toolkit/issues/27#issuecomment-7242997526)
+recorded 5,434 and 1,744 centres and residuals of +0.006606 and
++0.019768 mm. The GSDM-equivalent Test B factor does not establish
+general GSDM applicability.
 
-Reuse #27 native-centre verification and installed EPSG:4283 replay:
-https://github.com/Chain-Frost/pmp-toolkit/issues/27#issuecomment-7239559768
-and https://github.com/Chain-Frost/pmp-toolkit/issues/27#issuecomment-7242997526.
-Test A selected 5,434 centres; Test B 1,744. Published annual EPW residuals
-are +0.006606 and +0.019768 mm, respectively. No selected NoData and independent
-native-centre selections agreed. Do not tune boundaries or change averaging to
-force agreement. At 80.8 mm these residuals correspond to approximately
-0.00008176 and 0.00024465 in summer MAF. The resulting depth sensitivity is
-raw depth times modified TAF times the MAF difference. This is not evidence
-of general GSDM applicability.
+Test A's prose in §5.1 labels the autumn divisor 80.80, while Figure 5.3
+and §2.3.1 give 71.00, consistent with the reported ratio. Test B's prose
+lists coastal PDF names under an inland example. Use the inland
+workbooks and the source dataset names, alongside the source worksheet
+as the independent printed control.
 
-Owner's EPSG:4283 assignment-only decision covers the original PMP grids,
-including GSAM autumn EPW and TAF when prepared. Do not warp or resample.
+## Running a local candidate
 
-## Remaining acceptance
+Select an installed and pinned authorised-local profile. The
+`calculate_candidate` API accepts an explicit annual GSAM request with
+a coastal or inland zone, standard durations and a
+`CandidateOptions.gsam_eligibility_reference` that identifies the
+reviewed, duration-specific evidence for that request. Manual replay
+requires independent `summer_epw_mm`, `autumn_epw_mm` and `taf`
+overrides. Native replay requires polygon geometry. Select
+`AreaInterpolation.LOG_AREA` explicitly to evaluate between workbook
+nodes. Keep both season results and distinguish candidate, preliminary,
+reviewed-envelope and adopted values in any report.
 
-Inspect the existing held October 2006 guide, raw tables, autumn and TAF grids,
-patterns and official Test A/B inputs/results. Bind exact hashes and source
-locators. Do not repeat completed annual EPW acquisition, conversion or native
-centre campaigns. Prepare missing resources in Datapack using its existing
-tools and source-specific admission. Independently reproduce both official
-examples with predeclared source-precision-aware tolerances; explain residuals
-and distinguish unrounded, preliminary, envelope and adopted values. Verify
-unsupported domain handling and spatial/temporal mass closure. Demonstrate
-installed offline workflows and seek independent review before enabling GSAM
-in the public assessment API or CLI. The bounded GSDM/GTSMR release is
-independent of this work.
+Use `review_gsam_envelope` for supplied curve read-offs.
+Use `generate_storm` with historical annual gross depth and the
+matching GSAM zone/duration for an independently selected design burst.
+Use `distribute_gsam_from_registry` for TAF partition ratios from the
+GSAM resource. Each route carries evidence to the existing reports and
+downstream formats.
 
-## Candidate exact-node pack route
+## Prior arithmetic control
 
-The proposed Datapack schema is `gsam.depth-area-v1`, resource IDs
-`gsam.depth-area.coastal` and `gsam.depth-area.inland`. The loader uses
-the existing explicitly selected RegistrySet and returns its ResourceReference.
-It requires a caller-provided eligibility reference and a conservative
-5–40,000 km² area bound, plus both exact seasonal nodes. The raw node schema
-can retain historic winter/spring source rows without using them in the
-two-season calculation. It is not an admission of their applicability.
-Missing rows and non-exact lookups fail. A revised contract may be needed
-after inspecting the actual 2006 files; no real payload is asserted to
-conform yet. This is not a public assessment workflow.
+The St Marys 2018 study, Appendix A p. 78, reproduced all ten seasonal
+reported intervals with independent Decimal arithmetic and all five
+nearest-10-mm preliminary values. The maximum central-input residual
+was 0.158230 mm. That check supports worksheet arithmetic and does
+not qualify the original BoM depth tables, the catchment domain, or
+final envelope.
+[St Marys flood study](https://www.bodc.tas.gov.au/wp-content/uploads/2018/06/Flood-Study-Report-St-Marys-Flod-Risk-Investigation.pdf).
+## Official A/B replay
 
-```python
-from pmp_toolkit.methods.gsam import CatchmentFactors, calculate_preliminary
+The comparison criteria were fixed before numerical replay. The
+last displayed digit defines the tolerance for native means
+(0.005 mm EPW and 0.0005 TAF) and printed initial depths (0.5 mm).
+For seasonal arithmetic, propagate the displayed input precision
+through the specified divisors and compare with the displayed output
+interval. Compare nearest-10-mm preliminary results exactly. Retain
+the published envelope points as independently supplied read-offs.
 
-factors = CatchmentFactors(60.6, 35.5, 1.5, "synthetic summer", "synthetic autumn", "synthetic TAF")
-result = calculate_preliminary(86400, 400, 500, factors, raw_depth_evidence="synthetic example")
-assert result.depth.adjusted_mm is not None
-assert abs(result.depth.adjusted_mm - 450) < 1e-10
-```
+| Control | Test A | Test B |
+| --- | --- | --- |
+| Native centre count on each grid | 5,434 | 1,744 |
+| Annual EPW residual (mm) | +0.006606 | +0.019768 |
+| Autumn EPW residual (mm) | +0.002128 | +0.012136 |
+| Modified TAF residual | −0.0001623 | −0.0000860 |
+| Native physical area vs worksheet area (km²) | 1,429.877 vs 1,430 | 435.059 vs 436 |
+| Seasonal arithmetic with printed inputs | 10/10 precision intervals | 8/8 precision intervals |
+| Rounded preliminaries, using full-precision MAF and printed raw depths | 5/5 exact | 2/4 exact |
+| Rounded preliminaries, using log-area table lookup and native factors | 4/5 exact | 2/4 exact |
+| Design AVM standard area (km²) | 1,000 | 500 |
 
-## Independent worksheet arithmetic comparison
+Direct ASCII sampling independently matched all four new grid/control
+means and their centre counts. B autumn exceeds half the displayed digit
+by 0.007136 mm. The annual residuals and B area difference are retained.
+No geometry or source values were tuned.
 
-St Marys (2018), printed p. 78 Tables 8-2–8-4, was independently recalculated
-using Decimal arithmetic and the displayed inputs. For each of ten seasonal
-depths, propagate half of the last displayed input digit (0.005 mm for the
-raw depth and EPW, 0.000005 for TAF), treating the standard EPW divisors as
-the prescribed constants, and compare with the printed output interval
-(±0.005 mm). All ten intervals overlap. The central-input absolute residual
-maxima are 0.112263 mm (summer) and 0.158230 mm (autumn), rounded upwards.
-The reported five nearest-10-mm preliminary maxima reproduce. This is an
-independent arithmetic check, not a validation of the underlying GSAM
-reference data, eligibility (especially the 96 h Tasmanian worksheet row),
-or final envelope. The actual third-party worksheet table is not included.
+At the printed areas, log-area interpolation matched five of 18 initial
+depths within 0.5 mm (ordinary linear interpolation matched four).
+Every log-area result was above the printed whole-mm value by less than
+1 mm, consistent with truncation, but the guide does not prescribe that
+rule. A at 96 h crossed the nearest-10 boundary when using the table
+result. B at 48 and 72 h crossed rounding boundaries even with printed
+raw depths when MAF was computed at full precision. The displayed
+three-decimal MAF explains the two B boundary crossings. Neither
+hypothesis was imposed to force agreement.
 
-The candidate native-factor route uses the existing native centre sampler for
-`bom.epw.annual`, proposed `bom.gsam.epw.autumn` and proposed
-`bom.gsam.taf`, with explicit units and adopted EPSG:4283, Float64, complete
-coverage, and matching catchment identity. The native route resolves physical
-area from the submitted polygon using the existing GIS contract. Resource references and native
-receipts are returned. Each grid retains its actual registration; do not
-assume coincident centres across different source products. The prepared
-TAF must be verified as the already modified PMP field. No real GSAM autumn
-or TAF assets are admitted by this draft; actual source inspection must
-confirm this contract before the public assessment gate is opened.
+The published A and B envelope readings passed the explicit envelope
+checks when replayed with the printed preliminary values, including B's
+12 h point and the fixed GSDM anchors. That check uses the published B
+short-duration values and does not independently rederive them, or
+reconstruct the underlying hand-drawn curve. The native preliminary
+differences above prevent treating these as full end-to-end reproductions.
+
+PMP2-A review should disposition the initial-depth and MAF precision,
+B's native autumn/annual means and area, independent GSDM anchor
+reproduction, and the region-specific activation rules. The current
+candidate keeps qualification and method adoption open.

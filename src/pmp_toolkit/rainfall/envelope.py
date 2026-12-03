@@ -238,6 +238,66 @@ def fit_duration_envelope(
     )
 
 
+def review_gsam_envelope(
+    gsdm: tuple[DepthEstimate, ...],
+    gsam: tuple[DepthEstimate, ...],
+    curve_depths_mm: Mapping[int, float],
+    *,
+    area_km2: float,
+    case_reference: str,
+    eligibility_reference: str,
+    curve_reference: str,
+) -> EnvelopeResult:
+    """Check explicit GSAM guidebook section 2.5 curve read-offs before rounding."""
+    _reference(case_reference, "case_reference")
+    _reference(eligibility_reference, "eligibility_reference")
+    _reference(curve_reference, "curve_reference")
+    _depth(area_km2)
+    if not 1 <= area_km2 <= 40_000:
+        raise ValueError("outside GSAM ordinary area bound")
+    short, long = _ordered(gsdm), _ordered(gsam)
+    if short and (area_km2 > 1000 or short[-1].duration_s > 6 * _HOUR):
+        raise ValueError("GSDM anchors are limited to eligible short durations and areas up to 1000 km2")
+    if (
+        not long
+        or long[0].duration_s != _TWENTY_FOUR
+        or any(row.duration_s not in _LONG_DURATIONS[:-1] for row in long)
+    ):
+        raise ValueError("GSAM requires a 24-hour preliminary and supported standard durations")
+    with_twelve = _TWELVE in curve_depths_mm
+    if with_twelve and (not short or area_km2 >= 1000):
+        raise ValueError("GSAM 12-hour read-off requires eligible GSDM anchors and area below 1000 km2")
+    inputs = (*short, *((DepthEstimate(_TWELVE, candidate_mm=curve_depths_mm[_TWELVE]),) if with_twelve else ()), *long)
+    if set(curve_depths_mm) != {row.duration_s for row in inputs}:
+        raise ValueError("Curve read-offs must match the requested envelope durations")
+    diagnostics = [Diagnostic("candidate_only", Severity.WARNING, f"Review supplied curve: {curve_reference}")]
+    rows: list[DepthEstimate] = []
+    for row in inputs:
+        duration = row.duration_s
+        depth = curve_depths_mm[duration]
+        _depth(depth)
+        if duration != _TWELVE:
+            bound = _preliminary(row)
+            if depth < bound or (duration <= 6 * _HOUR and depth != bound):
+                raise EnvelopeInfeasible("GSAM curve must envelop preliminary depths and preserve GSDM anchors")
+            if depth - bound > 10:
+                diagnostics.append(_departure(duration, float(depth - bound)))
+        rows.append(replace(row, candidate_mm=depth))
+    values = tuple(curve_depths_mm[row.duration_s] for row in rows)
+    if any(right <= left for left, right in zip(values, values[1:])):
+        raise EnvelopeInfeasible("GSAM curve depths must increase with duration")
+    return EnvelopeResult(
+        case_reference,
+        eligibility_reference,
+        TwelveHourPolicy.PROVIDED if with_twelve else TwelveHourPolicy.OMIT,
+        curve_reference if with_twelve else None,
+        tuple(rows),
+        tuple(_rounded(Fraction(value)) for value in values),
+        tuple(diagnostics),
+        policy="gsam_reviewed_curve_read_offs",
+    )
+
+
 def _values(
     candidate: EnvelopeResult | AdoptedEnvelope, depths_mm: Mapping[int, float]
 ) -> tuple[tuple[int, float], ...]:

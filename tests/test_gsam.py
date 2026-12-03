@@ -30,7 +30,7 @@ def test_seasonal_maximum_and_raw_depths() -> None:
     assert long.autumn_adjusted_mm == pytest.approx(750)
     assert long.depth.adjusted_mm == pytest.approx(750)
     assert tuple(d.depth_mm for d in long.depth.raw_depths) == (600, 1000)
-    assert long.depth.preliminary_rounded_mm is None
+    assert long.depth.preliminary_rounded_mm == 750
     assert long.depth.candidate_mm is None
     assert long.depth.adopted_mm is None
     assert long.raw_depth_evidence == "synthetic"

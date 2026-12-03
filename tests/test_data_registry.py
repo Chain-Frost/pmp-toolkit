@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZipInfo
 import pytest
 
 from pmp_toolkit.core.models import PackReference
+from pmp_toolkit.data import contract
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     BOOTSTRAP_TOOLKIT_VERSION,
@@ -67,6 +68,10 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
         "signal": [2, 4, 6, 8],
     }
     reference = registry.reference(DATASET)
+    metadata = registry.metadata(DATASET)
+    metadata["source_ids"].clear()
+    assert registry.reference(DATASET) == reference
+    assert registry.metadata(DATASET)["source_ids"] == ["synthetic.samples"]
     assert reference.pack == registry.pack
     assert reference.source_ids == ("synthetic.samples",)
     assert reference.notice_paths == ("notices/synthetic.md",)
@@ -79,6 +84,33 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
     (directory / "resources/signal.json").write_text("{}", encoding="utf-8")
     with pytest.raises(PackError):
         registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value)
+
+
+def test_schema_reuse_preserves_validation(
+    tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trusted, _ = pack
+    document, index = trusted.read()
+    schema = (contract.SCHEMAS / "index-v1.json").read_bytes()
+    schema_path = tmp_path / "index-v1.json"
+    schema_path.write_bytes(schema)
+    monkeypatch.setattr(contract, "SCHEMAS", tmp_path)
+
+    assert contract.parse_index(document) == index
+    assert contract.parse_index(document) == index
+    invalid = {**index, "schema_version": 2}
+    with pytest.raises(PackError, match="index v1"):
+        contract.parse_index(json_bytes(invalid))
+
+    # Cache keys are exact schema bytes, not the schema kind or path.
+    changed = schema.replace(b'"const": 1', b'"const": 2')
+    assert changed != schema
+    schema_path.write_bytes(changed)
+    with pytest.raises(PackError, match="index v1"):
+        contract.parse_index(document)
+
+    schema_path.write_bytes(schema)
+    assert contract.parse_index(document) == index
 
 
 def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:

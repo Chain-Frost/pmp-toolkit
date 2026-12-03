@@ -116,9 +116,9 @@ example checks physical volume independently using GRS80 area integration,
 not a substitute for native means. The package and offline base-wheel
 smoke exercise the pure kernel without optional GIS dependencies.
 
-Pending independent software/scientific review: exact-head native GIS
-wheel replay, one bounded authorized GDA94 private spatial pack replay
-using existing control evidence (#6/#27), and independent qualification
-of source boundary and optional normalization policy (#20). No new source
-conversion, private data, numerical publisher raster or release is
-included. No automatic acceptance or official PMP certification.
+The earlier pending independent software/scientific review is complete within
+[#20's bounded disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764). The installed GIS readback and independent
+normalized parent-volume controls passed; retain raw imbalance diagnostics,
+source-boundary limitations and explicit normalization. The admitted native
+rasters are available in public.3. No automatic engineering adoption or
+official PMP certification.

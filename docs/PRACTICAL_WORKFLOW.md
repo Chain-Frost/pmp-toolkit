@@ -233,10 +233,13 @@ development-only flag to bypass validation.
 For an exact native GDA94 source partition, read the parent and children from
 your own polygon files. This example uses GTSMR. The caller selects the event
 depth, its historical/scenario reference, applicable case, temporal pattern ID,
-timestep, and an explicit normalization reference. Use the source-backed
-temporal catalogue (see [TEMPORAL.md](TEMPORAL.md)) to choose the pattern at
-the correct duration, zone, season and standard area; no arbitrary ID is
-selected. Common boundary vertices and exact partition coverage are required.
+pattern season, timestep, and an explicit normalization reference. Use the
+source-backed [temporal catalogue](TEMPORAL.md) to choose the pattern at the
+correct duration, zone, season and standard area. Select the temporal catalogue
+season independently from the depth-case label. The public.3 coastal catalogue
+groups its 24-hour patterns under summer. Pass `SeasonKind.SUMMER` explicitly
+when using that source group with an annual coastal 24-hour depth case. Common
+boundary vertices and exact partition coverage are required.
 
 ```python
 from pyproj import CRS
@@ -268,6 +271,7 @@ def partition_storm(
     selected,
     depth_kind,
     pattern_id,
+    pattern_season,
     eligibility_reference,
     normalization_reference,
     *,
@@ -317,7 +321,7 @@ def partition_storm(
         duration_seconds=selected.duration_s,
         catchment_area_km2=parent.area_km2,
         pattern_id=pattern_id,
-        season=case.season.kind,
+        season=pattern_season,
     )
     # Independently selected parent: not the sum of distributed subarea rainfall.
     target = ParentGrossTarget(
@@ -353,8 +357,8 @@ historical_reference)` and pass `"historical"`; for a scenario use
 `SelectedGrossDepth(86400, scenario.depth_mm, depth_reference,
 scenario_reference)` and pass `"scenario"`, where `scenario` is the selected
 scenario depth record. Retain the corresponding depth/case/eligibility
-evidence; the caller is responsible for the association. The spatial output
-keeps raw TAF depths and any explicitly normalized depths separate.
+evidence and the rationale for the selected temporal pattern season. The spatial
+output keeps raw TAF depths and any explicitly normalized depths separate.
 Use actual independently verified model order and BC mappings, e.g.
 `("north", "south")` and `(("north", "Rain_N"), ("south", "Rain_S"))`.
 Export uses the existing PyRORB codecs and validates numerical parent closure,

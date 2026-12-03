@@ -5,7 +5,7 @@ policy. This loader joins the existing provider, conservative GIS evaluator and
 rule-driven assessment workflow. It deliberately ships no guessed BoM
 attribute map or default qualification digest. The exact installed native
 feature inventory and scientific interpretation must be independently reviewed
-before a national assessment can be qualified.
+before a national assessment can be qualified. The bounded public.3 rule is now admitted and installed via the vectors profile; see [current status](STATUS.md) and [installation](DATAPACK.md#install-public3). The 5 km screen is a conservative project convention (source positional error unknown); the three-hour automatic GSDM floor is retained. Longer duration qualification remains #54, and GSAM calculation is separately gated.
 
 ## Source basis and limits
 
@@ -52,7 +52,7 @@ before a national assessment can be qualified.
 References: see [SOURCES.md](SOURCES.md), [GIS contract](COMMON_CONTRACTS.md),
 [vector preparation receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/25#issuecomment-7242997588),
 and [Datapack #2](https://github.com/Chain-Frost/pmp-datapack/pull/2).
-No reference data is redistributed by this change.
+The original loader change did not redistribute data. The reviewed public.3 profile now distributes the admitted native vectors and rule record.
 
 ## Qualification record, schema 1
 

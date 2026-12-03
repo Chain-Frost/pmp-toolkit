@@ -3,7 +3,6 @@
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from copy import deepcopy
-from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
 from typing import TypeVar
@@ -42,7 +41,7 @@ class Registry:
         parent = root / self._index["pack_version"]
         require_regular(parent, directory=True)
         self._directory = parent / self._index["profile"]
-        self._manifest = verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+        self._manifest = verify_installed(self._directory, self._trusted)
         if self._manifest["distribution"] == "synthetic" and not allow_synthetic:
             raise NotAdmitted("Synthetic packs require explicit opt-in")
 
@@ -66,31 +65,32 @@ class Registry:
     def verify(self) -> None:
         require_regular(self._root, directory=True)
         require_regular(self._directory.parent, directory=True)
-        verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+        verify_installed(self._directory, self._trusted)
 
     def resource_ids(self) -> tuple[str, ...]:
         return tuple(sorted(item["id"] for item in self._manifest["resources"]))
 
-    def metadata(self, resource_id: str) -> Resource:
+    def _resource(self, resource_id: str) -> Resource:
         for item in self._manifest["resources"]:
             if item["id"] == resource_id:
-                return deepcopy(item)
+                return item
         raise MissingResource(f"Missing resource: {resource_id}")
 
+    def metadata(self, resource_id: str) -> Resource:
+        return deepcopy(self._resource(resource_id))
+
     def reference(self, resource_id: str) -> ResourceReference:
-        for item in self._manifest["resources"]:
-            if item["id"] == resource_id:
-                notices = {self._manifest["sources"][s]["notice"] for s in item["source_ids"]}
-                return ResourceReference(
-                    self.pack,
-                    item["id"],
-                    item["version"],
-                    item["schema"],
-                    self._manifest["files"][item["path"]]["sha256"],
-                    tuple(item["source_ids"]),
-                    tuple(sorted(notices)),
-                )
-        raise MissingResource(f"Missing resource: {resource_id}")
+        item = self._resource(resource_id)
+        notices = {self._manifest["sources"][s]["notice"] for s in item["source_ids"]}
+        return ResourceReference(
+            self.pack,
+            item["id"],
+            item["version"],
+            item["schema"],
+            self._manifest["files"][item["path"]]["sha256"],
+            tuple(item["source_ids"]),
+            tuple(sorted(notices)),
+        )
 
     def source(self, source_id: str) -> Source:
         self.verify()
@@ -118,29 +118,24 @@ class Registry:
 
     def json_lookup(self, resource_id: str, schema: str, validate: Callable[[object], T]) -> T:
         """Read exact JSON and require a dataset-specific decoder; never infer a schema."""
-        for item in self._manifest["resources"]:
-            if item["id"] == resource_id:
-                if item["format"] != "json" or item["schema"] != schema:
-                    raise IncompatibleResource(f"Incompatible JSON resource: {resource_id}")
-                return validate(read_json(self._read(item["path"])))
-        raise MissingResource(f"Missing resource: {resource_id}")
+        item = self._resource(resource_id)
+        if item["format"] != "json" or item["schema"] != schema:
+            raise IncompatibleResource(f"Incompatible JSON resource: {resource_id}")
+        return validate(read_json(self._read(item["path"])))
 
     @contextmanager
     def spatial_resource(
         self, resource_id: str, schema: str, format_name: str
     ) -> Generator[tuple[Path, Resource], None, None]:
         """Yield a verified local file with checks before and after use."""
-        for item in self._manifest["resources"]:
-            if item["id"] == resource_id:
-                if item["format"] != format_name or item["schema"] != schema:
-                    raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
-                self.verify()
-                try:
-                    yield self._directory / item["path"], deepcopy(item)
-                finally:
-                    self.verify()
-                return
-        raise MissingResource(f"Missing resource: {resource_id}")
+        item = self._resource(resource_id)
+        if item["format"] != format_name or item["schema"] != schema:
+            raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
+        self.verify()
+        try:
+            yield self._directory / item["path"], deepcopy(item)
+        finally:
+            self.verify()
 
 
 class RegistrySet:

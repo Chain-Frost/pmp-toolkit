@@ -188,8 +188,7 @@ public distribution remain under the datapack/source-admission scopes.
 The two JSON resources are resolved with the existing Registry's pinned
 manifest, source notice, hash and admission checks. They belong to the
 same selected GSDM pack; no raw source files are read. The decoders, synthetic
-fixtures and owner-local producer/replay are implemented. Public prepared
-distribution remains subject to the applicable source notices and admission.
+fixtures and owner-local producer/replay are implemented. The accepted analytic v2 template and Table 2 resource are distributed in public.3; retain the applicable source notices and admission. No runtime traced polygon or refitting is required.
 
 - gsdm.spatial-template / gsdm.spatial-template-v1, manifest units m.
   Top-level keys schema, coordinate_units ("m"), anchor_evidence (nonblank

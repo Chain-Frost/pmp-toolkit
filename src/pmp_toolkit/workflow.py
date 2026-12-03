@@ -745,6 +745,78 @@ def assess_with_rules(
     )
 
 
+def assess_polygon(
+    path: Path | str,
+    registries: RegistrySet,
+    *,
+    area_evidence: str | None = None,
+    layer: str | None = None,
+    id_field: str | None = None,
+    feature_ids: tuple[str, ...] = (),
+    methods: tuple[Method, ...] | None = None,
+    seasons: tuple[Season, ...] | None = None,
+    durations_s: tuple[int, ...] | None = None,
+    mean_elevation_m: float | None = None,
+    eaf: float | None = None,
+    smooth_fraction: float | None = None,
+    rough_fraction: float | None = None,
+    input_evidence: str | None = None,
+    qualification_bytes: bytes | None = None,
+    expected_sha256: str | None = None,
+    base: Path = Path("."),
+) -> RuleAssessmentRun:
+    """Assess a real polygon using installed rules and native factor extraction.
+
+    With no area evidence, evaluate eligibility only. Otherwise calculate the
+    applicable cases using the native route. GSDM inputs are explicitly supplied
+    and method-scoped; missing factors remain blocked cases rather than defaults.
+    Multiple selected features describe one union, not independent catchments.
+    No engineering adoption, storm choice or climate adjustment is inferred.
+    """
+    inputs = (
+        ("mean_elevation_m", mean_elevation_m, "m"),
+        ("eaf", eaf, "dimensionless"),
+        ("smooth_fraction", smooth_fraction, "dimensionless"),
+        ("rough_fraction", rough_fraction, "dimensionless"),
+    )
+    overrides: list[ManualOverride] = []
+    for name, value, unit in inputs:
+        if value is not None:
+            if area_evidence is None:
+                raise ValueError("GSDM factor inputs require a native calculation, not eligibility only")
+            if input_evidence is None:
+                raise ValueError("Explicit evidence is required for user-supplied GSDM factors")
+            overrides.append(
+                ManualOverride(
+                    ParameterValue(name, value, unit, input_evidence),
+                    "User-supplied GSDM factor input",
+                    Method.GSDM,
+                )
+            )
+    request = AssessmentRequest(
+        VectorCatchment(str(path), layer, id_field, feature_ids),
+        methods=methods,
+        seasons=seasons,
+        durations_s=durations_s,
+        overrides=tuple(overrides),
+        packs=registries.packs,
+    )
+    options = None if area_evidence is None else CandidateOptions(FactorRoute.NATIVE, area_evidence)
+    try:
+        from pmp_toolkit.gis.bom_rules import assess_australian
+    except ImportError as error:
+        raise IncompatibleResource("Install pmp-toolkit[gis] to assess national applicability") from error
+
+    return assess_australian(
+        request,
+        registries,
+        qualification_bytes,
+        expected_sha256=expected_sha256,
+        default_options=options,
+        base=base,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class EnvelopeRun:
     """A provisional fit with its original preliminary calculation records."""

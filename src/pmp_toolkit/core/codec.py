@@ -288,12 +288,17 @@ def request_from_json(document: str) -> AssessmentRequest:
     return _request(_payload(document, "assessment_request"))
 
 
-def result_to_json(result: AssessmentResult) -> str:
-    """Return a versioned, deterministic JSON document."""
+def result_to_record(result: AssessmentResult) -> dict[str, object]:
+    """Construct the versioned wire record before JSON encoding."""
     if type(result) is not AssessmentResult:
         raise ValueError("expected an AssessmentResult without extensions")
+    return {"schema_version": SCHEMA_VERSION, "kind": "assessment_result", "payload": asdict(result)}
+
+
+def result_to_json(result: AssessmentResult) -> str:
+    """Return a versioned, deterministic JSON document."""
     return json.dumps(
-        {"schema_version": SCHEMA_VERSION, "kind": "assessment_result", "payload": asdict(result)},
+        result_to_record(result),
         allow_nan=False,
         sort_keys=True,
         separators=(",", ":"),

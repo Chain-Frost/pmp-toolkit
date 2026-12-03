@@ -1,6 +1,6 @@
 # Future feature register
 
-Tracked by #21. These suggestions are retained, not commitments or claims of qualified capability. Promote to an issue with scientific rationale, data/rights admission, interface, verification and dependency gates before starting.
+Tracked by #21. These suggestions are retained, not commitments or claims of qualified capability. The entire automated DEM/elevation/terrain scope (#9, draft #33) is long-term deferred; use explicit user-supplied values. Alternative probabilistic PMP-depth estimation is excluded by owner decision. ARR Book 8 assignment of an uncertain AEP to a conventional PMP and rare-to-extreme rainfall interpolation remain separate deferred work (#62). Promote to an issue with scientific rationale, data/rights admission, interface, verification and dependency gates before starting.
 
 | Feature | Value | Promotion prerequisite |
 |---|---|---|
@@ -8,7 +8,7 @@ Tracked by #21. These suggestions are retained, not commitments or claims of qua
 | Geofabric and catchment ID lookup | Standard national boundaries | Versioned permitted data and provenance |
 | WCTas | Specialist national coverage | Primary source and storm transposition qualification |
 | GSAM full extension | Southeastern and transition coverage | Dedicated #19, sources and independent benchmarks |
-| Rare IFD-to-PMP bridge and notional PMP AEP | Extreme rainfall consistency assessment | Current ARR and primary literature; separate probability interpretation |
+| ARR Book 8 rare-to-extreme rainfall interpolation and notional PMP AEP (#62) | Estimates at rare AEPs (e.g. 1e-5/1e-6) within the qualified anchor domain | ARR v4.2 Book 8 §3.4.2 and §3.5.2, compatible areal anchors and independent worked example; no extrapolation beyond PMP endpoint or stochastic PMP-depth engine |
 | Existing BoM/engineering report import and comparison | Reproduce historical assessments | Authorised records, precision and independent parsing |
 | National area/duration screening maps | Regional comparison | Admitted datasets and approximation safeguards |
 | Alternative storm centre/orientation ensembles | Flood sensitivity to rainfall placement | Qualified GSDM baseline and explicit downstream evaluation |
@@ -17,7 +17,6 @@ Tracked by #21. These suggestions are retained, not commitments or claims of qua
 | Advanced tiled NetCDF and rain-on-grid optimisation | Large model domains | Interoperability and conservation |
 | Interactive QGIS processing plugin | GIS workflow usability | Stable API and file schemas |
 | MCP integration | Programmatic assistant workflows | Stable validated API, local-data and permission controls |
-| Desktop GUI | Non-Python users | Mature CLI and user need |
 | Catchment comparison dashboards | Multi-site/nested catchment QA | Admitted batch/reporting interface |
 | Optional automated data retrieval | Repeatable setup | Provider terms, stable endpoints, checksum and licence confirmation |
 | Study reproducibility bundles | Transferable engineering review | Rights-safe manifests and redaction |

@@ -4,23 +4,24 @@ import json
 import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from hashlib import sha256
 from importlib.metadata import version
 from math import isfinite
 from pathlib import Path
 from typing import cast
 
-from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
+from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json, result_to_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
     CalculationStatus,
     Method,
     PackReference,
+    Season,
     SeasonKind,
 )
-from pmp_toolkit.data.config import data_root
+from pmp_toolkit.data.config import ProjectConfig, data_root, pack_reference, read_project_config
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
     IncompatibleResource,
@@ -51,7 +52,9 @@ from pmp_toolkit.workflow import (
     CandidateRun,
     DepthKind,
     FactorRoute,
+    RuleAssessmentRun,
     StormRequest,
+    assess_polygon,
     calculate_candidate,
     fit_candidate_envelope,
     generate_storm,
@@ -60,61 +63,11 @@ from pmp_toolkit.workflow import (
 _MAX_INPUT = 4 * 1024**2
 
 
-@dataclass(frozen=True, slots=True)
-class ProjectConfig:
-    """Local, explicit data selection; paths are relative to the config file."""
-
-    root: Path | None = None
-    indices: tuple[TrustedIndex, ...] = ()
-
-
 def _input_bytes(path: Path) -> bytes:
     try:
         return read_limited(path, _MAX_INPUT)
     except (OSError, PackError) as error:
         raise ValueError(f"Cannot read input document: {path}: {error}") from error
-
-
-def _nonblank(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be a nonblank string")
-    return value
-
-
-def _relative_path(value: object, base: Path) -> Path:
-    return base / Path(_nonblank(value, "path")).expanduser()
-
-
-def read_project_config(path: Path) -> ProjectConfig:
-    """Read a strict version-1 JSON configuration, without fetching data."""
-    path = path.expanduser().absolute()
-    try:
-        document = read_json(_input_bytes(path))
-    except PackError as error:
-        raise ValueError(f"Invalid project configuration: {error}") from error
-    if not isinstance(document, dict):
-        raise ValueError("Project configuration must be an object")
-    config = cast(dict[str, object], document)
-    if set(config) != {"schema_version", "data_root", "indices"}:
-        raise ValueError("Project configuration requires schema_version, data_root and indices")
-    schema_version = config["schema_version"]
-    if type(schema_version) is not int or schema_version != 1:
-        raise ValueError("Unsupported project configuration schema version")
-    root = None if config["data_root"] is None else _relative_path(config["data_root"], path.parent)
-    entries = config["indices"]
-    if not isinstance(entries, list):
-        raise ValueError("indices must be an array")
-    indices: list[TrustedIndex] = []
-    for entry in cast(list[object], entries):
-        if not isinstance(entry, dict):
-            raise ValueError("Each index entry must be an object")
-        item = cast(dict[str, object], entry)
-        if set(item) != {"path", "sha256"}:
-            raise ValueError("Each index entry requires path and sha256")
-        indices.append(
-            TrustedIndex(_relative_path(item["path"], path.parent), _nonblank(item["sha256"], "index sha256"))
-        )
-    return ProjectConfig(root, tuple(indices))
 
 
 class _Arguments(Namespace):
@@ -132,6 +85,19 @@ class _Arguments(Namespace):
     qualification_sha256: str | None
     assessment_route: str | None
     assessment_area_evidence: str | None
+    report_docx: Path | None
+    result_json: Path | None
+    polygon: Path
+    layer: str | None
+    id_field: str | None
+    feature_ids: list[str] | None
+    selected_methods: list[str] | None
+    selected_seasons: list[str] | None
+    mean_elevation_m: float | None
+    eaf: float | None
+    smooth_fraction: float | None
+    rough_fraction: float | None
+    input_evidence: str | None
     area_evidence: str
     zone: str | None
     factor_policy: str
@@ -193,11 +159,6 @@ def _selection(args: _Arguments) -> tuple[Path, tuple[TrustedIndex, ...]]:
     return data_root(args.data_root, configured=config.root), indices
 
 
-def _pack_reference(trusted: TrustedIndex) -> PackReference:
-    _, index = trusted.read()
-    return PackReference(index["pack_version"], index["profile"], index["manifest_sha256"])
-
-
 def _print_json(value: object) -> None:
     print(json.dumps(value, sort_keys=True, indent=2, allow_nan=False))
 
@@ -210,7 +171,7 @@ def _data_command(args: _Arguments) -> None:
         if len(indices) != 1:
             raise AmbiguousResource("Installation requires exactly one trusted index")
         trusted = indices[0]
-        pack = _pack_reference(trusted)
+        pack = pack_reference(trusted)
         installed = install_pack(trusted, args.archive.expanduser(), root)
         _print_json(
             {
@@ -267,13 +228,8 @@ def _inspect(args: _Arguments) -> None:
     root, indices = _selection(args)
     packs: tuple[PackReference, ...] = ()
     if request.packs or indices:
-        configured = () if request.packs else tuple(_pack_reference(index) for index in indices)
-        selection = RegistrySet.open_selected(
-            root,
-            indices,
-            requested=request.packs,
-            configured=configured,
-            allow_synthetic=args.allow_synthetic,
+        selection = ProjectConfig(root, indices).open_registries(
+            requested=request.packs, allow_synthetic=args.allow_synthetic
         )
         packs = selection.packs
     # This is wire-contract validation, not geometry resolution or scientific applicability.
@@ -298,10 +254,7 @@ def _inspect(args: _Arguments) -> None:
 
 def _open_registries(args: _Arguments, requested: tuple[PackReference, ...] = ()) -> RegistrySet:
     root, indices = _selection(args)
-    configured = () if requested else tuple(_pack_reference(index) for index in indices)
-    return RegistrySet.open_selected(
-        root, indices, requested=requested, configured=configured, allow_synthetic=args.allow_synthetic
-    )
+    return ProjectConfig(root, indices).open_registries(requested=requested, allow_synthetic=args.allow_synthetic)
 
 
 def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
@@ -342,6 +295,37 @@ def _calculate(args: _Arguments) -> int:
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
 
 
+def _qualification_bytes(args: _Arguments) -> bytes | None:
+    if (args.qualification is None) != (args.qualification_sha256 is None):
+        raise ValueError("Supply both the applicability qualification and its independently reviewed digest")
+    return None if args.qualification is None else _input_bytes(args.qualification)
+
+
+def _emit_assessment(
+    run: RuleAssessmentRun, *, calculate: bool, report_docx: Path | None, result_json: Path | None
+) -> int:
+    if report_docx is not None:
+        from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
+
+        if report_docx.suffix.lower() != ".docx":
+            raise ValueError("Assessment report destination must have a .docx suffix")
+        try:
+            document = render_docx(rule_assessment_report_data(run))
+        except RuntimeError as error:
+            raise ValueError(str(error)) from error
+        with report_docx.expanduser().open("xb") as output:
+            output.write(document)
+    if result_json is not None:
+        if result_json.suffix.lower() != ".json":
+            raise ValueError("Canonical assessment destination must have a .json suffix")
+        with result_json.expanduser().open("x", encoding="utf-8") as output:
+            output.write(result_to_json(run.result))
+    _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
+    applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
+    complete = not calculate or all(case.calculation is CalculationStatus.COMPUTED for case in applicable)
+    return 0 if applicable and complete else 8
+
+
 def _assess(args: _Arguments) -> int:
     try:
         from pmp_toolkit.gis.bom_rules import assess_australian
@@ -350,8 +334,7 @@ def _assess(args: _Arguments) -> int:
 
     path = args.request.expanduser().absolute()
     request = _read_request(path)
-    if (args.qualification is None) != (args.qualification_sha256 is None):
-        raise ValueError("Supply both the applicability qualification and its independently reviewed digest")
+    qualification = _qualification_bytes(args)
     route, evidence = args.assessment_route, args.assessment_area_evidence
     if (route is None) != (evidence is None):
         raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
@@ -359,16 +342,42 @@ def _assess(args: _Arguments) -> int:
     run = assess_australian(
         request,
         _open_registries(args, request.packs),
-        None if args.qualification is None else _input_bytes(args.qualification),
+        qualification,
         expected_sha256=args.qualification_sha256,
         default_options=options,
         base=path.parent,
     )
-    _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
-    if options is None:
-        return 0 if any(case.applicability is Applicability.APPLICABLE for case in run.result.cases) else 8
-    applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
-    return 0 if applicable and all(case.calculation is CalculationStatus.COMPUTED for case in applicable) else 8
+    return _emit_assessment(
+        run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
+    )
+
+
+def _assess_polygon(args: _Arguments) -> int:
+    qualification = _qualification_bytes(args)
+    run = assess_polygon(
+        args.polygon.expanduser().absolute(),
+        _open_registries(args),
+        area_evidence=args.assessment_area_evidence,
+        layer=args.layer,
+        id_field=args.id_field,
+        feature_ids=tuple(args.feature_ids or ()),
+        methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
+        seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
+        durations_s=tuple(args.selected_durations or ()) or None,
+        mean_elevation_m=args.mean_elevation_m,
+        eaf=args.eaf,
+        smooth_fraction=args.smooth_fraction,
+        rough_fraction=args.rough_fraction,
+        input_evidence=args.input_evidence,
+        qualification_bytes=qualification,
+        expected_sha256=args.qualification_sha256,
+    )
+    return _emit_assessment(
+        run,
+        calculate=args.assessment_area_evidence is not None,
+        report_docx=args.report_docx,
+        result_json=args.result_json,
+    )
 
 
 def _batch(args: _Arguments) -> int:
@@ -556,6 +565,14 @@ def _candidate_options(parser: ArgumentParser) -> None:
     )
 
 
+def _rule_options(parser: ArgumentParser) -> None:
+    _selection_options(parser)
+    parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
+    parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
+    parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
+    parser.add_argument("--result-json", type=Path, help="optional new canonical result for scenario replay")
+
+
 def _parser() -> ArgumentParser:
     parser = ArgumentParser(
         prog="pmp-toolkit",
@@ -582,13 +599,31 @@ def _parser() -> ArgumentParser:
     _candidate_options(calculate)
     assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
     assess.add_argument("request", type=Path)
-    _selection_options(assess)
-    assess.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
-    assess.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
+    _rule_options(assess)
     assess.add_argument(
         "--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value]
     )
     assess.add_argument("--area-evidence", dest="assessment_area_evidence")
+    polygon = commands.add_parser("assess-polygon", help="assess a polygon file without a request JSON")
+    polygon.add_argument("polygon", type=Path, help="GeoPackage, Shapefile or GeoJSON catchment")
+    _rule_options(polygon)
+    mode = polygon.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--area-evidence", dest="assessment_area_evidence", help="calculate with native polygon factors")
+    mode.add_argument("--eligibility-only", action="store_true", help="assess applicability without calculating depths")
+    polygon.add_argument("--layer")
+    polygon.add_argument("--id-field")
+    polygon.add_argument("--feature-id", dest="feature_ids", action="append", help="repeat to select a union")
+    polygon.add_argument(
+        "--method", dest="selected_methods", action="append", choices=[method.value for method in Method]
+    )
+    polygon.add_argument("--season", dest="selected_seasons", action="append", choices=["annual", "summer", "winter"])
+    polygon.add_argument("--duration-s", dest="selected_durations", action="append", type=int)
+    elevation = polygon.add_mutually_exclusive_group()
+    elevation.add_argument("--mean-elevation-m", type=float)
+    elevation.add_argument("--eaf", type=float)
+    polygon.add_argument("--smooth-fraction", type=float)
+    polygon.add_argument("--rough-fraction", type=float)
+    polygon.add_argument("--input-evidence", help="evidence locator for explicitly supplied GSDM factors")
     batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
     batch.add_argument("request", type=Path)
     _candidate_options(batch)
@@ -672,6 +707,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _calculate(args)
         elif args.command == "assess":
             return _assess(args)
+        elif args.command == "assess-polygon":
+            return _assess_polygon(args)
         elif args.command == "batch":
             return _batch(args)
         elif args.command == "envelope":

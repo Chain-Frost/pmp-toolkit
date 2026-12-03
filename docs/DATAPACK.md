@@ -18,10 +18,103 @@ The optional checkout is development-only. Normal Toolkit CI need not initialize
 
 ## Installation and replay
 
-A proposed v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
+A v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
 
-Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) will implement explicit install from a version-pinned prepared artifact, verification during extraction, atomic activation under a durable data root and an explicit missing/incompatible resource result. Versions coexist for exact replay. Calculations select an installed pack and profile explicitly. Network acquisition and updates, where supported, are separate user actions. Toolkit [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16) will define command arguments and status, update, verification and source lookup output. The Datapack synthetic demonstration exercises the contract outside the product runtime.
+Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) implements
+explicit install from an exact version-pinned prepared artifact, verification
+during extraction, atomic activation under a durable data root and explicit
+missing/incompatible resource results. #16 supplies install, update, verify,
+status and source lookup commands. Versions coexist for exact replay. The
+registry never silently chooses a latest profile or reads original source formats.
+Network acquisition is a separate user action. Obtain current Toolkit and Datapack
+releases independently. Current Toolkit checks the envelope and required resource
+schemas/formats, not membership of the running distribution version in the manifest's
+legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
+software-only updates do not require new data assets.
 
-## Release gates
+## Install public.3
 
-Technical validation and legal admission are resource-specific. Keep the applicable original copyright notice, permission, licence and disclaimer in the delivered data and expose them through provenance. Confirm [#3](https://github.com/Chain-Frost/pmp-toolkit/issues/3) rights admission, independent verification under [#20](https://github.com/Chain-Frost/pmp-toolkit/issues/20) and owner approval before public data distribution. The bootstrap provides only synthetic evidence. [Distribution work package #28](https://github.com/Chain-Frost/pmp-toolkit/issues/28)
+[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
+20 admitted resources across seven profiles. It also contains a separate
+QGIS companion, a reviewed inventory and SHA256SUMS.txt. The [independent
+release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) pins the seven index digests below
+after draft re-download/rehash. The digests match the published asset metadata.
+Trust the reviewed receipt, not a checksum computed from an untrusted download.
+The published Toolkit dev1 wheel was verified with these exact profiles on
+Windows Python 3.11.16 and 3.14.6.
+
+Download all seven ZIP/index pairs to a project directory using the release
+page (about 210 MB total); omit the optional QGIS companion unless needed.
+The following Python 3.11+ example installs the downloaded pairs into a local
+`datapacks` directory and writes the project configuration used by the CLI.
+Run it from the directory containing the release files, in the environment
+where the verified Toolkit is installed. The installer validates the archive,
+manifest, notice and resource identities against each trusted index.
+It does not require network access or any original data.
+
+```python
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+version = "0.1.0-public.3"
+pins = {
+    "gsdm": "1e0016cd95ecad75c0a00821befbdd6aec954c36d078d2d5d197fac401c6f6ac",
+    "gtsmr": "d64e60c518b0b1b88fee59289a55fde6a92151cd72fe10c7e5e778a68a8d9219",
+    "spatial": "8682f417b8fd9e8d7808257409d5614ecf81f7026d7b7f6639b7688207baebe1",
+    "vectors": "5ba6c4a914f464afb0d332ae9867724b84a2b6f414e840e5c26984236affdabe",
+    "climate-rate": "7004e3fd2d46c7569fd2a096c382c72959614406ea44b81c0ddcdfa394e3c7ec",
+    "climate-projection": "ee6667d10be6cc362116759c141b57ac402208cc6ef751a4edebf7d3067822a1",
+    "gsdm-seasonal": "b29a4d820ef6fad9251dd94bb101b7c70da46d35758bfdbaba6c989ca069f322",
+}
+
+indices = []
+for profile, digest in pins.items():
+    stem = f"pmp-datapack-{version}-{profile}"
+    index = Path(f"{stem}.index.json")
+    with index.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError(f"Untrusted index: {index}")
+    subprocess.run(
+        ["pmp-toolkit", "data", "install", f"{stem}.zip", "--data-root", "datapacks", "--index", str(index), digest],
+        check=True,
+    )
+    indices.append({"path": str(index), "sha256": digest})
+
+with Path("project.json").open("x", encoding="utf-8") as stream:
+    json.dump(
+        {"schema_version": 1, "data_root": "datapacks", "indices": indices},
+        stream,
+        indent=2,
+    )
+```
+
+Then run:
+
+```sh
+pmp-toolkit data verify --config project.json
+pmp-toolkit data sources --config project.json
+pmp-toolkit data sources --config project.json --resource bom.pmp.applicability-rules
+```
+
+Keep the detached indices and the configuration with the assessment.
+The vectors profile contains both native vector resources and the admitted
+rule JSON. For the QGIS viewer use the companion README to unpack the
+matching spatial and vectors profiles alongside the project; do not change
+the adopted EPSG:4283 metadata or resample the original grids.
+See [CLI assessment](CLI.md#public-profile-assessment).
+A verified data installation is not proof of site-specific applicability
+or engineering adoption.
+
+## Release and source gates
+
+Public.3 completes the item-specific admission and distribution scope
+([#3](https://github.com/Chain-Frost/pmp-toolkit/issues/3),
+[#20](https://github.com/Chain-Frost/pmp-toolkit/issues/20),
+[#28](https://github.com/Chain-Frost/pmp-toolkit/issues/28),
+[Datapack #11](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904)). Preserve each profile's original copyright,
+permission, licence, disclaimer, official source link and transformation
+record. Do not treat the software licence or the completed selection as a
+blanket grant for new data. New releases require separate review and explicit
+owner approval; unchanged admitted assets remain immutable.

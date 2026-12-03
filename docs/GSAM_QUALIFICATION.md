@@ -9,15 +9,14 @@ is unchanged. No new BoM payload or official worked-example values are shipped.
 
 ## Primary and corroborating evidence
 
-- BoM HRS4, *The estimation of probable maximum precipitation in southeast
-  Australia* (1996 development report), printed pp. 23–33:
+- BoM HRS4, *Development of the Generalised Southeast Australia Method*
+  (August 1996 development report), printed pp. 23–33:
   https://www.bom.gov.au/water/designRainfalls/document/hrs4web.pdf
 - BoM October 2006 GSAM guide/media page:
   https://www.bom.gov.au/water/designRainfalls/pmp/gsam_cd.shtml
 - BoM design rainfall overview:
   https://www.bom.gov.au/water/designRainfalls/
-- St Marys flood study (2018), worksheet (PDF page 78, zero-based page 77
-  depending on viewer numbering; locate the two-season worksheet by content):
+- St Marys flood study (2018), Appendix A, printed p. 78, Tables 8-2 to 8-4 (PDF page index 78):
   https://www.bodc.tas.gov.au/wp-content/uploads/2018/06/Flood-Study-Report-St-Marys-Flod-Risk-Investigation.pdf
 
 HRS4 documents four historical seasonal groups. The later two-season worksheet
@@ -29,7 +28,7 @@ of source storm adjustments is appropriate. The modern operational edition
 and original source tables must be inspected before generalizing the
 two-season worksheet to all GSAM cases.
 
-The HRS4 topographic enhancement modification is piecewise: unity at or below
+The HRS4 Table 4 / Figure 17 topographic enhancement modification is piecewise: unity at or below
 1; unchanged from 1 to 1.5; half slope above 1.5 until 2.5; capped at 2.
 Apply this at native points only if the field is demonstrably unmodified;
 the already modified TAF mean is the worksheet input. Do not modify that
@@ -43,7 +42,7 @@ mean again. Validate actual field semantics against the 2006 archive.
 | Geography | Existing admitted method-zone vectors/rules; no expanded applicability, no inference from GSDM-equivalent Test B MAF |
 | Area/duration | HRS4 distinguishes ordinary 5–40,000 km² from special requests and region-dependent 72/96/120 h limits; corrected GTSMR and 2006 GSAM must govern current applicability. No automatic interpolation or extrapolation |
 | Transition | Corrected GTSMR 2005 WA guidance differs from earlier GTSM weighting; coordinate with PMP2-E before enabling |
-| Raw depths | Official tables/curves, exact axes and interpolation pending inspection of held archive; no invented nodes |
+| Raw depths | Candidate exact-node decoder and RegistrySet manual-factor route implemented; actual source axes and interpolation pending held archive inspection |
 | Factors | Reuse annual EPW after matching source identity; autumn and GSAM-specific TAF require preparation/admission |
 | Final envelope | Pending source-specific 12 h/short-duration treatment, rounding and duration smoothing qualification; no automatic governing-PMP selection |
 | Spatial | HRS4 describes relative TAF distribution; qualify actual field semantics, partition volumes and normalization before enabling |
@@ -80,3 +79,29 @@ unsupported domain handling and spatial/temporal mass closure. Demonstrate
 installed offline workflows and seek independent review before enabling GSAM
 in the public assessment API or CLI. The bounded GSDM/GTSMR release is
 independent of this work.
+
+## Candidate exact-node pack route
+
+The proposed Datapack schema is `gsam.depth-area-v1`, resource IDs
+`gsam.depth-area.coastal` and `gsam.depth-area.inland`. The loader uses
+the existing explicitly selected RegistrySet and returns its ResourceReference.
+It requires a caller-provided eligibility reference and a conservative
+5–40,000 km² area bound, plus both exact seasonal nodes. The raw node schema
+can retain historic winter/spring source rows without using them in the
+two-season calculation. It is not an admission of their applicability.
+Missing rows and non-exact lookups fail. A revised contract may be needed
+after inspecting the actual 2006 files; no real payload is asserted to
+conform yet. This is not a public assessment workflow.
+
+```python
+from pmp_toolkit.methods.gsam import CatchmentFactors, calculate_preliminary
+
+factors = CatchmentFactors(
+    60.6, 35.5, 1.5, "synthetic summer", "synthetic autumn", "synthetic TAF"
+)
+result = calculate_preliminary(
+    86400, 400, 500, factors, raw_depth_evidence="synthetic example"
+)
+assert result.depth.adjusted_mm is not None
+assert abs(result.depth.adjusted_mm - 450) < 1e-10
+```

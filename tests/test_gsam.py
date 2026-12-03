@@ -5,7 +5,12 @@ from decimal import Decimal
 
 import pytest
 
-from pmp_toolkit.methods.gsam import CatchmentFactors, calculate_preliminary, modified_topographic_factor
+from pmp_toolkit.methods.gsam import (
+    CatchmentFactors,
+    calculate_preliminary,
+    decode_depth_area,
+    modified_topographic_factor,
+)
 
 
 def factors() -> CatchmentFactors:
@@ -84,3 +89,50 @@ def test_evidence_required() -> None:
         CatchmentFactors(60.6, 35.5, 1.5, " ", "B", "C")
     with pytest.raises(ValueError, match="evidence"):
         calculate_preliminary(86400, 400, 500, factors(), raw_depth_evidence="")
+
+
+def test_exact_node_lookup_no_interpolation() -> None:
+    table = decode_depth_area(
+        {
+            "zone": "coastal",
+            "policy_evidence": "synthetic",
+            "nodes": [
+                {
+                    "season": "summer",
+                    "duration_s": 86400,
+                    "area_km2": 10,
+                    "depth_mm": 400,
+                    "source_locator": "synthetic A1",
+                    "missing_reason": None,
+                },
+                {
+                    "season": "summer",
+                    "duration_s": 86400,
+                    "area_km2": 20,
+                    "depth_mm": None,
+                    "source_locator": "synthetic A2",
+                    "missing_reason": "not available",
+                },
+            ],
+        }
+    )
+    assert table.exact_node("summer", 86400, 10).depth_mm == 400
+    with pytest.raises(ValueError, match="no exact"):
+        table.exact_node("summer", 86400, 15)
+    with pytest.raises(ValueError, match="unavailable"):
+        table.exact_node("summer", 86400, 20)
+    with pytest.raises(ValueError, match="no exact"):
+        table.exact_node("autumn", 86400, 10)
+
+
+def test_duplicate_nodes_refused() -> None:
+    node = {
+        "season": "summer",
+        "duration_s": 86400,
+        "area_km2": 10,
+        "depth_mm": 400,
+        "source_locator": "synthetic",
+        "missing_reason": None,
+    }
+    with pytest.raises(ValueError, match="duplicate"):
+        decode_depth_area({"zone": "coastal", "policy_evidence": "synthetic", "nodes": [node, node]})

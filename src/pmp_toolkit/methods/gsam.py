@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import cast
 
-from pmp_toolkit.core.models import DepthEstimate, RawDepth
+from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference
+from pmp_toolkit.data.registry import RegistrySet
 
 # HRS4, chapter 4; corroborated by the published two-season worksheets.
 SUMMER_STANDARD_EPW_MM = 80.8
@@ -11,7 +13,7 @@ AUTUMN_STANDARD_EPW_MM = 71.0
 WORKSHEET_DURATIONS_S = (86400, 129600, 172800, 259200, 345600)
 
 
-def _positive(value: float, label: str) -> None:
+def _positive(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} must be a positive finite number")
     try:
@@ -20,15 +22,17 @@ def _positive(value: float, label: str) -> None:
         valid = False
     if not valid:
         raise ValueError(f"{label} must be a positive finite number")
+    return float(value)
 
 
-def _evidence(value: str, label: str) -> None:
+def _evidence(value: object, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} requires explicit evidence")
+    return value
 
 
 def modified_topographic_factor(enhancement: float) -> float:
-    """HRS4 Fig. 4.4 modification of an *unmodified* point enhancement.
+    """HRS4 Table 4 and Figure 17 modification of an *unmodified* point enhancement.
 
     Do not apply to a prepared, already modified TAF field. The transformation
     is nonlinear and precedes spatial averaging of the unmodified field.
@@ -124,3 +128,147 @@ def calculate_preliminary(
             adjusted_mm=max(summer, autumn),
         ),
     )
+
+
+TABLE_SCHEMA = "gsam.depth-area-v1"
+
+
+@dataclass(frozen=True, slots=True)
+class DepthNode:
+    season: str
+    duration_s: int
+    area_km2: float
+    depth_mm: float | None
+    source_locator: str
+    missing_reason: str | None
+
+    def __post_init__(self) -> None:
+        if self.season not in ("summer", "autumn", "winter", "spring"):
+            raise ValueError("unknown source season")
+        if type(self.duration_s) is not int or self.duration_s <= 0:
+            raise ValueError("duration must be a positive integer in seconds")
+        _positive(self.area_km2, "area")
+        _evidence(self.source_locator, "source locator")
+        if self.depth_mm is None:
+            _evidence(self.missing_reason, "missing depth")
+        else:
+            _positive(self.depth_mm, "raw depth")
+            if self.missing_reason is not None:
+                raise ValueError("available depth cannot have a missing reason")
+
+
+@dataclass(frozen=True, slots=True)
+class DepthAreaTable:
+    zone: str
+    policy_evidence: str
+    nodes: tuple[DepthNode, ...]
+
+    def __post_init__(self) -> None:
+        if self.zone not in ("coastal", "inland"):
+            raise ValueError("unknown GSAM zone")
+        _evidence(self.policy_evidence, "table policy")
+        if not self.nodes:
+            raise ValueError("empty GSAM table")
+        keys = {(n.season, n.duration_s, n.area_km2) for n in self.nodes}
+        if len(keys) != len(self.nodes):
+            raise ValueError("duplicate GSAM source node")
+
+    def exact_node(self, season: str, duration_s: int, area_km2: float) -> DepthNode:
+        _positive(area_km2, "area")
+        if type(duration_s) is not int or duration_s <= 0:
+            raise ValueError("duration must be a positive integer in seconds")
+        for node in self.nodes:
+            if (node.season, node.duration_s, node.area_km2) == (season, duration_s, area_km2):
+                if node.depth_mm is None:
+                    raise ValueError(f"unavailable GSAM source node: {node.missing_reason}")
+                return node
+        raise ValueError("no exact GSAM source node; interpolation is not qualified")
+
+
+def _object(value: object, fields: set[str]) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("expected GSAM JSON object")
+    obj = cast(dict[str, object], value)
+    if obj.keys() != fields:
+        raise ValueError("unexpected or missing GSAM JSON fields")
+    return obj
+
+
+def decode_depth_area(value: object) -> DepthAreaTable:
+    """Decode the candidate Datapack exact-node schema without inferring data."""
+    obj = _object(value, {"zone", "policy_evidence", "nodes"})
+    raw_nodes = obj["nodes"]
+    if not isinstance(raw_nodes, list):
+        raise ValueError("expected GSAM source node array")
+    nodes: list[DepthNode] = []
+    for raw in cast(list[object], raw_nodes):
+        row = _object(raw, {"season", "duration_s", "area_km2", "depth_mm", "source_locator", "missing_reason"})
+        duration = row["duration_s"]
+        if type(duration) is not int:
+            raise ValueError("duration must be an integer")
+        depth = row["depth_mm"]
+        reason = row["missing_reason"]
+        nodes.append(
+            DepthNode(
+                _evidence(row["season"], "source season"),
+                duration,
+                _positive(row["area_km2"], "area"),
+                None if depth is None else _positive(depth, "depth"),
+                _evidence(row["source_locator"], "source locator"),
+                None if reason is None else _evidence(reason, "missing reason"),
+            )
+        )
+    return DepthAreaTable(
+        _evidence(obj["zone"], "zone"), _evidence(obj["policy_evidence"], "table policy"), tuple(nodes)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryCalculation:
+    preliminary: PreliminaryResult
+    area_km2: float
+    zone: str
+    table_reference: ResourceReference
+    eligibility_evidence: str
+
+
+def calculate_with_manual_factors(
+    registries: RegistrySet,
+    zone: str,
+    area_km2: float,
+    duration_s: int,
+    factors: CatchmentFactors,
+    *,
+    eligibility_evidence: str,
+) -> RegistryCalculation:
+    """Read exact seasonal nodes from a selected pack and apply explicit factors.
+
+    The evidence reference is a caller attestation, not automatic geographic
+    verification. This diagnostic route is not enabled in assessment dispatch.
+    The provisional ordinary-area bound deliberately excludes special requests.
+    """
+    _evidence(eligibility_evidence, "eligibility")
+    area = _positive(area_km2, "area")
+    if not 5 <= area <= 40_000:
+        raise ValueError("outside conservative GSAM ordinary area bound")
+    if zone not in ("coastal", "inland"):
+        raise ValueError("unknown GSAM zone")
+    identifier = f"gsam.depth-area.{zone}"
+    registry = registries.resolve(identifier)
+    if registry.metadata(identifier)["units"] != "mm":
+        raise ValueError("unexpected GSAM depth-area units")
+    table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
+    if table.zone != zone:
+        raise ValueError("GSAM resource zone mismatch")
+    summer = table.exact_node("summer", duration_s, area)
+    autumn = table.exact_node("autumn", duration_s, area)
+    if summer.depth_mm is None or autumn.depth_mm is None:
+        raise ValueError("both seasonal source depths are required")
+    result = calculate_preliminary(
+        duration_s,
+        summer.depth_mm,
+        autumn.depth_mm,
+        factors,
+        raw_depth_evidence=f"{table.policy_evidence}; {summer.source_locator}; {autumn.source_locator}",
+    )
+    return RegistryCalculation(result, area, zone, registry.reference(identifier), eligibility_evidence)

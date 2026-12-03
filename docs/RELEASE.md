@@ -159,3 +159,40 @@ Publish only after all applicable gates pass. Corrections use a new
 immutable version; preserve prior releases and replay identities.
 Record final disposition in #1/#3/#20/#28. Site-specific engineering
 adoption remains outside software/data release acceptance.
+
+## Automated release-only acceptance (#73)
+
+The [PMP release acceptance workflow](../.github/workflows/release-acceptance.yml)
+uses an already checked main-push build, not a rebuild. Ordinary required CI
+remains Windows Python 3.11 only. Run the release workflow from main with the
+exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
+SHA-256. For the initial dev2 candidate these are
+`35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
+`ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
+The candidate's configuration must match the reviewed public.3 pins.
+The workflow verifies the exact artifact, installs all seven immutable
+profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
+Dependency wheels are staged from the package index, then installed offline
+with a recorded installation report and wheel hashes; they are not asserted
+to be byte-identical to the earlier owner-local wheelhouses.
+
+A fixed invented inland WA GDA94 polygon is a transport regression control,
+not a real engineering catchment. Independently project its fixed vertices
+into EPSG:9473, sample enclosed native EPW centres, interpolate the published
+one-hour DDA curve in log-area and apply unit EAF and EPW/104.5 once. Compare
+area (relative 1e-10), raw/adjusted depth (absolute 1e-9 mm), preliminary
+rounding, applicable/computed/review-required state and missing-input refusal.
+The existing scientific and real-project evidence carries forward; no
+historical private test inputs, new scientific qualification or adoption.
+
+The narrowly path-filtered PR trigger validates changes to the release
+automation on the exact base-main build with read-only permissions. It never
+stages a release. A successful main dispatch retains the four exact staged
+files, per-interpreter receipts and data/build identities for 90 days.
+When requested, the separate main-dispatch draft job creates only a draft
+development prerelease, downloads the attachments again and verifies their
+identities. It refuses to replace an existing release or tag. It cannot
+publish, change tag protections or upload to PyPI. The owner must still
+review the receipts, immutable-release settings and protected-tag target
+before publication. Record the run and draft disposition under #1/#73.
+Site-specific private acceptance remains separate.

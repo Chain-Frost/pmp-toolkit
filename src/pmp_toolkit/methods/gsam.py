@@ -1,10 +1,11 @@
 """GSAM worksheet arithmetic; not a geographic or final-envelope assessment."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference
+from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
 
 # HRS4, chapter 4; corroborated by the published two-season worksheets.
@@ -131,6 +132,11 @@ def calculate_preliminary(
 
 
 TABLE_SCHEMA = "gsam.depth-area-v1"
+GRID_SCHEMA = "bom.native-grid-v1"
+ANNUAL_EPW_ID = "bom.epw.annual"
+AUTUMN_EPW_ID = "bom.gsam.epw.autumn"
+TAF_ID = "bom.gsam.taf"  # The prepared field must already contain modified PMP TAF values.
+NATIVE_GRID_CRS = "EPSG:4283"
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +236,7 @@ class RegistryCalculation:
     zone: str
     table_reference: ResourceReference
     eligibility_evidence: str
+    grid_means: tuple[NativePointMean, ...] = ()
 
 
 def calculate_with_manual_factors(
@@ -272,3 +279,52 @@ def calculate_with_manual_factors(
         raw_depth_evidence=f"{table.policy_evidence}; {summer.source_locator}; {autumn.source_locator}",
     )
     return RegistryCalculation(result, area, zone, registry.reference(identifier), eligibility_evidence)
+
+
+def calculate_with_native_factors(
+    registries: RegistrySet,
+    zone: str,
+    area_km2: float,
+    duration_s: int,
+    *,
+    wkt: str,
+    crs: str,
+    eligibility_evidence: str,
+) -> RegistryCalculation:
+    """Candidate native-factor route, requiring admitted GSAM-specific fields.
+
+    The caller supplies independently resolved geometry, physical area and
+    eligibility evidence. Each source grid is sampled at its own native centres;
+    no common grid registration is assumed. The TAF resource must already be
+    modified for PMP, as specified in its preparation contract. No interpolation,
+    geometry repair, point fallback or climate adjustment is performed.
+    """
+    _evidence(eligibility_evidence, "eligibility")
+
+    def mean(identifier: str, units: str) -> NativePointMean:
+        registry = registries.resolve(identifier)
+        item = registry.metadata(identifier)
+        if item["units"] != units or item.get("crs") != NATIVE_GRID_CRS:
+            raise ValueError(f"unexpected units or CRS for {identifier}")
+        receipt = native_point_mean(registry, identifier, GRID_SCHEMA, wkt=wkt, crs=crs)
+        if receipt.dtype != "float64" or receipt.crs != NATIVE_GRID_CRS:
+            raise ValueError("GSAM requires source-precision Float64 in adopted EPSG:4283")
+        return receipt
+
+    summer = mean(ANNUAL_EPW_ID, "mm")
+    autumn = mean(AUTUMN_EPW_ID, "mm")
+    taf = mean(TAF_ID, "dimensionless")
+    if len({item.geometry_wkb_sha256 for item in (summer, autumn, taf)}) != 1:
+        raise ValueError("GSAM factors must use the same catchment geometry")
+    factors = CatchmentFactors(
+        summer.mean,
+        autumn.mean,
+        taf.mean,
+        summer.resource.resource_id,
+        autumn.resource.resource_id,
+        taf.resource.resource_id,
+    )
+    result = calculate_with_manual_factors(
+        registries, zone, area_km2, duration_s, factors, eligibility_evidence=eligibility_evidence
+    )
+    return replace(result, grid_means=(summer, autumn, taf))

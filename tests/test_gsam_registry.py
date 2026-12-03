@@ -1,0 +1,149 @@
+"""Candidate GSAM pack replay using only invented nodes and native factor grids."""
+
+# Rasterio lacks complete type information.
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportUnknownArgumentType=false
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+import pytest
+import rasterio
+from rasterio.transform import Affine
+
+from pmp_toolkit.data.contract import Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
+from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.raster import RasterCoverageError
+from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.methods.gsam import (
+    ANNUAL_EPW_ID,
+    AUTUMN_EPW_ID,
+    GRID_SCHEMA,
+    TABLE_SCHEMA,
+    TAF_ID,
+    CatchmentFactors,
+    calculate_with_manual_factors,
+    calculate_with_native_factors,
+)
+from scripts.synthetic_pack import make_pack, stage_synthetic
+
+POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
+
+
+def _registry(tmp_path: Path, *, masked: bool = False) -> RegistrySet:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1", profile="gsam")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    template = manifest["resources"].pop()
+    old = template["path"]
+    (staged / old).unlink()
+    del manifest["files"][old]
+
+    def resource(identifier: str, path: str, schema: str, units: str, format_: str) -> Resource:
+        item = deepcopy(template)
+        item.update(
+            id=identifier,
+            path=path,
+            schema=schema,
+            units=units,
+            format=format_,
+            locator="Invented GSAM fixture",
+            precision="Synthetic binary64 values",
+            coverage="Synthetic test only",
+            interpolation="none",
+        )
+        manifest["resources"].append(item)
+        return item
+
+    path = "resources/coastal.json"
+    resource("gsam.depth-area.coastal", path, TABLE_SCHEMA, "mm", "json")
+    payload = {
+        "zone": "coastal",
+        "policy_evidence": "invented exact-node policy",
+        "nodes": [
+            {
+                "season": season,
+                "duration_s": 86400,
+                "area_km2": 10,
+                "depth_mm": depth,
+                "source_locator": "invented source",
+                "missing_reason": None,
+            }
+            for season, depth in (("summer", 400), ("autumn", 500))
+        ],
+    }
+    (staged / path).write_bytes(json_bytes(payload))
+    manifest["files"][path] = file_digest(staged / path)
+    for identifier, units, values in (
+        (ANNUAL_EPW_ID, "mm", (60.0, 61.0, 60.4, 61.0)),
+        (AUTUMN_EPW_ID, "mm", (34.0, 35.0, 36.0, 37.0)),
+        (TAF_ID, "dimensionless", (1.0, 1.5, 1.5, 2.0)),
+    ):
+        path = f"resources/{identifier}.tif"
+        item = resource(identifier, path, GRID_SCHEMA, units, "geotiff")
+        item["crs"] = "EPSG:4283"
+        grid = np.array(values, dtype=np.float64).reshape(2, 2)
+        if masked and identifier == AUTUMN_EPW_ID:
+            grid[0, 0] = -9999
+        with rasterio.open(
+            staged / path,
+            "w",
+            driver="GTiff",
+            width=2,
+            height=2,
+            count=1,
+            dtype="float64",
+            crs="EPSG:4283",
+            transform=Affine(0.005, 0, 140, 0, -0.005, -30),
+            nodata=-9999,
+        ) as dataset:
+            dataset.write(grid, 1)
+        manifest["files"][path] = file_digest(staged / path)
+
+    source = staged.parent / "invented-gsam-fixture.json"
+    source.write_bytes(json_bytes({"test": "invented GSAM table and factor grid fixture"}))
+    source_record = manifest["sources"]["synthetic.samples"]
+    source_record["title"] = "Invented GSAM test fixture"
+    source_record["original_name"] = source.name
+    source_record["sha256"] = file_digest(source)["sha256"]
+    manifest_path.write_bytes(json_bytes(manifest))
+    index, bundle = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, bundle, root)
+    return RegistrySet((Registry(root, trusted, allow_synthetic=True),))
+
+
+def test_pinned_native_and_manual_worksheet(tmp_path: Path) -> None:
+    registries = _registry(tmp_path)
+    result = calculate_with_native_factors(
+        registries, "coastal", 10, 86400, wkt=POLYGON, crs="EPSG:4283", eligibility_evidence="invented"
+    )
+    assert result.preliminary.depth.adjusted_mm == pytest.approx(450)
+    assert result.preliminary.summer_adjusted_mm == pytest.approx(450)
+    assert result.preliminary.autumn_adjusted_mm == pytest.approx(375)
+    assert [mean.centre_count for mean in result.grid_means] == [4, 4, 4]
+    assert result.table_reference.resource_id == "gsam.depth-area.coastal"
+    assert [mean.resource.resource_id for mean in result.grid_means] == [ANNUAL_EPW_ID, AUTUMN_EPW_ID, TAF_ID]
+    manual = CatchmentFactors(60.6, 35.5, 1.5, "invented", "invented", "invented")
+    replay = calculate_with_manual_factors(registries, "coastal", 10, 86400, manual, eligibility_evidence="invented")
+    assert replay.preliminary.depth == result.preliminary.depth
+    assert not replay.grid_means
+    with pytest.raises(ValueError, match="no exact"):
+        calculate_with_manual_factors(registries, "coastal", 11, 86400, manual, eligibility_evidence="invented")
+    with pytest.raises(ValueError, match="area bound"):
+        calculate_with_manual_factors(registries, "coastal", 40001, 86400, manual, eligibility_evidence="invented")
+
+
+def test_native_selected_nodata_refused(tmp_path: Path) -> None:
+    with pytest.raises(RasterCoverageError):
+        calculate_with_native_factors(
+            _registry(tmp_path, masked=True),
+            "coastal",
+            10,
+            86400,
+            wkt=POLYGON,
+            crs="EPSG:4283",
+            eligibility_evidence="invented",
+        )

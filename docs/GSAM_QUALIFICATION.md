@@ -43,7 +43,7 @@ mean again. Validate actual field semantics against the 2006 archive.
 | Area/duration | HRS4 distinguishes ordinary 5–40,000 km² from special requests and region-dependent 72/96/120 h limits; corrected GTSMR and 2006 GSAM must govern current applicability. No automatic interpolation or extrapolation |
 | Transition | Corrected GTSMR 2005 WA guidance differs from earlier GTSM weighting; coordinate with PMP2-E before enabling |
 | Raw depths | Candidate exact-node decoder and RegistrySet manual-factor route implemented; actual source axes and interpolation pending held archive inspection |
-| Factors | Reuse annual EPW after matching source identity; autumn and GSAM-specific TAF require preparation/admission |
+| Factors | Native registry route implemented for shared annual EPW and separately admitted GSAM autumn EPW/modified TAF; actual new resources pending |
 | Final envelope | Pending source-specific 12 h/short-duration treatment, rounding and duration smoothing qualification; no automatic governing-PMP selection |
 | Spatial | HRS4 describes relative TAF distribution; qualify actual field semantics, partition volumes and normalization before enabling |
 | Temporal | GSAM zone, duration and area-specific patterns; verify source selection/ties and interval closure before using generic temporal/exports |
@@ -105,3 +105,27 @@ result = calculate_preliminary(
 assert result.depth.adjusted_mm is not None
 assert abs(result.depth.adjusted_mm - 450) < 1e-10
 ```
+
+## Independent worksheet arithmetic comparison
+
+St Marys (2018), printed p. 78 Tables 8-2–8-4, was independently recalculated
+using Decimal arithmetic and the displayed inputs. For each of ten seasonal
+depths, propagate half of the last displayed input digit (0.005 mm for the
+raw depth and EPW, 0.000005 for TAF), treating the standard EPW divisors as
+the prescribed constants, and compare with the printed output interval
+(±0.005 mm). All ten intervals overlap. The central-input absolute residual
+maxima are 0.112263 mm (summer) and 0.158230 mm (autumn), rounded upwards.
+The reported five nearest-10-mm preliminary maxima reproduce. This is an
+independent arithmetic check, not a validation of the underlying GSAM
+reference data, eligibility (especially the 96 h Tasmanian worksheet row),
+or final envelope. The actual proprietary worksheet table is not included.
+
+The candidate native-factor route uses the existing native centre sampler for
+`bom.epw.annual`, proposed `bom.gsam.epw.autumn` and proposed
+`bom.gsam.taf`, with explicit units and adopted EPSG:4283, Float64, complete
+coverage, and matching catchment identity. Resource references and native
+receipts are returned. Each grid retains its actual registration; do not
+assume coincident centres across different source products. The prepared
+TAF must be verified as the already modified PMP field. No real GSAM autumn
+or TAF assets are admitted by this draft; actual source inspection must
+confirm this contract before the public assessment gate is opened.

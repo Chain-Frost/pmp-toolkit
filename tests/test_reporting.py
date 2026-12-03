@@ -100,9 +100,8 @@ def _manifest(document: str) -> dict[str, object]:
 
 def test_report_csv_preserves_wire_conventions() -> None:
     rows = (('comma,quote"', None, 1.2345678901234567), ("line\nbreak", "", 0))
-    assert report_csv(("name", "missing", "depth"), iter(rows)) == (
-        'name,missing,depth\n"comma,quote""",,1.2345678901234567\n"line\nbreak",,0\n'
-    )
+    expected = 'name,missing,depth\n"comma,quote""",,1.2345678901234567\n"line\nbreak",,0\n'
+    assert report_csv(("name", "missing", "depth"), iter(rows)) == expected
 
 
 def test_assessment_roundtrip_precision_and_determinism() -> None:

@@ -319,7 +319,9 @@ def monthly_report_data(result: MonthlyDepth, *, event_reference: str) -> Monthl
         result,
         ReportAppendix(f"GSDM monthly rainfall {event_reference}", evidence, (table,)),
         _manifest("monthly_rainfall_report", event_reference, asdict(result)),
-        report_csv(("duration_s", "annual_stage", "annual_depth_mm", "month", "moisture_percent", "monthly_depth_mm"), rows),
+        report_csv(
+            ("duration_s", "annual_stage", "annual_depth_mm", "month", "moisture_percent", "monthly_depth_mm"), rows
+        ),
     )
 
 

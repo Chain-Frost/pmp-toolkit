@@ -430,15 +430,17 @@ and [REPORTING.md](REPORTING.md) for the complete existing contracts.
 ## Boundaries
 
 The direct polygon path does not implement automatic terrain classification,
-DEM extraction, unresolved 3–6 hour geographic boundaries, GSAM calculation
-or engineering adoption. Preserve blocked cases and make any subsequent
+DEM extraction, unresolved 3–6 hour geographic boundaries, automatic
+GSAM calculation or engineering adoption. Preserve blocked cases and make any subsequent
 engineering decisions explicitly. Existing request-based and standalone
 stages remain supported; advanced spatial/scenario/model workflows are
 Python compositions of those stages rather than a second monolithic CLI.
 
-## GSAM conditional extension (#19)
+## GSAM ordinary preliminary extension (#19)
 
-The GSAM candidate is separate from the bounded GSDM/GTSMR public.3 workflow.
+The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is integrated
+in main for authorised-local use and remains separate from the bounded
+GSDM/GTSMR public.3 workflow.
 Use the authorised-local prepared GSAM profiles and their exact reviewed
 indices. Do not replace the existing public.3 index pins or infer resource
 compatibility from software version numbers.

@@ -7,8 +7,9 @@ Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python AP
 The public data release contains all 20 accepted prepared resources across seven profiles,
 plus a QGIS companion. Bounded GSDM/GTSMR software and installed scientific acceptance
 are complete; site-specific engineering review and adoption are still required.
-Current main includes the subsequent canonical PyRORB namespace correction and
-Windows Python 3.11-only routine CI. No PyPI release. This independent project is
+Current main also includes the canonical PyRORB namespace correction,
+Windows Python 3.11-only routine CI and the accepted ordinary GSAM extension
+for authorised-local use. No PyPI release. This independent project is
 not endorsed by the Bureau of Meteorology (BoM).
 
 ## Scope and current capabilities
@@ -19,7 +20,12 @@ accepted evidence and remaining scientific limits.
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate-plus-area screening, explicit user-supplied factors and batch input.
 - GSDM and GTSMR depth candidates, source-backed applicability, seasonal cases, provisional duration envelopes, and temporal and spatial rainfall distributions.
 - ARR climate scenarios, auditable outputs, editable Word reports, GIS exports and gross rainfall model exports for PyRORB/RORB and TUFLOW.
-- GSAM is a separately qualified extension; WCTas and automated DEM terrain/elevation processing are deferred.
+- Ordinary GSAM preliminary depths, explicit scoped applicability, annual design AVM,
+  modified-TAF spatial distribution and gross exports are accepted for authorised-local
+  use ([qualification and limits](docs/GSAM_QUALIFICATION.md)). The separate GSAM
+  profiles are not part of public.3. Automatic national GSAM, transitions, final envelopes
+  and 12-hour alternatives remain unqualified or conditional. WCTas and automated
+  DEM terrain/elevation processing are deferred.
 
 Coordinate plus area is a screening approximation, not a surveyed catchment.
 PMP is rainfall, not PMF. Calculation success does not imply adoption, loss
@@ -39,8 +45,9 @@ The published dev1 wheel predates the current canonical PyRORB import correction
 for model exports use a checked current-main build as described in
 [release preparation](docs/RELEASE.md) and [model exports](docs/MODEL_EXPORTS.md).
 
-Normal users do not need either source repository, the original BoM archives
-or conversion tools. Once dependencies and the selected prepared profiles are
+Users of the published GSDM/GTSMR workflow do not need either source repository,
+the original BoM archives or conversion tools. GSAM requires the separately
+pinned authorised-local prepared profiles and independently evidenced applicability. Once dependencies and the selected prepared profiles are
 installed, calculations run offline. No automatic latest-pack selection.
 
 For development from a reviewed Toolkit checkout:

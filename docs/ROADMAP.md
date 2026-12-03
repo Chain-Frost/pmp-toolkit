@@ -25,7 +25,7 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 | 14 | #16 | API, CLI and batch | 02–12 as relevant | Complete — bounded workflow; practical extension |
 | 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods | Complete — reporting |
 | 16 | #18 | Rainfall model exports | 10–12, 14 | Complete — consumer integration |
-| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Separate scientific extension — PMP2-F |
+| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Ordinary preliminary GSAM complete — authorised-local; conditional transitions/envelopes and further admission remain |
 | 18 | #20 | Independent verification and release | Relevant admitted WPs | Complete — bounded acceptance and prereleases |
 | Future | #21 | Deferred backlog | Explicit promotion | Deferred |
 | Local | #22 | Settings and private source custody | Owner/local access | Complete — custody/admin |
@@ -49,7 +49,7 @@ No version, tag, asset or PyPI publication without explicit owner approval.
 | B | Practical assessment workflow and engineering examples | Coordinate CLI/workflow with C; provide G with practical inputs and receipts |
 | C | Code simplification | Preserve existing scientific results and public interfaces; coordinate shared files with B/E/F |
 | E | GSDM geographic duration applicability | #54; existing three-hour automatic floor retained until independently qualified |
-| F | GSAM scientific qualification | #19; source-specific qualification and any required Datapack work; not a bounded release gate |
+| F | GSAM scientific qualification | #19; continued as PMP3-B/C/D; ordinary preliminary scope integrated and accepted |
 | G | Real-project engineering acceptance | Pinned wheel/public.3 and manual terrain/elevation inputs; site-specific findings, no private inputs in public Git/CI |
 
 #9 and draft #33 are long-term deferred in full. #21 remains the future
@@ -57,6 +57,18 @@ backlog, including #62 for ARR rare-to-extreme rainfall interpolation.
 Alternative probabilistic PMP-depth estimation is excluded. No standalone GUI.
 See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for live ownership,
 branches, PRs and dependencies rather than a second acceptance register.
+
+## PMP3 GSAM integration
+
+The [bounded integration and acceptance receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
+records merged Toolkit #68 and Datapack #15, final CI and distribution identity.
+PMP3-B/C/D are complete for ordinary evidence-bound preliminary GSAM.
+Retain #19 for conditional WA GSAM–GTSMR and other dual-method applications,
+final-envelope/anchor/12-hour routes and separate source-specific admission.
+The owner-cancelled minor precision investigations are not deferred work.
+The six new prepared GSAM resources remain authorised-local; no new
+commercial or onward-distribution admission is implied. The separately pinned
+GSDM/GTSMR dev2 candidate remains independent of this integration.
 
 ## Cross-repository ownership
 

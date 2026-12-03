@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZipInfo
 import pytest
 
 from pmp_toolkit.core.models import PackReference
+from pmp_toolkit.data import contract
 from pmp_toolkit.data.config import data_root
 from pmp_toolkit.data.contract import (
     BOOTSTRAP_TOOLKIT_VERSION,
@@ -22,7 +23,7 @@ from pmp_toolkit.data.contract import (
     parse_manifest,
     read_json,
 )
-from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.installer import install_pack, verify_installed
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
 
@@ -67,6 +68,10 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
         "signal": [2, 4, 6, 8],
     }
     reference = registry.reference(DATASET)
+    metadata = registry.metadata(DATASET)
+    metadata["source_ids"].clear()
+    assert registry.reference(DATASET) == reference
+    assert registry.metadata(DATASET)["source_ids"] == ["synthetic.samples"]
     assert reference.pack == registry.pack
     assert reference.source_ids == ("synthetic.samples",)
     assert reference.notice_paths == ("notices/synthetic.md",)
@@ -79,6 +84,33 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
     (directory / "resources/signal.json").write_text("{}", encoding="utf-8")
     with pytest.raises(PackError):
         registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value)
+
+
+def test_schema_reuse_preserves_validation(
+    tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trusted, _ = pack
+    document, index = trusted.read()
+    schema = (contract.SCHEMAS / "index-v1.json").read_bytes()
+    schema_path = tmp_path / "index-v1.json"
+    schema_path.write_bytes(schema)
+    monkeypatch.setattr(contract, "SCHEMAS", tmp_path)
+
+    assert contract.parse_index(document) == index
+    assert contract.parse_index(document) == index
+    invalid = {**index, "schema_version": 2}
+    with pytest.raises(PackError, match="index v1"):
+        contract.parse_index(json_bytes(invalid))
+
+    # Cache keys are exact schema bytes, not the schema kind or path.
+    changed = schema.replace(b'"const": 1', b'"const": 2')
+    assert changed != schema
+    schema_path.write_bytes(changed)
+    with pytest.raises(PackError, match="index v1"):
+        contract.parse_index(document)
+
+    schema_path.write_bytes(schema)
+    assert contract.parse_index(document) == index
 
 
 def test_reject_corrupt_archive(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
@@ -128,19 +160,30 @@ def test_concurrent_identical_install(tmp_path: Path, pack: tuple[TrustedIndex, 
     Registry(root, trusted, allow_synthetic=True).verify()
 
 
-def test_reject_incompatible_version(
-    tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def incompatible_version(name: str) -> str:
-        assert name == "pmp-toolkit"
-        return "999.0"
-
-    monkeypatch.setattr("pmp_toolkit.data.installer.version", incompatible_version)
-    index, bundle = pack
+def test_reuse_pack_with_historical_toolkit_version(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    manifest["toolkit_versions"] = ["0.1.0.dev1"]
+    assert version("pmp-toolkit") not in manifest["toolkit_versions"]
+    manifest_bytes = json_bytes(manifest)
+    manifest_path.write_bytes(manifest_bytes)
+    index, bundle = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"
-    with pytest.raises(PackError, match="Incompatible Toolkit"):
-        install_pack(index, bundle, root)
-    assert not (root / "0.1.0-synthetic.1" / "core").exists()
+    directory = install_pack(trusted, bundle, root)
+    assert install_pack(trusted, bundle, root) == directory
+    assert (directory / "manifest.json").read_bytes() == manifest_bytes
+    assert verify_installed(directory, trusted, version("pmp-toolkit")) == manifest
+    registry = Registry(root, trusted, allow_synthetic=True)
+    registry.verify()
+    assert registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value) == {
+        "samples": [1, 2, 3, 4],
+        "signal": [2, 4, 6, 8],
+    }
+    with pytest.raises(IncompatibleResource, match="Incompatible JSON resource"):
+        registry.json_lookup(DATASET, "synthetic.signal-v2", lambda value: value)
 
 
 def test_index_and_receipt_byte_pins(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:

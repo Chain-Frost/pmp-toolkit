@@ -8,11 +8,14 @@ from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
+from zipfile import is_zipfile
 
 import numpy as np
 import pytest
+import rasterio
 import shapely
 from pyogrio.raw import write
+from rasterio.transform import Affine
 from shapely.geometry import LineString, Polygon, box
 
 from pmp_toolkit.cli import main
@@ -30,6 +33,7 @@ from pmp_toolkit.core.models import (
     Season,
     SeasonKind,
 )
+from pmp_toolkit.data.config import read_project_config
 from pmp_toolkit.data.contract import IncompatibleResource, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
@@ -54,9 +58,36 @@ from pmp_toolkit.gis.bom_rules import (
     load_australian_rules,
 )
 from pmp_toolkit.gis.catchments import Polygonal, resolve_catchment, to_area_polygon
-from pmp_toolkit.methods.gtsmr import TABLE_SCHEMA, AreaInterpolation, TableKind, resource_id, standard_durations
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute
-from scripts.synthetic_pack import make_pack, stage_synthetic, stage_synthetic_gsdm
+from pmp_toolkit.methods.gtsmr import (
+    ANNUAL_EPW_ID,
+    DAF_ID,
+    GRID_SCHEMA,
+    TABLE_SCHEMA,
+    TAF_ID,
+    AreaInterpolation,
+    TableKind,
+    resource_id,
+    standard_durations,
+)
+from pmp_toolkit.rainfall.climate import (
+    DepthStage,
+    Evidence,
+    Period,
+    RateChoice,
+    Warming,
+    calculate_assessment_scenario,
+)
+from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
+from pmp_toolkit.rainfall.model_exports import (
+    ParentGrossTarget,
+    design_storm_from_spatial_depths,
+    render_rorb_stm,
+    render_tuflow_csv,
+)
+from pmp_toolkit.rainfall.scenario_data import RATE_ID, load_rates
+from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
+from pmp_toolkit.workflow import CandidateOptions, DepthKind, FactorRoute, StormRequest, assess_polygon, generate_storm
+from scripts.synthetic_pack import make_pack, stage_scenario, stage_synthetic, stage_synthetic_gsdm
 
 ROLES = (
     ZoneRole.COASTAL,
@@ -193,13 +224,15 @@ def _qualification_document(manifest_sha256: str | None, geopackage_sha256: str)
     }
 
 
-def _prepare(tmp_path: Path) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
+def _prepare(
+    tmp_path: Path, *, bundled_rules: bool = False
+) -> tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     root = tmp_path / "installed"
     (tmp_path / "vectors").mkdir()
     (tmp_path / "gsdm").mkdir()
     staged = tmp_path / "vectors" / "staged"
-    _vectors(staged)
+    _vectors(staged, bundled_rules=bundled_rules)
     vectors, vector_index = _install(staged, root)
     staged = tmp_path / "gsdm" / "staged"
     stage_synthetic_gsdm(staged, VERSION)
@@ -484,13 +517,7 @@ def test_installed_qualification_without_sidecar(tmp_path: Path) -> None:
     assert all(case.availability is Availability.NOT_ADMITTED for case in blocked.result.cases)
 
 
-def test_long_duration_transition_dispatch(tmp_path: Path) -> None:
-    # This test installs an extra profile, so do not modify the shared data root.
-    registries, _, document = _prepare(tmp_path / "base")
-    root = registries.resolve(ZONE_ID).root
-    directory = tmp_path / "gtsmr"
-    directory.mkdir()
-    staged = directory / "staged"
+def _stage_coastal_table(staged: Path) -> None:
     stage_synthetic(staged, VERSION, profile="gtsmr")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
@@ -518,6 +545,16 @@ def test_long_duration_transition_dispatch(tmp_path: Path) -> None:
     (staged / item["path"]).write_bytes(json_bytes(payload))
     manifest["files"][item["path"]] = file_digest(staged / item["path"])
     manifest_path.write_bytes(json_bytes(manifest))
+
+
+def test_long_duration_transition_dispatch(tmp_path: Path) -> None:
+    # This test installs an extra profile, so do not modify the shared data root.
+    registries, _, document = _prepare(tmp_path / "base")
+    root = registries.resolve(ZONE_ID).root
+    directory = tmp_path / "gtsmr"
+    directory.mkdir()
+    staged = directory / "staged"
+    _stage_coastal_table(staged)
     numeric, _ = _install(staged, root)
     selected = RegistrySet((registries.resolve(ZONE_ID), numeric))
     request = AssessmentRequest(
@@ -601,3 +638,288 @@ def test_dispatch_and_cli(
     output = json.loads(capsys.readouterr().out)
     assert output["kind"] == "australian_rule_assessment"
     assert output["run"]["result"]["cases"][0]["calculation"] == "computed"
+
+
+def _native_project(tmp_path: Path) -> tuple[Path, RegistrySet]:
+    """Small invented native inputs; exercise the actual installed-rule and factor path."""
+    registries, indices, _ = _prepare(tmp_path / "base", bundled_rules=True)
+    root = registries.resolve(ZONE_ID).root
+    staged = tmp_path / "spatial" / "staged"
+    staged.parent.mkdir()
+    stage_synthetic(staged, VERSION, profile="spatial")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    template = manifest["resources"].pop()
+    (staged / template["path"]).unlink()
+    del manifest["files"][template["path"]]
+    taf = np.ones((8, 8), dtype=np.float64)
+    taf[4:] = 1.5
+    for identifier, units, grid in (
+        (ANNUAL_EPW_ID, "mm", np.full((8, 8), 104.5)),
+        (DAF_ID, "dimensionless", np.full((8, 8), 0.8)),
+        (TAF_ID, "dimensionless", taf),
+    ):
+        path = f"resources/{identifier}.tif"
+        item = template.copy()
+        item.update(id=identifier, path=path, units=units, schema=GRID_SCHEMA, format="geotiff", crs="EPSG:4283")
+        manifest["resources"].append(item)
+        with rasterio.open(
+            staged / path,
+            "w",
+            driver="GTiff",
+            width=8,
+            height=8,
+            count=1,
+            dtype="float64",
+            crs="EPSG:4283",
+            transform=Affine(0.005, 0, 140.49, 0, -0.005, -30.97),
+            nodata=-9999,
+        ) as dataset:
+            dataset.write(grid, 1)
+        manifest["files"][path] = file_digest(staged / path)
+    manifest_path.write_bytes(json_bytes(manifest))
+    _, spatial_index = _install(staged, root)
+
+    staged = tmp_path / "gtsmr" / "staged"
+    staged.parent.mkdir()
+    _stage_coastal_table(staged)
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0].copy()
+    path = "resources/temporal.json"
+    item.update(id="gtsmr.temporal.coastal", schema="pmp.temporal-v1", path=path, units="dimensionless")
+    manifest["resources"].append(item)
+    (staged / path).write_bytes(
+        json_bytes(
+            {
+                "method": "gtsmr",
+                "zone": "coastal",
+                "groups": [
+                    {
+                        "season": "annual",
+                        "duration_seconds": 86400,
+                        "standard_areas_km2": [10],
+                        "patterns": [
+                            {
+                                "pattern_id": "fixture",
+                                "kind": "individual",
+                                "standard_area_km2": 10,
+                                "source_duration_seconds": 86400,
+                                "source_locator": "invented",
+                                "time_fractions": [0, 0.25, 0.5, 0.75, 1],
+                                "cumulative_fractions": [0, 0.25, 0.25, 0.75, 1],
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    manifest["files"][path] = file_digest(staged / path)
+    manifest_path.write_bytes(json_bytes(manifest))
+    _, tropical_index = _install(staged, root)
+
+    staged = tmp_path / "scenario" / "staged"
+    staged.parent.mkdir()
+    stage_scenario(staged, VERSION)
+    _, scenario_index = _install(staged, root)
+    config = tmp_path / "project.json"
+    config.write_bytes(
+        json_bytes(
+            {
+                "schema_version": 1,
+                "data_root": str(root.relative_to(tmp_path)),
+                "indices": [
+                    {"path": str(index.path.relative_to(tmp_path)), "sha256": index.sha256}
+                    for index in (*indices, spatial_index, tropical_index, scenario_index)
+                ],
+            }
+        )
+    )
+    return config, read_project_config(config).open_registries(allow_synthetic=True)
+
+
+def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config, registries = _native_project(tmp_path)
+    # Node the parent on the common source boundary before projection.
+    parent = Polygon(
+        [
+            (140.50, -30.98),
+            (140.52, -30.98),
+            (140.52, -30.991),
+            (140.52, -31),
+            (140.50, -31),
+            (140.50, -30.991),
+        ]
+    )
+    gpkg = tmp_path / "site.gpkg"
+    shp = tmp_path / "site.shp"
+    for path, driver in ((gpkg, "GPKG"), (shp, "ESRI Shapefile")):
+        write(
+            path,
+            shapely.to_wkb((parent,)),
+            [np.array(["site"], dtype=object)],
+            ["site_id"],
+            driver=driver,
+            geometry_type="Polygon",
+            crs="EPSG:4283",
+        )
+    # Independent calls reuse one verified project selection; neither adopts a depth.
+    for path in (gpkg, shp):
+        run = assess_polygon(
+            path,
+            registries,
+            methods=(Method.GSDM,),
+            seasons=(ANNUAL,),
+            durations_s=(3600, 7200),
+            mean_elevation_m=1200,
+            smooth_fraction=0.6,
+            rough_fraction=0.4,
+            area_evidence="invented polygon",
+            input_evidence="invented factors",
+        )
+        (case,) = run.result.cases
+        assert case.calculation is CalculationStatus.COMPUTED
+        assert len(case.depths) == 2
+        assert all(depth.adopted_mm is None for depth in case.depths)
+        ((_, candidate),) = run.candidates
+        assert all(depth.raw_maf == depth.raw_eaf == 1 for depth in candidate.gsdm)
+        assert {resource.resource_id for resource in case.resources} >= {RULE_ID, ANNUAL_EPW_ID}
+        assert run == assess_australian(
+            run.result.request,
+            registries,
+            default_options=CandidateOptions(FactorRoute.NATIVE, "invented polygon"),
+        )
+
+    eligibility = assess_polygon(gpkg, registries, methods=(Method.GSDM,), seasons=(ANNUAL,), durations_s=(7200,))
+    assert eligibility.result.cases[0].applicability is Applicability.APPLICABLE
+    assert not eligibility.result.cases[0].depths
+    assert not eligibility.candidates
+
+    blocked = assess_polygon(
+        gpkg,
+        registries,
+        methods=(Method.GSDM,),
+        seasons=(ANNUAL,),
+        durations_s=(7200,),
+        eaf=1,
+        area_evidence="invented polygon",
+        input_evidence="invented factors",
+    )
+    assert blocked.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert not blocked.result.cases[0].depths
+    assert any("Terrain fractions required" in d.message for d in blocked.result.cases[0].diagnostics)
+    with pytest.raises(ValueError, match="Explicit evidence"):
+        assess_polygon(gpkg, registries, area_evidence="invented polygon", eaf=1)
+
+    report = tmp_path / "assessment.docx"
+    canonical = tmp_path / "assessment.json"
+    args = [
+        "assess-polygon",
+        str(gpkg),
+        "--config",
+        str(config),
+        "--allow-synthetic",
+        "--method",
+        "gsdm",
+        "--season",
+        "annual",
+        "--duration-s",
+        "3600",
+        "--area-evidence",
+        "invented polygon",
+        "--eaf",
+        "1",
+        "--input-evidence",
+        "invented factors",
+        "--report-docx",
+        str(report),
+        "--result-json",
+        str(canonical),
+    ]
+    assert main(args) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["kind"] == "australian_rule_assessment"
+    assert is_zipfile(report)
+    result = result_from_json(canonical.read_text(encoding="utf-8"))
+    assert result.cases[0].calculation is CalculationStatus.COMPUTED
+    assert result.cases[0].depths[0].adopted_mm is None
+
+    long_run = assess_polygon(
+        gpkg,
+        registries,
+        area_evidence="invented polygon",
+        methods=(Method.GTSMR,),
+        seasons=(ANNUAL,),
+        durations_s=(86400,),
+    )
+    case = next(case for case in long_run.result.cases if case.zone_id == "coastal")
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert len(case.depths) == 1
+    baseline = Period(1961, 1990)
+    evidence = Evidence("invented evidence", "test")
+    scenario = calculate_assessment_scenario(
+        long_run.result,
+        case.case_id,
+        DepthStage.ADJUSTED,
+        baseline,
+        evidence,
+        Warming("invented scenario", 2, baseline, 0, evidence),
+        load_rates(registries.resolve(RATE_ID)),
+        RateChoice.CENTRAL,
+        development_only=True,
+    )
+    (projection,) = scenario.depths
+    historical_depth = case.depths[0].adjusted_mm
+    assert historical_depth is not None
+    assert projection.depth_mm == pytest.approx(historical_depth * 1.08**2)
+    spatial = distribute_from_registry(
+        registries,
+        SelectedGrossDepth(86400, projection.depth_mm, "invented selected depth", "invented scenario"),
+        catchment_wkt=parent.wkt,
+        subareas=(
+            ("north", box(140.50, -30.991, 140.52, -30.98).wkt),
+            ("south", box(140.50, -31, 140.52, -30.991).wkt),
+        ),
+        crs="EPSG:4283",
+        normalization_reference="invented explicit normalization",
+    )
+    target = ParentGrossTarget(
+        "invented event",
+        "scenario",
+        "invented selected depth",
+        86400,
+        long_run.catchment.area_km2,
+        projection.depth_mm,
+    )
+    temporal = generate_storm(
+        StormRequest(
+            Method.GTSMR,
+            SeasonKind.ANNUAL,
+            target.area_km2,
+            86400,
+            21600,
+            target.gross_depth_mm,
+            "fixture",
+            DepthKind.SCENARIO,
+            target.depth_reference,
+            "invented eligibility",
+            "coastal",
+        ),
+        registries,
+    )
+    storm = design_storm_from_spatial_depths(
+        parent=target,
+        subareas=spatial.gross_subareas,
+        selection=temporal.series.selection,
+        timestep_seconds=21600,
+    )
+    assert storm.parent_target_verified
+    expected = target.area_km2 * target.gross_depth_mm * 1000
+    assert storm.total_volume_m3 == pytest.approx(expected, rel=1e-12)
+    assert storm.interval_volumes_m3 == pytest.approx((expected / 4, 0, expected / 2, expected / 4), rel=1e-12)
+    write_gtsmr_geopackage(spatial, tmp_path / "rainfall.gpkg", event_reference=target.event_id)
+    render_rorb_stm(storm, ("north", "south"), 200, title="Synthetic workflow").write_stm(tmp_path / "event.stm")
+    render_tuflow_csv(storm, (("north", "Rain_N"), ("south", "Rain_S"))).write_csv(tmp_path / "rainfall.csv")
+    for name in ("rainfall.gpkg", "event.stm", "rainfall.csv"):
+        assert (tmp_path / name).stat().st_size > 0

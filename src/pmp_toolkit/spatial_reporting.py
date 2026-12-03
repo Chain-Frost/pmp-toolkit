@@ -1,7 +1,5 @@
 """Auditable spatial reports and optional GIS output; no rainfall calculation."""
 
-import csv
-import io
 import json
 import shutil
 import tempfile
@@ -10,7 +8,7 @@ from math import isfinite
 from pathlib import Path
 
 from pmp_toolkit.rainfall.gtsmr_spatial import GTSMRSpatialResult, NativeTAFDistribution, NativeTAFReceipt
-from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable
+from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,9 +133,7 @@ def gtsmr_spatial_report_data(
         sort_keys=True,
         separators=(",", ":"),
     )
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(
+    subareas_csv = report_csv(
         (
             "event_reference",
             "duration_s",
@@ -153,28 +149,28 @@ def gtsmr_spatial_report_data(
             "normalized_depth_mm",
             "normalized_volume_m3",
             "normalization_reference",
-        )
-    )
-    writer.writerows(
+        ),
         (
-            event_reference,
-            selected.duration_s,
-            selected.depth_reference,
-            selected.scenario_reference,
-            geometry_ids.get(row.identifier),
-            row.identifier,
-            row.area_km2,
-            row.taf_mean,
-            row.raw_multiplier,
-            row.raw_depth_mm,
-            row.raw_volume_m3,
-            row.normalized_depth_mm,
-            row.normalized_volume_m3,
-            distribution.normalization_reference,
-        )
-        for row in distribution.subareas
+            (
+                event_reference,
+                selected.duration_s,
+                selected.depth_reference,
+                selected.scenario_reference,
+                geometry_ids.get(row.identifier),
+                row.identifier,
+                row.area_km2,
+                row.taf_mean,
+                row.raw_multiplier,
+                row.raw_depth_mm,
+                row.raw_volume_m3,
+                row.normalized_depth_mm,
+                row.normalized_volume_m3,
+                distribution.normalization_reference,
+            )
+            for row in distribution.subareas
+        ),
     )
-    return GtsmrSpatialReport(result, appendix, manifest + "\n", stream.getvalue())
+    return GtsmrSpatialReport(result, appendix, manifest + "\n", subareas_csv)
 
 
 # GDAL/pyogrio and Shapely have incomplete type information.

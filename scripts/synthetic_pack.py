@@ -322,6 +322,12 @@ def main() -> None:
         work = Path(directory)
         staged = work / "staged"
         stage_synthetic(staged, "0.1.0-synthetic.1")
+        # Exercise an unchanged v1 manifest from an earlier software version.
+        manifest_path = staged / "manifest.json"
+        manifest = parse_manifest(manifest_path.read_bytes())
+        manifest["toolkit_versions"] = ["0.1.0.dev1"]
+        assert TOOLKIT_VERSION not in manifest["toolkit_versions"]
+        manifest_path.write_bytes(json_bytes(manifest))
         index, bundle = make_pack(staged, work)
         trusted = TrustedIndex(index, file_digest(index)["sha256"])
         root = work / "installed"
@@ -344,7 +350,7 @@ def main() -> None:
         }
         assert registry.reference(DATASET).pack == registry.pack
         assert "Fictional" in registry.notice("notices/synthetic.md")
-        print("Verified synthetic pack in installed wheel")
+        print("Verified synthetic pack with historical Toolkit version metadata in installed wheel")
         gsdm_work = work / "gsdm"
         gsdm_work.mkdir()
         staged = gsdm_work / "staged"

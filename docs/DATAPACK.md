@@ -18,7 +18,7 @@ The optional checkout is development-only. Normal Toolkit CI need not initialize
 
 ## Installation and replay
 
-A v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
+A v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
 
 Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) implements
 explicit install from an exact version-pinned prepared artifact, verification
@@ -26,7 +26,11 @@ during extraction, atomic activation under a durable data root and explicit
 missing/incompatible resource results. #16 supplies install, update, verify,
 status and source lookup commands. Versions coexist for exact replay. The
 registry never silently chooses a latest profile or reads original source formats.
-Network acquisition is a separate user action.
+Network acquisition is a separate user action. Obtain current Toolkit and Datapack
+releases independently. Current Toolkit checks the envelope and required resource
+schemas/formats, not membership of the running distribution version in the manifest's
+legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
+software-only updates do not require new data assets.
 
 ## Install public.3
 

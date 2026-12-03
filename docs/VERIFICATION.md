@@ -1,6 +1,6 @@
 # Scientific and software verification
 
-No engineering-qualified calculation is currently advertised. See [current capability status](STATUS.md) and the single [independent acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolkit/issues/20); existing private diagnostic replays are evidence, not an adopted result. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
+Bounded GSDM/GTSMR scientific and installed-wheel acceptance is complete for the published baseline; see [current capability status](STATUS.md) and the [#20 disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764). It does not establish site-specific engineering adoption. Retain prior evidence and independently qualify affected changes; do not repeat completed historical campaigns without a material reason. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
 
 | Capability | Reference/acceptance |
 |---|---|

@@ -4,24 +4,76 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
-## Accepted baseline and retained evidence
+## Published baseline and current candidate
 
-The software baseline is Toolkit `0e5d23a02018610be1a1d8fc3641e1760d2fd764`, tree
-`ac68945f39ba95e983147a27acac2da2ae87e969`, with [main CI 5/5](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/46343498266)
-and [independent review](https://github.com/Chain-Frost/pmp-toolkit/pull/55#issuecomment-7267380243).
-Datapack main `ef694013d6a346d6a424ed25d23b796a9a6060d6`
-passed [main CI](https://github.com/Chain-Frost/pmp-datapack/actions/runs/46341870613).
-The actual owner-local transport tooling remains
-`485f58d04c64ad50803baf58268a0d14c1c7742a`.
-The [owner authorised proceeding with a bounded release](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7267420871);
-the normal qualification and source-specific rights gates remain mandatory.
+- [Toolkit v0.1.0.dev1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1): immutable software-only prerelease at
+  `18148f454a55a5aa3db7353ac431597480efe0e3`, tree
+  `61bc40c25a9a873a89c43ef874ee34c81606a424`. Bounded scientific and installed
+  acceptance passed on Windows 3.11.16/3.14.6; see [#20 receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817)
+  and [coordinator disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764).
+- [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3): immutable prerelease at
+  `ef694013d6a346d6a424ed25d23b796a9a6060d6`, all 20 unchanged sealed dist.3
+  payloads/seven profiles plus QGIS companion. [Final receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904);
+  #3/#20/#28 and Datapack #11 closed. No remaining rights holdback for this
+  admitted selection; consult each delivered notice. Do not rebuild or republish it.
+- Current main checkpoint (3 December 2026): Toolkit `1cfa7a9465709c11464b83ff8415cf9dbcfb66ba`, tree
+  `7a8a77e966be4975b10d6f1637cf9e6ab70cba05`, [successful Windows 3.11 main CI](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/46913478583) and
+  [retained checked artifact](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/46913478583/artifacts/15623571998) (outer archive SHA-256
+  `56d359a908cc3311141fb7812ddaa4c94f148ca298dad6e90213ccd6f3e37b6e`,
+  expires 1 January 2027 unless retained separately); Datapack
+  `ed04ed96e2691bb3900bd2549b25ee532fee6119`, [CI](https://github.com/Chain-Frost/pmp-datapack/actions/runs/46913479345).
+  The current checked build includes #59's canonical PyRORB namespace correction
+  and #61's CI/test changes. It is not the already published dev1 wheel.
+  Its distribution metadata still reports 0.1.0.dev1, compatible with the
+  existing tested-version contract. Do not overwrite the immutable tag or
+  misidentify the two different builds. A distinct publication version and
+  compatible profile declaration require an explicit decision.
 
-The existing immutable `0.1.0-local.dist.3` has 20 resources/seven profiles,
-with the 19 dist.2 payloads unchanged.
-Use the [dist.3 receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/28#issuecomment-7266857466)
-and [exact integrated handoff](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7267401108).
-Do not rebuild donor assets, repeat Word/QGIS or historical numerical
-campaigns, or move restricted inputs into public Git or hosted CI.
+  The retained main-push artifact was downloaded and independently rehashed;
+  its build receipt identifies the source, tree and Windows 3.11.9 run above.
+  All 47 package members match between the wheel and sdist. The exact identities
+  below apply to this checkpoint, not later PR or final integration artifacts.
+
+  | Artifact | Bytes | SHA-256 |
+  |---|---:|---|
+  | `pmp_toolkit-0.1.0.dev1-py3-none-any.whl` | 159390 | `99993c2869ab52375244fa77f7302a764da1d9ad33afd114ddfd5d15df0b1ce3` |
+  | `pmp_toolkit-0.1.0.dev1.tar.gz` | 131254 | `afdff1c913f8d34f2bfb0f1ee5e8891f6e6c3940c3bf74470689cfd12b4bad4b` |
+  | `build-receipt.json` | 5153 | `b1ac103783d4d8e22f53c8957434b4d6c845ccb8c8fbfbe7ad13351c14b382d7` |
+
+## Install the published preview
+
+Download [the wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev1/pmp_toolkit-0.1.0.dev1-py3-none-any.whl)
+and verify its SHA-256 against the [independently recorded acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817):
+`94d7a52af3c5183af3edb9a53a84c3ee925474e94cd4d782332b04970dd0b09e`.
+For example, in PowerShell:
+
+```powershell
+$wheel = "pmp_toolkit-0.1.0.dev1-py3-none-any.whl"
+$expected = "94d7a52af3c5183af3edb9a53a84c3ee925474e94cd4d782332b04970dd0b09e"
+if ((Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+    throw "Unexpected wheel digest"
+}
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install "./${wheel}[gis,reports,plots]"
+pmp-toolkit --version
+```
+
+Use an appropriate Python 3.11–3.14 interpreter for the virtual environment.
+The base wheel needs jsonschema and packaging; GIS, Word reports, plots and
+model exports are optional extras. Prepare compatible dependency wheels in
+advance for an offline installation (see [Contributing](../CONTRIBUTING.md));
+use pip's `--no-index --find-links wheelhouse` with the verified wheel.
+The published wheel predates the canonical `pyrorb` namespace change.
+For current model-export interoperability use the checked current-main wheel
+with the `models` extra in a separate environment, not an in-place same-version
+upgrade. Current source declares bare `pyrorb` and rejects unsupported APIs
+or versions below 26.11.30.1 at export time. See [model exports](MODEL_EXPORTS.md).
+
+Install [public.3 prepared profiles](DATAPACK.md#install-public3) independently;
+normal calculation is offline. No Datapack checkout or source conversions.
+The same procedure applies to a compatible checked candidate, provided the
+wheel identity and profile compatibility are verified.
 
 ## Obtain a checked software distribution
 
@@ -53,40 +105,42 @@ Only the public source distribution members already checked by
    identity and compare package members; requalify the affected gate.
    Reuse earlier evidence where its identities and scope still apply.
 
-## Outstanding local-data gates
+## Remaining candidate gates
 
-- Independently compare the exact original/revised applicability JSON,
-  bound manifest and provenance in #25. The 5 km screen is a conservative
-  project review distance, not measured positional accuracy; retain the
-  three-hour automatic GSDM floor and exact coverage/area/season limits.
-- Complete the [single bounded installed replay](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7267401108):
-  eligible short and long cases, representative geographic refusal,
-  normalized unequal-area TAF independent parent target, one supported
-  scenario, canonical report/machine results and RORB/TUFLOW consumption;
-  nonclosing raw design route must refuse. Preserve existing discrepancies.
-- For public data, make a separate immutable rights-admitted version, not
-  a renamed owner-local dist.3. Exclude climate-projection unless its
-  specific terms are cleared; at most 19 resources in six profiles if
-  every remaining resource is admitted. Use the existing Datapack
-  [distribution acceptance procedure](https://github.com/Chain-Frost/pmp-datapack/blob/ef694013d6a346d6a424ed25d23b796a9a6060d6/docs/DISTRIBUTION_ACCEPTANCE.md)
-  and verify actual delivered notices, source links, transformation records
-  and archive/index identities. No original archives or private fixtures.
+The previous local-data scientific and public-admission gates have passed
+for the published bounded selection. Do not repeat the historical campaigns
+or re-open their completed issues. Preserve the accepted 5 km project screen
+(unknown source positional error), three-hour automatic GSDM floor, supported
+area/season/duration limits, known discrepancies and review-required outputs.
+For the next software build, independently review the affected changes,
+verify exact wheel/sdist identities, package contents, dependency compatibility
+and applicable installed checks, and record the new candidate under #1.
+Use targeted real-project workflow evidence from PMP2-G where available;
+site-specific adoption is not blanket software certification. #54 and #19
+are separate extension tracks, not a gate for bounded GSDM/GTSMR release.
+
+The manifest v1 contract uses explicit tested Toolkit distribution versions.
+Public.3 was checked with 0.1.0.dev1. Before selecting a distinct software
+publication version, verify the compatibility policy and agree a supported
+way forward with Datapack; do not silently bypass the contract or mutate
+existing indices/manifests. No new Datapack release is authorised by this procedure.
 
 ## Publication checklist
 
 Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The current development version remains `0.1.0.dev1`; this procedure does
-not select the release number or change the package metadata.
+The current development version remains `0.1.0.dev1`, already used by the
+immutable preview; this procedure does not allocate a new release version or
+change package metadata. Publication of any new version requires owner approval.
 
 Check repository rulesets and immutable-release settings through an
-authorised administration path. Toolkit's main ruleset is not tag
-protection. Use the already established Datapack model as the reference:
-separate `refs/tags/v*` creation restriction with narrowly scoped owner
-authority, and immutable version tags (no update/deletion/non-fast-forward
-or bypass). Datapack rulesets 28281885 and 28281884 were verified active
-at the baseline; re-read both repositories before publication. Do not
+authorised administration path. Both repositories have active main and tag rulesets (Toolkit 28281478,
+28392532, 28392533; Datapack 28281882, 28281885, 28281884). The owner
+previously enabled immutable releases in both repositories. Re-read the
+actual settings and tag safeguards before any new publication. Require
+owner-only version-tag creation and immutable tags with no update/deletion
+or bypass. Do not
 bypass branch or tag protections.
 
 The authorised release custodian prepares a draft release for the exact

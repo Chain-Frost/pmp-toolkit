@@ -194,5 +194,6 @@ development prerelease, downloads the attachments again and verifies their
 identities. It refuses to replace an existing release or tag. It cannot
 publish, change tag protections or upload to PyPI. The owner must still
 review the receipts, immutable-release settings and protected-tag target
-before publication. Record the run and draft disposition under #1/#73.
+before publication. The main-dispatch job records the passing acceptance and,
+when requested, verified unpublished draft under #1 automatically.
 Site-specific private acceptance remains separate.

@@ -72,21 +72,23 @@ jobs:
           retention-days: 90
 
   draft:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.prepare_draft
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Stage and verify an unpublished draft
+      - name: Record acceptance and optionally stage an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
+          PREPARE_DRAFT: ${{ inputs.prepare_draft }}
         run: python .github/scripts/release_acceptance.py draft release-work

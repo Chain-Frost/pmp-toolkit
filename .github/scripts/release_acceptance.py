@@ -506,6 +506,7 @@ def draft(root: Path) -> None:
             and build["artifact_sha256"] == os.environ["ARTIFACT_SHA256"],
             "Acceptance does not match requested release",
         )
+        accepted = []
         for minor in ("3.11", "3.14"):
             receipt = json.loads(archive.read(f"receipts/{minor}/acceptance.json"))
             require(
@@ -516,6 +517,7 @@ def draft(root: Path) -> None:
                 and receipt["release_files"] == build["release_files"],
                 f"Missing matching Windows {minor} acceptance",
             )
+            accepted.append(receipt)
         stage = root / "stage"
         stage.mkdir()
         for record in build["release_files"]:
@@ -528,6 +530,39 @@ def draft(root: Path) -> None:
             (stage / name).write_bytes(archive.read(f"stage/{name}"))
             verify_file(stage / name, record["bytes"], record["sha256"])
     require(len(list(stage.iterdir())) == 4, "Expected four release files")
+    report = [
+        f"## Automated release acceptance — {build['version']}",
+        "",
+        f"Exact candidate: {build['source_commit']}",
+        f"Checked build: https://github.com/{REPO}/actions/runs/{build['build_run_id']}",
+        f"Acceptance and retained environment/command receipts: https://github.com/{REPO}/actions/runs/{run_id}",
+        f"Outer build ZIP SHA-256: {build['artifact_sha256']}",
+        "",
+        "All seven public.3 profiles and 20 resources verified on both interpreters.",
+        "Independent invented GSDM polygon and blocked missing-input control passed; no engineering adoption.",
+        "",
+        "| Python | Platform | Adjusted depth (mm) | Preliminary rounded (mm) |",
+        "|---|---|---:|---:|",
+    ]
+    for receipt in accepted:
+        depth = receipt["actual_depth"]
+        report.append(
+            f"| {receipt['python']} | {receipt['platform']} | "
+            f"{depth['adjusted_mm']:.12g} | {depth['preliminary_rounded_mm']} |"
+        )
+    report.extend(["", "Verified release files (SHA-256):"])
+    report.extend(f"- {item['filename']}: {item['sha256']}" for item in build["release_files"])
+    report.extend(["", "Publication remains an owner decision."])
+    # Record the passing acceptance even if the optional draft step later fails.
+    comment = json.loads(
+        subprocess.check_output(
+            ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(report)]
+        )
+    )
+    print(f"Acceptance receipt: {comment['html_url']}")
+    if os.environ["PREPARE_DRAFT"] != "true":
+        return
+
     tag = f"v{build['version']}"
     require(bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", tag)), "Only development previews are supported")
     require(not api(f"repos/{REPO}/git/matching-refs/tags/{tag}"), "Version tag already exists")
@@ -588,6 +623,20 @@ def draft(root: Path) -> None:
     for record in build["release_files"]:
         verify_file(downloaded / record["filename"], record["bytes"], record["sha256"])
     print(f"Verified unpublished draft: {release['url']}")
+    report.extend(["", f"Verified unpublished draft: {release['url']}"])
+    subprocess.run(
+        [
+            "gh",
+            "api",
+            "--method",
+            "PATCH",
+            f"repos/{REPO}/issues/comments/{comment['id']}",
+            "-f",
+            "body=" + "\n".join(report),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
 
 
 if __name__ == "__main__":

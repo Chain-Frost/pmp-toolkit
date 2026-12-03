@@ -78,8 +78,14 @@ from pmp_toolkit.rainfall.climate import (
     calculate_assessment_scenario,
 )
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
-from pmp_toolkit.rainfall.model_exports import ParentGrossTarget, design_storm_from_spatial_depths
+from pmp_toolkit.rainfall.model_exports import (
+    ParentGrossTarget,
+    design_storm_from_spatial_depths,
+    render_rorb_stm,
+    render_tuflow_csv,
+)
 from pmp_toolkit.rainfall.scenario_data import RATE_ID, load_rates
+from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
 from pmp_toolkit.workflow import CandidateOptions, DepthKind, FactorRoute, StormRequest, assess_polygon, generate_storm
 from scripts.synthetic_pack import make_pack, stage_scenario, stage_synthetic, stage_synthetic_gsdm
 
@@ -750,6 +756,13 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
             default_options=CandidateOptions(FactorRoute.NATIVE, "invented polygon"),
         )
 
+    eligibility = assess_polygon(
+        gpkg, registries, methods=(Method.GSDM,), seasons=(ANNUAL,), durations_s=(7200,)
+    )
+    assert eligibility.result.cases[0].applicability is Applicability.APPLICABLE
+    assert not eligibility.result.cases[0].depths
+    assert not eligibility.candidates
+
     blocked = assess_polygon(
         gpkg,
         registries,
@@ -843,7 +856,7 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         "scenario",
         "invented selected depth",
         86400,
-        spatial.catchment.geometry.area_km2,
+        long_run.catchment.area_km2,
         projection.depth_mm,
     )
     temporal = generate_storm(
@@ -872,3 +885,8 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
     expected = target.area_km2 * target.gross_depth_mm * 1000
     assert storm.total_volume_m3 == pytest.approx(expected, rel=1e-12)
     assert storm.interval_volumes_m3 == pytest.approx((expected / 4, 0, expected / 2, expected / 4), rel=1e-12)
+    write_gtsmr_geopackage(spatial, tmp_path / "rainfall.gpkg", event_reference=target.event_id)
+    render_rorb_stm(storm, ("north", "south"), 200, title="Synthetic workflow").write_stm(tmp_path / "event.stm")
+    render_tuflow_csv(storm, (("north", "Rain_N"), ("south", "Rain_S"))).write_csv(tmp_path / "rainfall.csv")
+    for name in ("rainfall.gpkg", "event.stm", "rainfall.csv"):
+        assert (tmp_path / name).stat().st_size > 0

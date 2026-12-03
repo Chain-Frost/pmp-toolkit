@@ -160,6 +160,7 @@ selection. No missing short-duration anchor is invented.
 ```python
 from pmp_toolkit.workflow import fit_candidate_envelope
 
+
 def envelope_for(long_run, short_run, long_case_id, short_case_id, eligibility_reference):
     return fit_candidate_envelope(
         dict(long_run.candidates)[long_case_id],
@@ -188,9 +189,15 @@ periods below make the offset zero. For other periods follow
 
 ```python
 from pmp_toolkit.rainfall.climate import (
-    DepthStage, Evidence, Period, RateChoice, Warming, calculate_assessment_scenario,
+    DepthStage,
+    Evidence,
+    Period,
+    RateChoice,
+    Warming,
+    calculate_assessment_scenario,
 )
 from pmp_toolkit.rainfall.scenario_data import RATE_ID, load_rates
+
 
 def climate_example(long_run, case_id):
     baseline = Period(1961, 1990)
@@ -201,7 +208,10 @@ def climate_example(long_run, case_id):
         baseline,
         Evidence("Illustrative historical baseline", "example only"),
         Warming(
-            "example-2C", 2, baseline, 0,
+            "example-2C",
+            2,
+            baseline,
+            0,
             Evidence("Illustrative warming input", "example only"),
         ),
         load_rates(registries.resolve(RATE_ID)),
@@ -231,14 +241,18 @@ selected. Common boundary vertices and exact partition coverage are required.
 ```python
 from pyproj import CRS
 
-from pmp_toolkit.core.models import VectorCatchment
+from pmp_toolkit.core.models import Applicability, VectorCatchment
 from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import (
-    ParentGrossTarget, design_storm_from_spatial_depths, render_rorb_stm, render_tuflow_csv,
+    ParentGrossTarget,
+    design_storm_from_spatial_depths,
+    render_rorb_stm,
+    render_tuflow_csv,
 )
 from pmp_toolkit.rainfall.temporal import load_pattern
 from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
+
 
 def native_wkt(receipt):
     if receipt.source_geometry is None or receipt.source_crs_wkt is None:
@@ -247,22 +261,45 @@ def native_wkt(receipt):
         raise ValueError("This example requires native GDA94 geometry; do not relabel")
     return receipt.source_geometry.wkt
 
+
 def partition_storm(
-    long_run, case_id, selected, depth_kind, pattern_id, eligibility_reference,
-    normalization_reference, *, timestep_seconds=900,
+    long_run,
+    case_id,
+    selected,
+    depth_kind,
+    pattern_id,
+    eligibility_reference,
+    normalization_reference,
+    *,
+    timestep_seconds=900,
 ):
     case = next(case for case in long_run.result.cases if case.case_id == case_id)
-    if case.calculation is not CalculationStatus.COMPUTED or case.zone_id is None:
+    if (
+        case.method is not Method.GTSMR
+        or case.applicability is not Applicability.APPLICABLE
+        or case.calculation is not CalculationStatus.COMPUTED
+        or case.zone_id is None
+    ):
         raise ValueError("Select a complete applicable GTSMR case")
+    if selected.duration_s not in {depth.duration_s for depth in case.depths}:
+        raise ValueError("Select a duration present in the assessment")
     if not eligibility_reference.strip():
         raise ValueError("Explicit eligibility reference required")
     parent = resolve_catchment(long_run.result.request.catchment)
     if parent.geometry_sha256 != long_run.catchment.geometry_sha256:
         raise ValueError("Parent geometry has changed since the assessment")
     children = tuple(
-        (identifier, resolve_catchment(VectorCatchment(
-            "subcatchments.gpkg", "subcatchments", "subarea_id", (identifier,),
-        )))
+        (
+            identifier,
+            resolve_catchment(
+                VectorCatchment(
+                    "subcatchments.gpkg",
+                    "subcatchments",
+                    "subarea_id",
+                    (identifier,),
+                )
+            ),
+        )
         for identifier in ("north", "south")
     )
     distribution = distribute_from_registry(
@@ -284,8 +321,12 @@ def partition_storm(
     )
     # Independently selected parent: not the sum of distributed subarea rainfall.
     target = ParentGrossTarget(
-        "event-1", depth_kind, selected.depth_reference,
-        selected.duration_s, parent.area_km2, selected.gross_depth_mm,
+        "event-1",
+        depth_kind,
+        selected.depth_reference,
+        selected.duration_s,
+        parent.area_km2,
+        selected.gross_depth_mm,
     )
     storm = design_storm_from_spatial_depths(
         parent=target,
@@ -295,9 +336,12 @@ def partition_storm(
     )
     return distribution, storm
 
+
 def publish_gross_storm(distribution, storm, event_reference, model_order, columns):
     write_gtsmr_geopackage(
-        distribution, Path("rainfall.gpkg"), event_reference=event_reference,
+        distribution,
+        Path("rainfall.gpkg"),
+        event_reference=event_reference,
     )
     render_rorb_stm(storm, model_order, 200, title="PMP gross rainfall").write_stm(Path("event.stm"))
     render_tuflow_csv(storm, columns).write_csv(Path("rainfall.csv"))
@@ -337,10 +381,14 @@ area, not a reprojected display area, for spatial volume and temporal exports.
 ```python
 from pmp_toolkit.methods.gsdm.dda import RESOURCE_ID, load_dda
 from pmp_toolkit.methods.gsdm.spatial import (
-    Placement, SpatialScaling, aggregate_subareas, calculate_spatial,
+    Placement,
+    SpatialScaling,
+    aggregate_subareas,
+    calculate_spatial,
 )
 from pmp_toolkit.methods.gsdm.spatial_resources import TEMPLATE_RESOURCE_ID, load_spatial_resources
 from pmp_toolkit.gsdm_reporting import write_gsdm_geopackage
+
 
 def gsdm_spatial_example(run, case_id, duration_seconds, placement, scaling):
     candidate = dict(run.candidates)[case_id]
@@ -353,8 +401,13 @@ def gsdm_spatial_example(run, case_id, duration_seconds, placement, scaling):
     dda = load_dda(registries.resolve(RESOURCE_ID))
     resources = load_spatial_resources(registries.resolve(TEMPLATE_RESOURCE_ID))
     return calculate_spatial(
-        parent, resources.template, placement, estimate, dda,
-        resources.table2.select(duration_seconds), scaling=scaling,
+        parent,
+        resources.template,
+        placement,
+        estimate,
+        dda,
+        resources.table2.select(duration_seconds),
+        scaling=scaling,
     )
 ```
 

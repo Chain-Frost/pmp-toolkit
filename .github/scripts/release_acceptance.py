@@ -364,9 +364,7 @@ def check(root: Path, minor: str) -> None:
         {
             "type": "FeatureCollection",
             "crs": {"type": "name", "properties": {"name": "EPSG:4283"}},
-            "features": [
-                {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
-            ],
+            "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}],
         },
     )
     require(pyogrio.read_info(polygon)["crs"] == "EPSG:4283", "Control CRS differs")
@@ -383,8 +381,7 @@ def check(root: Path, minor: str) -> None:
         t = grid.transform
         require(t.b == t.d == 0 and t.a > 0 and t.e < 0, "Unexpected EPW grid orientation")
         require(
-            grid.bounds.left < west < east < grid.bounds.right
-            and grid.bounds.bottom < south < north < grid.bounds.top,
+            grid.bounds.left < west < east < grid.bounds.right and grid.bounds.bottom < south < north < grid.bounds.top,
             "Control outside EPW grid",
         )
         cols = np.arange(grid.width)

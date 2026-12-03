@@ -3,6 +3,7 @@
 # Rasterio lacks complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import json
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -13,6 +14,8 @@ import rasterio
 from rasterio.transform import Affine
 from shapely.geometry import box
 
+from pmp_toolkit.cli import main
+from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -39,6 +42,8 @@ from pmp_toolkit.methods.gsam import (
     calculate_with_manual_factors,
     calculate_with_native_factors,
 )
+from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_gsam_from_registry
+from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, assess_with_rules, calculate_candidate
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
@@ -127,6 +132,15 @@ def _registry(tmp_path: Path, *, area_km2: float, masked: bool = False) -> Regis
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"
     install_pack(trusted, bundle, root)
+    (tmp_path / "project.json").write_bytes(
+        json_bytes(
+            {
+                "schema_version": 1,
+                "data_root": root.name,
+                "indices": [{"path": index.name, "sha256": trusted.sha256}],
+            }
+        )
+    )
     return RegistrySet((Registry(root, trusted, allow_synthetic=True),))
 
 
@@ -213,3 +227,75 @@ def test_rule_based_gsam_requires_applicable_rule_and_retains_resources(tmp_path
     blocked = assess_with_rules(request, registries, (rule,), qualification_reference="invented")
     assert blocked.result.cases[0].calculation is CalculationStatus.BLOCKED
     assert not blocked.result.cases[0].depths
+
+
+def test_gsam_cli_preliminary_with_pinned_config_and_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    catchment = GeometryCatchment(POLYGON, "EPSG:4283")
+    registries = _registry(tmp_path, area_km2=resolve_catchment(catchment).area_km2)
+    request = AssessmentRequest(
+        catchment,
+        methods=(Method.GSAM,),
+        seasons=(Season(SeasonKind.ANNUAL),),
+        durations_s=(86400,),
+        packs=registries.packs,
+    )
+    request_file = tmp_path / "request.json"
+    request_file.write_text(request_to_json(request), encoding="utf-8")
+    args = [
+        "calculate",
+        str(request_file),
+        "--config",
+        str(tmp_path / "project.json"),
+        "--allow-synthetic",
+        "--route",
+        "native",
+        "--area-evidence",
+        "invented",
+        "--zone",
+        "coastal",
+    ]
+    assert main(args) != 0
+    assert "evidence" in capsys.readouterr().err
+    report = tmp_path / "candidate.docx"
+    assert main([*args, "--gsam-eligibility-reference", "invented", "--report-docx", str(report)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    candidate = calculate_candidate(
+        request,
+        registries,
+        CandidateOptions(FactorRoute.NATIVE, "invented", "coastal", gsam_eligibility_reference="invented"),
+    )
+    assert result["run"]["applicability"] == "not_assessed"
+    assert result["depths"][0]["adjusted_mm"] == candidate.depths[0].adjusted_mm
+    assert result["depths"][0]["preliminary_rounded_mm"] == candidate.depths[0].preliminary_rounded_mm
+    assert report.is_file()
+
+
+def test_gsam_spatial_parent_bound_and_eligibility(tmp_path: Path) -> None:
+    catchment = GeometryCatchment(POLYGON, "EPSG:4283")
+    registries = _registry(tmp_path, area_km2=resolve_catchment(catchment).area_km2)
+    depth = SelectedGrossDepth(86400, 100, "invented selected case")
+    result = distribute_gsam_from_registry(
+        registries,
+        depth,
+        catchment_wkt=POLYGON,
+        subareas=(("parent", POLYGON),),
+        crs="EPSG:4283",
+        eligibility_reference="invented eligibility",
+        normalization_reference="invented normalization",
+    )
+    assert result.eligibility_reference == "invented eligibility"
+    assert result.distribution.selected_depth == depth
+    assert result.distribution.normalized_volume_m3 == pytest.approx(result.distribution.target_volume_m3)
+    assert result.catchment.native_mean.resource.resource_id == TAF_ID
+    report = gtsmr_spatial_report_data(result, event_reference="invented event")
+    assert "invented eligibility" in report.manifest_json
+    large = "POLYGON ((140 -30,143 -30,143 -33,140 -33,140 -30))"
+    with pytest.raises(ValueError, match="ordinary parent area bound"):
+        distribute_gsam_from_registry(
+            registries,
+            depth,
+            catchment_wkt=large,
+            subareas=(("parent", large),),
+            crs="EPSG:4283",
+            eligibility_reference="invented",
+        )

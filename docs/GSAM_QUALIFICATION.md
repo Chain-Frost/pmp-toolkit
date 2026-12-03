@@ -61,23 +61,37 @@ The CLI `calculate` command accepts the same explicit annual request and
 and `--gsam-interpolation exact` or `log-area`. It remains a
 preliminary replay with applicability not assessed.
 
-For a rule-based assessment, use `assess` or `assess-polygon` with the
-existing independently reviewed, hash-pinned applicability qualification,
-the selected GSAM method and annual season, an explicit factor route
-(native for polygons), area evidence and the same GSAM options.
-The evidence reference is not itself an applicability rule. Only durations
-and zones found applicable by the existing rule evaluation are calculated.
-The public.3 rules do not automatically enable GSAM. Do not construct a
-broad national or WA Inland rule from the ordinary area bound or table
-coverage alone. Keep transition alternatives separate and report
-unsupported specialist cases rather than extrapolating.
+Use `--config` to pin the installed prepared profiles and optionally
+`--report-docx` to write an editable preliminary worksheet.
 
-Use `review_gsam_envelope` for supplied curve read-offs.
+For a rule-based assessment, the Python `assess_with_rules` route accepts
+explicit independently qualified spatial `ZoneRule` records for the
+reviewed exact region, area band, zone and durations, with verified resource
+identities and GSAM case options. Only applicable cases calculate depths;
+the evidence reference alone is not qualification. The national
+`assess` and `assess-polygon` commands preserve GSAM eligibility and
+blocked cases without calculating GSAM: existing role-wide external
+domains cannot express every regional area/duration band.
+Do not construct a broad national or WA Inland rule from the ordinary area
+bound or table coverage alone. Keep transition alternatives separate and
+report unsupported specialist cases rather than extrapolating.
+
+Use `review_gsam_envelope` only to check supplied curve read-offs, not
+to generate a qualified envelope or infer anchor eligibility. The caller
+must independently bind eligible anchors, catchment, build and sources,
+or document why no anchors apply. The 12-hour alternative remains
+conditional and has no native GSAM AVM pattern. The two retained GSAM
+profiles do not establish a combined GSDM/GTSMR resource selection; use
+separate pinned alternatives unless a compatible immutable profile is
+separately qualified.
 Use `generate_storm` with historical annual gross depth and the
 matching GSAM zone/duration for an independently selected design burst.
 Use `distribute_gsam_from_registry` for TAF partition ratios from the
-GSAM resource. Each route carries evidence to the existing reports and
-downstream formats.
+GSAM resource. It enforces the resolved parent area bound and retains the
+eligibility reference, selected depth and native TAF resource receipts.
+The 12-hour spatial route also requires area below 1,000 km² and remains
+conditional on independently eligible read-offs. Each route carries
+evidence to the existing reports and downstream formats.
 
 ## Prior arithmetic control
 

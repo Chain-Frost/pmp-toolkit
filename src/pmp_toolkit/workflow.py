@@ -662,7 +662,12 @@ def assess_with_rules(
         elif method not in (Method.GSDM, Method.GTSMR) and (
             method is not Method.GSAM or option is None or option.gsam_eligibility_reference is None
         ):
-            diagnostics.append(Diagnostic("external_method", Severity.WARNING, "No implemented preliminary engine"))
+            message = (
+                "GSAM requires explicit calculation options and independently qualified scoped rules"
+                if method is Method.GSAM
+                else "No implemented preliminary engine"
+            )
+            diagnostics.append(Diagnostic("external_method", Severity.WARNING, message))
         elif option is None:
             diagnostics.append(
                 Diagnostic("case_options_required", Severity.WARNING, "Explicit case factor route required")
@@ -771,8 +776,6 @@ def assess_polygon(
     smooth_fraction: float | None = None,
     rough_fraction: float | None = None,
     input_evidence: str | None = None,
-    gsam_eligibility_reference: str | None = None,
-    gsam_interpolation: gsam.AreaInterpolation = gsam.AreaInterpolation.EXACT,
     qualification_bytes: bytes | None = None,
     expected_sha256: str | None = None,
     base: Path = Path("."),
@@ -813,18 +816,7 @@ def assess_polygon(
         overrides=tuple(overrides),
         packs=registries.packs,
     )
-    if area_evidence is None and gsam_eligibility_reference is not None:
-        raise ValueError("GSAM calculation evidence requires a native calculation, not eligibility only")
-    options = (
-        None
-        if area_evidence is None
-        else CandidateOptions(
-            FactorRoute.NATIVE,
-            area_evidence,
-            gsam_eligibility_reference=gsam_eligibility_reference,
-            gsam_interpolation=gsam_interpolation,
-        )
-    )
+    options = None if area_evidence is None else CandidateOptions(FactorRoute.NATIVE, area_evidence)
     try:
         from pmp_toolkit.gis.bom_rules import assess_australian
     except ImportError as error:

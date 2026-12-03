@@ -301,6 +301,17 @@ def _candidate_record(run: CandidateRun) -> dict[str, object]:
 def _calculate(args: _Arguments) -> int:
     path = args.request.expanduser().absolute()
     run = _run_candidate(args, _read_request(path), path.parent)
+    if args.report_docx is not None:
+        from pmp_toolkit.reporting import candidate_report_data, render_docx
+
+        if args.report_docx.suffix.lower() != ".docx":
+            raise ValueError("Candidate report destination must have a .docx suffix")
+        try:
+            document = render_docx(candidate_report_data(run))
+        except RuntimeError as error:
+            raise ValueError(str(error)) from error
+        with args.report_docx.expanduser().open("xb") as output:
+            output.write(document)
     _print_json(_candidate_record(run))
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
 
@@ -348,18 +359,7 @@ def _assess(args: _Arguments) -> int:
     route, evidence = args.assessment_route, args.assessment_area_evidence
     if (route is None) != (evidence is None):
         raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
-    if route is None and args.gsam_eligibility_reference is not None:
-        raise ValueError("GSAM calculation evidence requires a factor route")
-    options = (
-        CandidateOptions(
-            FactorRoute(route),
-            evidence,
-            gsam_eligibility_reference=args.gsam_eligibility_reference,
-            gsam_interpolation=AreaInterpolation(args.gsam_interpolation),
-        )
-        if route is not None and evidence is not None
-        else None
-    )
+    options = CandidateOptions(FactorRoute(route), evidence) if route is not None and evidence is not None else None
     run = assess_australian(
         request,
         _open_registries(args, request.packs),
@@ -390,8 +390,6 @@ def _assess_polygon(args: _Arguments) -> int:
         smooth_fraction=args.smooth_fraction,
         rough_fraction=args.rough_fraction,
         input_evidence=args.input_evidence,
-        gsam_eligibility_reference=args.gsam_eligibility_reference,
-        gsam_interpolation=AreaInterpolation(args.gsam_interpolation),
         qualification_bytes=qualification,
         expected_sha256=args.qualification_sha256,
     )
@@ -603,7 +601,6 @@ def _gsam_options(parser: ArgumentParser) -> None:
 
 def _rule_options(parser: ArgumentParser) -> None:
     _selection_options(parser)
-    _gsam_options(parser)
     parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
     parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
@@ -634,6 +631,7 @@ def _parser() -> ArgumentParser:
     calculate = commands.add_parser("calculate", help="replay a preliminary candidate; eligibility is not assessed")
     calculate.add_argument("request", type=Path)
     _candidate_options(calculate)
+    calculate.add_argument("--report-docx", type=Path, help="optional new editable preliminary candidate report")
     assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
     assess.add_argument("request", type=Path)
     _rule_options(assess)

@@ -210,6 +210,7 @@ class NativeTAFDistribution:
     catchment: NativeTAFReceipt
     subareas: tuple[tuple[str, NativeTAFReceipt], ...]
     shared_boundary_centre_excess: int
+    eligibility_reference: str | None = None
 
     @property
     def gross_subareas(self) -> tuple[SubareaGrossDepth, ...]:
@@ -300,6 +301,7 @@ def distribute_gsam_from_registry(
         crs,
         normalization_reference,
         expected_catchment_taf,
+        eligibility_reference=eligibility_reference,
     )
 
 
@@ -312,6 +314,8 @@ def _distribute_native_taf(
     crs: str,
     normalization_reference: str | None,
     expected_catchment_taf: NativePointMean | None,
+    *,
+    eligibility_reference: str | None = None,
 ) -> NativeTAFDistribution:
     try:
         import shapely
@@ -329,6 +333,11 @@ def _distribute_native_taf(
     child_polygons = tuple((identifier, validate_polygon(shapely.from_wkt(wkt))) for identifier, wkt in subareas)
     validate_polygon_partition(parent_polygon, child_polygons)
     parent = resolve_geometry(parent_polygon, crs)
+    if resource_id == gsam.TAF_ID:
+        if not 1 <= parent.area_km2 <= 40_000:
+            raise ValueError("outside GSAM ordinary parent area bound")
+        if selected_depth.duration_s == 43200 and parent.area_km2 >= 1000:
+            raise ValueError("GSAM 12-hour spatial distribution requires area below 1000 km2")
     children = tuple((identifier, resolve_geometry(polygon, crs)) for identifier, polygon in child_polygons)
     validate_partition(parent, children)
 
@@ -374,4 +383,5 @@ def _distribute_native_taf(
         NativeTAFReceipt(parent, catchment_mean),
         tuple(child_receipts),
         excess,
+        eligibility_reference=eligibility_reference,
     )

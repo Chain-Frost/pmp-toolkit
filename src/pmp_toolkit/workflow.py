@@ -35,7 +35,9 @@ from pmp_toolkit.core.models import (
     VectorCatchment,
 )
 from pmp_toolkit.data.contract import AmbiguousResource, IncompatibleResource, MissingResource, NotAdmitted
+from pmp_toolkit.data.raster import NativePointMean
 from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.methods import gsam
 from pmp_toolkit.methods import gtsmr as tropical
 from pmp_toolkit.methods.gsdm import dda, engine
 from pmp_toolkit.rainfall import envelope as duration_envelope
@@ -65,6 +67,8 @@ class CandidateOptions:
     area_evidence: str
     zone: str | None = None
     factor_policy: engine.FactorPolicy = engine.FactorPolicy.FULL_PRECISION
+    gsam_eligibility_reference: str | None = None
+    gsam_interpolation: gsam.AreaInterpolation = gsam.AreaInterpolation.EXACT
 
     def __post_init__(self) -> None:
         if type(self.route) is not FactorRoute or type(self.factor_policy) is not engine.FactorPolicy:
@@ -72,6 +76,10 @@ class CandidateOptions:
         _nonblank(self.area_evidence, "Area evidence is required")
         if self.zone is not None:
             _nonblank(self.zone, "Zone must be nonblank")
+        if self.gsam_eligibility_reference is not None:
+            _nonblank(self.gsam_eligibility_reference, "GSAM eligibility evidence must be nonblank")
+        if type(self.gsam_interpolation) is not gsam.AreaInterpolation:
+            raise ValueError("Unknown GSAM interpolation policy")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,11 +113,14 @@ class CandidateRun:
     gsdm: tuple[engine.GsdmDepth, ...] = ()
     gtsmr: tropical.RegistryCalculation | None = None
     review: ReviewStatus = ReviewStatus.REVIEW_REQUIRED
+    gsam: tuple[gsam.RegistryCalculation, ...] = ()
 
     @property
     def depths(self) -> tuple[DepthEstimate, ...]:
         if self.gtsmr is not None:
             return self.gtsmr.preliminary.depths
+        if self.gsam:
+            return tuple(candidate.preliminary.depth for candidate in self.gsam)
         return tuple(candidate.depth for candidate in self.gsdm)
 
 
@@ -212,7 +223,10 @@ def _resolve(
     from pmp_toolkit.gis.catchments import AREA_CRS, reproject_polygon
 
     try:
-        native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
+        if request.methods == (Method.GSAM,) and resolved.source_geometry is not None and resolved.source_crs_wkt:
+            native = reproject_polygon(resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS)
+        else:
+            native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
     except (ProjError, GEOSException, Warning) as error:
         raise ValueError(f"Invalid spatial input or transformation: {error}") from error
@@ -339,6 +353,59 @@ def _gtsmr(
     return result, diagnostics
 
 
+def _gsam(
+    request: AssessmentRequest,
+    season: SeasonKind,
+    options: CandidateOptions,
+    registries: RegistrySet,
+    receipt: CatchmentReceipt,
+    wkt: str | None,
+) -> tuple[gsam.RegistryCalculation, ...]:
+    zone, evidence, durations = options.zone, options.gsam_eligibility_reference, request.durations_s
+    if zone not in ("coastal", "inland") or season is not SeasonKind.ANNUAL or evidence is None or not durations:
+        raise ValueError("GSAM replay requires an explicit zone, annual case, eligible durations and evidence")
+    if options.factor_policy is not engine.FactorPolicy.FULL_PRECISION or options.route is FactorRoute.POINT_EPW:
+        raise ValueError("GSAM replay requires manual seasonal inputs or native grid means at full precision")
+    if any(duration not in gsam.WORKSHEET_DURATIONS_S for duration in durations):
+        raise ValueError("GSAM replay requires standard source durations from 24 to 96 hours")
+    grid_means: tuple[NativePointMean, ...] = ()
+    if options.route is FactorRoute.MANUAL:
+        overrides = _overrides(
+            request, Method.GSAM, {"summer_epw_mm": "mm", "autumn_epw_mm": "mm", "taf": "dimensionless"}
+        )
+        summer, autumn, taf = (_required(overrides, name) for name in ("summer_epw_mm", "autumn_epw_mm", "taf"))
+        factors = gsam.CatchmentFactors(
+            summer.parameter.value,
+            autumn.parameter.value,
+            taf.parameter.value,
+            summer.parameter.evidence_id,
+            autumn.parameter.evidence_id,
+            taf.parameter.evidence_id,
+        )
+    else:
+        _overrides(request, Method.GSAM, {})
+        if wkt is None:
+            raise ValueError("Native GSAM factors require polygon geometry")
+        factors, grid_means = gsam.sample_native_factors(registries, wkt=wkt, crs=gsam.NATIVE_GRID_CRS)
+    # Use the original resolved physical area, not a second area calculation
+    # on the transformed native-grid sampling polygon.
+    return tuple(
+        replace(
+            gsam.calculate_with_manual_factors(
+                registries,
+                zone,
+                receipt.area_km2,
+                duration,
+                factors,
+                eligibility_evidence=evidence,
+                interpolation=options.gsam_interpolation,
+            ),
+            grid_means=grid_means,
+        )
+        for duration in durations
+    )
+
+
 def calculate_candidate(
     request: AssessmentRequest,
     registries: RegistrySet,
@@ -368,20 +435,38 @@ def _calculate_candidate(
         raise IncompatibleResource("Selected registry profiles must match the request's exact pins")
     if method is Method.GSDM and (season is not SeasonKind.ANNUAL or options.zone is not None):
         raise ValueError("Initial GSDM replay supports annual cases without a GTSMR zone")
-    if method not in (Method.GSDM, Method.GTSMR):
+    if method not in (Method.GSAM, Method.GSDM, Method.GTSMR):
         raise ValueError("No preliminary engine for the requested method")
     receipt, wkt = _resolve(request, options, base, resolved)
     gs: tuple[engine.GsdmDepth, ...] = ()
     gt: tropical.RegistryCalculation | None = None
+    southeast: tuple[gsam.RegistryCalculation, ...] = ()
     if method is Method.GSDM:
         gs, diagnostics = _gsdm(request, options, registries, receipt, wkt)
-    else:
+    elif method is Method.GTSMR:
         gt, diagnostics = _gtsmr(request, season, options, registries, receipt, wkt)
-    has_depths = bool(gs) or gt is not None
+    else:
+        southeast = _gsam(request, season, options, registries, receipt, wkt)
+        diagnostics = ()
+    has_depths = bool(gs or southeast) or gt is not None
     if has_depths:
         calculation = CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED
     else:
         calculation = CalculationStatus.BLOCKED
+    if method is Method.GSAM and options.route is FactorRoute.NATIVE and receipt.source_crs_wkt is not None:
+        from pyproj import CRS
+
+        if CRS.from_user_input(receipt.source_crs_wkt) != CRS.from_user_input(gsam.NATIVE_GRID_CRS):
+            diagnostics = (
+                *diagnostics,
+                Diagnostic(
+                    "gsam_crs_area",
+                    Severity.INFO,
+                    f"Using the resolved catchment area ({receipt.area_km2:.6g} km2). "
+                    "Raster sampling uses EPSG:4283; areas calculated in another CRS may differ. "
+                    "Use consistent catchment and raster CRS when comparing areas.",
+                ),
+            )
     return CandidateRun(
         request=replace(request, packs=registries.packs),
         options=options,
@@ -399,6 +484,7 @@ def _calculate_candidate(
         ),
         gsdm=gs,
         gtsmr=gt,
+        gsam=southeast,
     )
 
 
@@ -449,6 +535,14 @@ def _unavailable(error: Exception) -> Availability:
 def _case_resources(run: CandidateRun) -> tuple[ResourceReference, ...]:
     if run.gtsmr is not None:
         return (run.gtsmr.table_reference, *(mean.resource for mean in run.gtsmr.grid_means))
+    if run.gsam:
+        return tuple(
+            dict.fromkeys(
+                resource
+                for candidate in run.gsam
+                for resource in (candidate.table_reference, *(mean.resource for mean in candidate.grid_means))
+            )
+        )
     return tuple(dict.fromkeys(resource for depth in run.gsdm for resource in depth.resources))
 
 
@@ -551,6 +645,17 @@ def assess_with_rules(
             )
             for decision in decisions
         ]
+        if method is Method.GSAM:
+            for duration in applicable:
+                if duration not in gsam.WORKSHEET_DURATIONS_S:
+                    diagnostics.append(
+                        Diagnostic(
+                            "gsam_no_preliminary_duration",
+                            Severity.WARNING,
+                            f"{duration} s: no native GSAM preliminary depth; separate conditional review required",
+                        )
+                    )
+            applicable = tuple(duration for duration in applicable if duration in gsam.WORKSHEET_DURATIONS_S)
         availability = Availability.NOT_ASSESSED
         calculation = CalculationStatus.BLOCKED
         depths: tuple[DepthEstimate, ...] = ()
@@ -565,15 +670,22 @@ def assess_with_rules(
                 availability = next(iter(zone_states))
             if applicability is Applicability.NOT_APPLICABLE:
                 calculation = CalculationStatus.NOT_RUN
-        elif method not in (Method.GSDM, Method.GTSMR):
-            diagnostics.append(Diagnostic("external_method", Severity.WARNING, "No implemented preliminary engine"))
+        elif method not in (Method.GSDM, Method.GTSMR) and (
+            method is not Method.GSAM or option is None or option.gsam_eligibility_reference is None
+        ):
+            message = (
+                "GSAM requires explicit calculation options and independently qualified scoped rules"
+                if method is Method.GSAM
+                else "No implemented preliminary engine"
+            )
+            diagnostics.append(Diagnostic("external_method", Severity.WARNING, message))
         elif option is None:
             diagnostics.append(
                 Diagnostic("case_options_required", Severity.WARNING, "Explicit case factor route required")
             )
         else:
             try:
-                if method is Method.GTSMR:
+                if method in (Method.GTSMR, Method.GSAM):
                     if option.zone is not None and option.zone != zone:
                         raise ValueError("Case option zone conflicts with qualified rule zone")
                     option = replace(option, zone=zone)
@@ -622,7 +734,7 @@ def assess_with_rules(
                         Diagnostic(
                             "eligible_subset",
                             Severity.WARNING,
-                            "Only applicable durations calculated; see all duration decisions",
+                            "Only applicable, supported durations calculated; see all duration decisions",
                         )
                     )
             except (ValueError, OSError) as error:
@@ -838,6 +950,13 @@ def generate_storm(request: StormRequest, registries: RegistrySet) -> StormRun:
     elif request.method is Method.GTSMR:
         if request.zone is None:
             raise ValueError("GTSMR requires an explicit zone")
+    elif request.method is Method.GSAM:
+        if (
+            request.zone is None
+            or request.season is not SeasonKind.ANNUAL
+            or request.depth_kind is not DepthKind.HISTORICAL
+        ):
+            raise ValueError("GSAM design storms require an explicit zone and historical annual depth")
     else:
         raise ValueError("No temporal workflow for this method")
     # The gross depth is supplied independently of the preliminary depth tables.

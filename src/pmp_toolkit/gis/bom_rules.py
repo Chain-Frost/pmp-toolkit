@@ -724,7 +724,13 @@ def assess_australian(
             absent_zone_availability={(method, season): state for method in methods for season in seasons},
             base=base,
         )
-    options = case_options
+    # Role-wide external domains cannot yet express the regional GSAM area/duration
+    # bands. Preserve their eligibility decisions, but do not dispatch GSAM from
+    # these rules. Explicit independently qualified spatial rules can instead use
+    # assess_with_rules directly.
+    options = None
+    if case_options is not None:
+        options = {key: value for key, value in case_options.items() if key[0] != Method.GSAM}
     if default_options is not None:
         if default_options.route is FactorRoute.MANUAL and len(seasons) != 1:
             raise ValueError("Separate explicitly selected seasons are required for manual factor replay")

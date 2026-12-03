@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.methods import gsam
 from pmp_toolkit.methods.gtsmr import GRID_SCHEMA, TAF_ID
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 
@@ -209,6 +210,7 @@ class NativeTAFDistribution:
     catchment: NativeTAFReceipt
     subareas: tuple[tuple[str, NativeTAFReceipt], ...]
     shared_boundary_centre_excess: int
+    eligibility_reference: str | None = None
 
     @property
     def gross_subareas(self) -> tuple[SubareaGrossDepth, ...]:
@@ -259,6 +261,62 @@ def distribute_from_registry(
     common boundary vertices in the source when required by edge segmentization.
     No point fallback, repair, resampling, depth calculation or scenario scaling.
     """
+    return _distribute_native_taf(
+        registries,
+        selected_depth,
+        TAF_ID,
+        catchment_wkt,
+        subareas,
+        crs,
+        normalization_reference,
+        expected_catchment_taf,
+    )
+
+
+def distribute_gsam_from_registry(
+    registries: RegistrySet,
+    selected_depth: SelectedGrossDepth,
+    *,
+    catchment_wkt: str,
+    subareas: tuple[tuple[str, str], ...],
+    crs: str,
+    eligibility_reference: str,
+    normalization_reference: str | None = None,
+    expected_catchment_taf: NativePointMean | None = None,
+) -> NativeTAFDistribution:
+    """Apply the October 2006 GSAM modified TAF ratios and account for volume."""
+    _text(eligibility_reference, "eligibility reference")
+    if selected_depth.duration_s not in (43200, *gsam.WORKSHEET_DURATIONS_S):
+        raise ValueError("GSAM spatial distribution requires an eligible GSAM duration")
+    if selected_depth.scenario_reference is not None:
+        raise ValueError("GSAM spatial replay supports historical depth only")
+    if crs != gsam.NATIVE_GRID_CRS:
+        raise ValueError("GSAM requires native EPSG:4283 geometry")
+    return _distribute_native_taf(
+        registries,
+        selected_depth,
+        gsam.TAF_ID,
+        catchment_wkt,
+        subareas,
+        crs,
+        normalization_reference,
+        expected_catchment_taf,
+        eligibility_reference=eligibility_reference,
+    )
+
+
+def _distribute_native_taf(
+    registries: RegistrySet,
+    selected_depth: SelectedGrossDepth,
+    resource_id: str,
+    catchment_wkt: str,
+    subareas: tuple[tuple[str, str], ...],
+    crs: str,
+    normalization_reference: str | None,
+    expected_catchment_taf: NativePointMean | None,
+    *,
+    eligibility_reference: str | None = None,
+) -> NativeTAFDistribution:
     try:
         import shapely
 
@@ -275,17 +333,22 @@ def distribute_from_registry(
     child_polygons = tuple((identifier, validate_polygon(shapely.from_wkt(wkt))) for identifier, wkt in subareas)
     validate_polygon_partition(parent_polygon, child_polygons)
     parent = resolve_geometry(parent_polygon, crs)
+    if resource_id == gsam.TAF_ID:
+        if not 1 <= parent.area_km2 <= 40_000:
+            raise ValueError("outside GSAM ordinary parent area bound")
+        if selected_depth.duration_s == 43200 and parent.area_km2 >= 1000:
+            raise ValueError("GSAM 12-hour spatial distribution requires area below 1000 km2")
     children = tuple((identifier, resolve_geometry(polygon, crs)) for identifier, polygon in child_polygons)
     validate_partition(parent, children)
 
-    registry = registries.resolve(TAF_ID)
-    if registry.metadata(TAF_ID)["units"] != "dimensionless":
-        raise ValueError("Unexpected units for GTSMR TAF")
+    registry = registries.resolve(resource_id)
+    if registry.metadata(resource_id)["units"] != "dimensionless":
+        raise ValueError("Unexpected units for the selected TAF resource")
 
     def sample(wkt: str) -> NativePointMean:
-        receipt = native_point_mean(registry, TAF_ID, GRID_SCHEMA, wkt=wkt, crs=crs)
+        receipt = native_point_mean(registry, resource_id, GRID_SCHEMA, wkt=wkt, crs=crs)
         if receipt.dtype != "float64":
-            raise ValueError("GTSMR requires the source-precision Float64 native grid")
+            raise ValueError("TAF distribution requires the source-precision Float64 native grid")
         _taf(receipt.mean)
         return receipt
 
@@ -302,7 +365,7 @@ def distribute_from_registry(
             or receipt.affine != catchment_mean.affine
             or receipt.raster_shape != catchment_mean.raster_shape
         ):
-            raise ValueError("GTSMR spatial factors do not share the same native TAF grid")
+            raise ValueError("Spatial factors do not share the same native TAF grid")
         child_receipts.append((identifier, NativeTAFReceipt(child, receipt)))
         factors.append(TAFSubarea(identifier, child.area_km2, receipt.mean))
     excess = sum(item.native_mean.centre_count for _, item in child_receipts) - catchment_mean.centre_count
@@ -320,4 +383,5 @@ def distribute_from_registry(
         NativeTAFReceipt(parent, catchment_mean),
         tuple(child_receipts),
         excess,
+        eligibility_reference=eligibility_reference,
     )

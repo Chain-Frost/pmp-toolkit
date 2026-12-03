@@ -24,10 +24,9 @@ admit data, publish a package or establish engineering fitness.
   `ed04ed96e2691bb3900bd2549b25ee532fee6119`, [CI](https://github.com/Chain-Frost/pmp-datapack/actions/runs/46913479345).
   The current checked build includes #59's canonical PyRORB namespace correction
   and #61's CI/test changes. It is not the already published dev1 wheel.
-  Its distribution metadata still reports 0.1.0.dev1, compatible with the
-  existing tested-version contract. Do not overwrite the immutable tag or
-  misidentify the two different builds. A distinct publication version and
-  compatible profile declaration require an explicit decision.
+  Its historical distribution metadata reports 0.1.0.dev1. Do not overwrite
+  the immutable tag or misidentify the two different builds. The next development
+  preview candidate is 0.1.0.dev2; the prepared profile assets remain unchanged.
 
   The retained main-push artifact was downloaded and independently rehashed;
   its build receipt identifies the source, tree and Windows 3.11.9 run above.
@@ -119,20 +118,22 @@ Use targeted real-project workflow evidence from PMP2-G where available;
 site-specific adoption is not blanket software certification. #54 and #19
 are separate extension tracks, not a gate for bounded GSDM/GTSMR release.
 
-The manifest v1 contract uses explicit tested Toolkit distribution versions.
-Public.3 was checked with 0.1.0.dev1. Before selecting a distinct software
-publication version, verify the compatibility policy and agree a supported
-way forward with Datapack; do not silently bypass the contract or mutate
-existing indices/manifests. No new Datapack release is authorised by this procedure.
+Toolkit and Datapack release versions advance independently. Public.3 was
+checked with 0.1.0.dev1; its manifest's `toolkit_versions` list retains that
+test history. Current Toolkit validates the supported index/manifest schema,
+resource schema/format and method-specific decoder instead of requiring an
+exact software version match. Reuse unchanged profiles without editing their
+manifests or rebuilding assets. Confirm the current wheel's compatibility in
+routine installed checks and retain exact versions/hashes in assessment evidence.
+No new Datapack release is required for a software-only version increment.
 
 ## Publication checklist
 
 Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The current development version remains `0.1.0.dev1`, already used by the
-immutable preview; this procedure does not allocate a new release version or
-change package metadata. Publication of any new version requires owner approval.
+The development candidate is `0.1.0.dev2`; the existing immutable dev1
+preview remains unchanged. Publication of any new version requires owner approval.
 
 Check repository rulesets and immutable-release settings through an
 authorised administration path. Both repositories have active main and tag rulesets (Toolkit 28281478,

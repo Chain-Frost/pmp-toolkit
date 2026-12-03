@@ -13,12 +13,15 @@ the unchanged Sustainable Use License 1.0. Coordinate any schema change with Dat
 The caller supplies an independently trusted index SHA-256 (for example a reviewed project pin)
 and the local detached index. A checksum obtained only from the same untrusted download does not
 establish authenticity. The trusted index pins version, profile, archive name, length, archive hash
-and manifest hash. `install_pack` validates the archive, version compatibility, member allowlist,
+and manifest hash. `install_pack` validates the archive, supported envelope schema, member allowlist,
 portable paths, source notices, verification and rights records, and payload byte hashes, stages into
 a unique directory on the destination filesystem and publishes by rename. Existing verified identical
 installations may be reused; conflicting identities are refused. Exact index bytes are retained as
 `installed-index.json`. The externally trusted index digest is required again at replay; the retained
-index may be used with that digest. The owner-controlled root must not be writable by untrusted
+index may be used with that digest. The manifest's legacy `toolkit_versions` list records tested
+software versions; the running distribution need not be listed. Resource access still requires the
+supported payload schema, format and method decoder. Choose current software/data releases
+independently, then retain exact input identities for replay. The owner-controlled root must not be writable by untrusted
 processes. Hashes and regular-file checks are not a defence against an adversary able to race file
 opens in an actively modified root; immutable snapshots are the supported storage model.
 
@@ -99,21 +102,21 @@ configuration parsing; use the above API without introducing another installer o
 Native BoM centre and value precision acceptance remains contingent on independently reviewed
 #27 data and #20 verification; no scientific acceptance or source admission is claimed.
 
-## Authorised-local compatibility candidate
+## Historical authorised-local compatibility candidate and replay
 
 Toolkit `0.1.0.dev1` is the initial **software compatibility candidate** for
 the separately reviewed Datapack `spatial` and `vectors` profiles. It is not
 a scientific release or a blanket admission of prepared resources.
 The foundation version `0.0.0.dev0` remains synthetic-only. Synthetic fixtures
-pin the installed distribution version and require explicit opt-in as before.
+record a tested distribution version and require explicit opt-in as before.
 
 For authorised-local replay, use an exact reviewed Toolkit commit, not a mutable
 branch or a version string alone. In the authorised environment, build the wheel
 from that commit, retain the exact wheel and record the full commit SHA, wheel
 filename and SHA-256, installed Toolkit version, dependency/environment receipt,
 Datapack preparation commit, trusted index SHA-256 and pack/profile/manifest
-identities. Verify the wheel in a clean environment and bind the local manifest's
-`toolkit_versions` to the tested version. For example, after checking out the
+identities. Verify the wheel in a clean environment; `toolkit_versions` records historical tested
+versions and must not require a manifest rewrite for a software upgrade. For example, after checking out the
 reviewed commit:
 
 ```sh

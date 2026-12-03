@@ -32,6 +32,8 @@ Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 and [public data installation](docs/DATAPACK.md#install-public3) instructions;
 these use actual release filenames and independently reviewed SHA-256 pins.
 For a real polygon, use the [source-backed assessment example](docs/CLI.md#public-profile-assessment).
+For the direct polygon API/CLI and staged engineering workflow in this candidate,
+see the [practical assessment guide](docs/PRACTICAL_WORKFLOW.md).
 Use the `gis`, `reports`, `plots` and `models` extras as needed.
 The published dev1 wheel predates the current canonical PyRORB import correction;
 for model exports use a checked current-main build as described in

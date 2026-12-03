@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "data_root": "datapacks",
+  "indices": [
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-climate-projection.index.json",
+      "sha256": "ee6667d10be6cc362116759c141b57ac402208cc6ef751a4edebf7d3067822a1"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-climate-rate.index.json",
+      "sha256": "7004e3fd2d46c7569fd2a096c382c72959614406ea44b81c0ddcdfa394e3c7ec"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-gsdm-seasonal.index.json",
+      "sha256": "b29a4d820ef6fad9251dd94bb101b7c70da46d35758bfdbaba6c989ca069f322"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-gsdm.index.json",
+      "sha256": "1e0016cd95ecad75c0a00821befbdd6aec954c36d078d2d5d197fac401c6f6ac"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-gtsmr.index.json",
+      "sha256": "d64e60c518b0b1b88fee59289a55fde6a92151cd72fe10c7e5e778a68a8d9219"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-spatial.index.json",
+      "sha256": "8682f417b8fd9e8d7808257409d5614ecf81f7026d7b7f6639b7688207baebe1"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.3-vectors.index.json",
+      "sha256": "5ba6c4a914f464afb0d332ae9867724b84a2b6f414e840e5c26984236affdabe"
+    }
+  ]
+}

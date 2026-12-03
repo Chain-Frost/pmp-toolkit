@@ -3,7 +3,6 @@
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from copy import deepcopy
-from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
 from typing import TypeVar
@@ -42,7 +41,7 @@ class Registry:
         parent = root / self._index["pack_version"]
         require_regular(parent, directory=True)
         self._directory = parent / self._index["profile"]
-        self._manifest = verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+        self._manifest = verify_installed(self._directory, self._trusted)
         if self._manifest["distribution"] == "synthetic" and not allow_synthetic:
             raise NotAdmitted("Synthetic packs require explicit opt-in")
 
@@ -66,7 +65,7 @@ class Registry:
     def verify(self) -> None:
         require_regular(self._root, directory=True)
         require_regular(self._directory.parent, directory=True)
-        verify_installed(self._directory, self._trusted, version("pmp-toolkit"))
+        verify_installed(self._directory, self._trusted)
 
     def resource_ids(self) -> tuple[str, ...]:
         return tuple(sorted(item["id"] for item in self._manifest["resources"]))

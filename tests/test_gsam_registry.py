@@ -5,20 +5,18 @@
 # pyright: reportUnknownArgumentType=false
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import Affine
 
-from pmp_toolkit.core.models import AssessmentRequest, GeometryCatchment, Method, Season, SeasonKind
+from pmp_toolkit.core.models import GeometryCatchment
 from pmp_toolkit.data.contract import Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.gis.catchments import resolve_catchment
-from pmp_toolkit.methods import gsam
 from pmp_toolkit.methods.gsam import (
     ANNUAL_EPW_ID,
     AUTUMN_EPW_ID,
@@ -29,15 +27,12 @@ from pmp_toolkit.methods.gsam import (
     calculate_with_manual_factors,
     calculate_with_native_factors,
 )
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
 POLYGON = "POLYGON ((140 -30,140.04 -30,140.04 -30.04,140 -30.04,140 -30))"
 
 
-def _registry(
-    tmp_path: Path, *, area_km2: float, masked: bool = False, durations_s: tuple[int, ...] = (86400,)
-) -> RegistrySet:
+def _registry(tmp_path: Path, *, area_km2: float, masked: bool = False) -> RegistrySet:
     staged = tmp_path / "staged"
     stage_synthetic(staged, "0.1.0-synthetic.1", profile="gsam")
     manifest_path = staged / "manifest.json"
@@ -71,13 +66,12 @@ def _registry(
         "nodes": [
             {
                 "season": season,
-                "duration_s": duration,
+                "duration_s": 86400,
                 "area_km2": area_km2,
                 "depth_mm": depth,
                 "source_locator": "invented source",
                 "missing_reason": None,
             }
-            for duration in durations_s
             for season, depth in (("summer", 400), ("autumn", 500))
         ],
     }
@@ -157,29 +151,3 @@ def test_native_selected_nodata_refused(tmp_path: Path) -> None:
             crs="EPSG:4283",
             eligibility_evidence="invented",
         )
-
-
-def test_projected_candidate_uses_resolved_area_and_samples_factors_once(tmp_path: Path) -> None:
-    # Invented 3 km square in Australian Albers, wholly inside the fixture
-    # raster after native reprojection. Recomputing area from its transformed
-    # corner vertices in geographic coordinates loses the exact 9 km2 node.
-    catchment = GeometryCatchment(
-        "POLYGON ((766025 -3291066,766025 -3288066,763025 -3288066,763025 -3291066,766025 -3291066))",
-        "EPSG:9473",
-    )
-    assert resolve_catchment(catchment).area_km2 == 9
-    durations = (86400, 129600)
-    registries = _registry(tmp_path, area_km2=9, durations_s=durations)
-    request = AssessmentRequest(
-        catchment, methods=(Method.GSAM,), seasons=(Season(SeasonKind.ANNUAL),), durations_s=durations
-    )
-    options = CandidateOptions(FactorRoute.NATIVE, "invented", "coastal", gsam_eligibility_reference="invented")
-    with patch("pmp_toolkit.methods.gsam.native_point_mean", wraps=gsam.native_point_mean) as sample:
-        run = calculate_candidate(request, registries, options)
-    assert sample.call_count == 3
-    assert run.catchment.area_km2 == 9
-    assert tuple(item.area_km2 for item in run.gsam) == (9, 9)
-    assert tuple(item.duration_s for item in run.depths) == durations
-    assert all(item.adjusted_mm == pytest.approx(450) for item in run.depths)
-    assert run.gsam[0].grid_means == run.gsam[1].grid_means
-    assert tuple(mean.centre_count for mean in run.gsam[0].grid_means) == (4, 4, 4)

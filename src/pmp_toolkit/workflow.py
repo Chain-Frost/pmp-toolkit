@@ -224,9 +224,7 @@ def _resolve(
 
     try:
         if request.methods == (Method.GSAM,) and resolved.source_geometry is not None and resolved.source_crs_wkt:
-            native = reproject_polygon(
-                resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS, densify=True
-            )
+            native = reproject_polygon(resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS)
         else:
             native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
@@ -455,6 +453,20 @@ def _calculate_candidate(
         calculation = CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED
     else:
         calculation = CalculationStatus.BLOCKED
+    if method is Method.GSAM and options.route is FactorRoute.NATIVE and receipt.source_crs_wkt is not None:
+        from pyproj import CRS
+
+        if CRS.from_user_input(receipt.source_crs_wkt) != CRS.from_user_input(gsam.NATIVE_GRID_CRS):
+            diagnostics = (
+                *diagnostics,
+                Diagnostic(
+                    "gsam_crs_area",
+                    Severity.INFO,
+                    f"Using the resolved catchment area ({receipt.area_km2:.6g} km2). "
+                    "Raster sampling uses EPSG:4283; areas calculated in another CRS may differ. "
+                    "Use consistent catchment and raster CRS when comparing areas.",
+                ),
+            )
     return CandidateRun(
         request=replace(request, packs=registries.packs),
         options=options,

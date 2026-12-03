@@ -46,11 +46,11 @@ a coastal or inland zone, standard durations and a
 `CandidateOptions.gsam_eligibility_reference` that identifies the
 reviewed, duration-specific evidence for that request. Manual replay
 requires independent `summer_epw_mm`, `autumn_epw_mm` and `taf`
-overrides. Native replay requires polygon geometry. Preserve the original
-resolved physical area for all source-table lookups; transform the submitted
-polygon with the existing edge-segmentization convention when a CRS change
-is needed for native sampling. Extract the three duration-independent factors
-once for the requested durations. Select
+overrides. Native replay requires polygon geometry. Use the resolved physical
+catchment area for source-table lookup and extract the three native factors
+once for the requested durations. If the input CRS differs from EPSG:4283,
+the candidate reports an informational area-comparison notice. Users are
+responsible for comparing areas in consistent coordinate systems. Select
 `AreaInterpolation.LOG_AREA` explicitly to evaluate between workbook
 nodes. Keep both season results and distinguish candidate, preliminary,
 reviewed-envelope and adopted values in any report.
@@ -120,14 +120,22 @@ B's native autumn/annual means and area, independent GSDM anchor
 reproduction, and the region-specific activation rules. The current
 candidate keeps qualification and method adoption open.
 
-## Follow-up: projected-input area identity
+## Engineering treatment of minor discrepancies
 
-A synthetic Australian Albers polygon with an exact 9 km² area exposed
-an inconsistency between the candidate catchment receipt and the area
-recomputed from the native-grid sampling polygon. This could refuse a
-valid exact table node or change an interpolated depth. The workflow now
-uses the original resolved area, applies the existing source-edge
-segmentization on CRS changes, and reuses the native factor receipts
-across durations. The standalone native calculation still resolves area
-from its submitted polygon. This is a software correction, not a change
-to the published A/B areas, factors, source grids or tolerances.
+The owner has directed that small differences in catchment area calculated
+using different CRS be reported rather than subjected to dedicated precision
+testing or corrective geometry processing. Use the resolved area for
+calculation and the existing native sampling geometry. Report differing CRS
+and the potential area difference without blocking calculation or computing
+another area solely for comparison.
+
+In the official controls, the resolved areas differ from the printed areas
+by approximately -0.0086% (A) and -0.2158% (B). The EPW residuals are below
+0.02 mm and interpolated raw depths are within 1 mm. Three rounded
+preliminaries differ by +10 mm near rounding boundaries. The historical
+comparison results and predeclared criteria remain recorded above; no
+truncation, intermediate factor rounding or data changes are introduced to
+force exact matches. Assess engineering significance in independent review,
+rather than requiring further precision campaigns for these small residuals.
+Actual applicability, missing data, mass conservation and source admission
+remain separate requirements.

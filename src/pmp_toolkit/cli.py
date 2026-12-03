@@ -11,7 +11,7 @@ from math import isfinite
 from pathlib import Path
 from typing import cast
 
-from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
+from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json, result_to_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -86,6 +86,7 @@ class _Arguments(Namespace):
     assessment_route: str | None
     assessment_area_evidence: str | None
     report_docx: Path | None
+    result_json: Path | None
     polygon: Path
     layer: str | None
     id_field: str | None
@@ -300,7 +301,9 @@ def _qualification_bytes(args: _Arguments) -> bytes | None:
     return None if args.qualification is None else _input_bytes(args.qualification)
 
 
-def _emit_assessment(run: RuleAssessmentRun, *, calculate: bool, report_docx: Path | None) -> int:
+def _emit_assessment(
+    run: RuleAssessmentRun, *, calculate: bool, report_docx: Path | None, result_json: Path | None
+) -> int:
     if report_docx is not None:
         from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
 
@@ -312,6 +315,11 @@ def _emit_assessment(run: RuleAssessmentRun, *, calculate: bool, report_docx: Pa
             raise ValueError(str(error)) from error
         with report_docx.expanduser().open("xb") as output:
             output.write(document)
+    if result_json is not None:
+        if result_json.suffix.lower() != ".json":
+            raise ValueError("Canonical assessment destination must have a .json suffix")
+        with result_json.expanduser().open("x", encoding="utf-8") as output:
+            output.write(result_to_json(run.result))
     _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
     applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
     complete = not calculate or all(case.calculation is CalculationStatus.COMPUTED for case in applicable)
@@ -339,7 +347,9 @@ def _assess(args: _Arguments) -> int:
         default_options=options,
         base=path.parent,
     )
-    return _emit_assessment(run, calculate=options is not None, report_docx=args.report_docx)
+    return _emit_assessment(
+        run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
+    )
 
 
 def _assess_polygon(args: _Arguments) -> int:
@@ -351,11 +361,9 @@ def _assess_polygon(args: _Arguments) -> int:
         layer=args.layer,
         id_field=args.id_field,
         feature_ids=tuple(args.feature_ids or ()),
-        methods=None if args.selected_methods is None else tuple(Method(value) for value in args.selected_methods),
-        seasons=(
-            None if args.selected_seasons is None else tuple(Season(SeasonKind(value)) for value in args.selected_seasons)
-        ),
-        durations_s=None if args.selected_durations is None else tuple(args.selected_durations),
+        methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
+        seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
+        durations_s=tuple(args.selected_durations or ()) or None,
         mean_elevation_m=args.mean_elevation_m,
         eaf=args.eaf,
         smooth_fraction=args.smooth_fraction,
@@ -364,7 +372,13 @@ def _assess_polygon(args: _Arguments) -> int:
         qualification_bytes=qualification,
         expected_sha256=args.qualification_sha256,
     )
-    return _emit_assessment(run, calculate=args.assessment_area_evidence is not None, report_docx=args.report_docx)
+    return _emit_assessment(
+        run,
+        calculate=args.assessment_area_evidence is not None,
+        report_docx=args.report_docx,
+        result_json=args.result_json,
+    )
+
 
 def _batch(args: _Arguments) -> int:
     """One common-contract request per JSONL line; each line is independently replayed."""
@@ -556,6 +570,7 @@ def _rule_options(parser: ArgumentParser) -> None:
     parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
     parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
+    parser.add_argument("--result-json", type=Path, help="optional new canonical result for scenario replay")
 
 
 def _parser() -> ArgumentParser:

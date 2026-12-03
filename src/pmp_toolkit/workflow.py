@@ -652,7 +652,7 @@ def assess_with_rules(
                         Diagnostic(
                             "gsam_no_preliminary_duration",
                             Severity.WARNING,
-                            f"{duration} s: no native GSAM preliminary depth; conditional routes require separate review",
+                            f"{duration} s: no native GSAM preliminary depth; separate conditional review required",
                         )
                     )
             applicable = tuple(duration for duration in applicable if duration in gsam.WORKSHEET_DURATIONS_S)

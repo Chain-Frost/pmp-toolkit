@@ -119,7 +119,9 @@ def gtsmr_spatial_report_data(
         ),
     )
     method = "GSAM" if native is not None and native.eligibility_reference is not None else "GTSMR"
-    appendix = ReportAppendix(f"{method} spatial rainfall: {selected.duration_s} s — {event_reference}", evidence, tables)
+    appendix = ReportAppendix(
+        f"{method} spatial rainfall: {selected.duration_s} s — {event_reference}", evidence, tables
+    )
     manifest = json.dumps(
         {
             "schema_version": 1,

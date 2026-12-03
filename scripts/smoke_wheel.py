@@ -22,6 +22,7 @@ PACKAGE_FILES = {
     "methods/gsdm/spatial_resources.py",
     "methods/gsdm/spatial.py",
     "methods/gtsmr.py",
+    "methods/gsam.py",
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/model_exports.py",

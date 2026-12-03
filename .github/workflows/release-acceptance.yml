@@ -61,6 +61,7 @@ jobs:
       - name: Isolated Windows Python 3.14 acceptance
         run: python .github/scripts/release_acceptance.py replay release-work 3.14
       - name: Retain release assets and acceptance receipts
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pmp-release-acceptance-${{ github.run_attempt }}

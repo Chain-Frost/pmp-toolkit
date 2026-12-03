@@ -58,7 +58,7 @@ def verify_file(path: Path, size: int, sha: str) -> None:
 
 def artifact(run_id: str, name: str, target: Path, expected: str = "") -> dict[str, Any]:
     records = api(f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
-    item, = [record for record in records if record["name"] == name and not record["expired"]]
+    (item,) = [record for record in records if record["name"] == name and not record["expired"]]
     sha = item["digest"]
     require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", sha)), "Missing artifact digest")
     require(not expected or sha == f"sha256:{expected}", "Artifact does not match reviewed digest")
@@ -98,8 +98,8 @@ def stage_software(root: Path, source: dict[str, Any], item: dict[str, Any]) -> 
         require(len(names) == 3 and sorted(archive.namelist()) == sorted(names), "Unexpected archive members")
         for name in names:
             (stage / name).write_bytes(archive.read(name))
-    wheel, = stage.glob("*.whl")
-    sdist, = stage.glob("*.tar.gz")
+    (wheel,) = stage.glob("*.whl")
+    (sdist,) = stage.glob("*.tar.gz")
     version = wheel.name.removeprefix("pmp_toolkit-").removesuffix("-py3-none-any.whl")
     require(sdist.name == f"pmp_toolkit-{version}.tar.gz", "Distribution versions disagree")
     for record in receipt["distributions"]:
@@ -161,9 +161,7 @@ def prepare(root: Path) -> None:
     stage_software(root, source, item)
 
     # The workflow's reviewed configuration must match the candidate's pinned config.
-    config = base64.b64decode(
-        api(f"repos/{REPO}/contents/examples/public3-project.json?ref={sha}")["content"]
-    )
+    config = base64.b64decode(api(f"repos/{REPO}/contents/examples/public3-project.json?ref={sha}")["content"])
     require(json.loads(config) == read_json(CONFIG), "Candidate data pins differ from reviewed release config")
     (root / "project.json").write_bytes(config)
     entries = read_json(root / "project.json")["indices"]
@@ -242,7 +240,7 @@ def replay(root: Path, minor: str) -> None:
     project.mkdir()
     shutil.copy2(root / "project.json", project)
     shutil.copytree(root / "downloads", project / "downloads")
-    wheel, = (root / "stage").glob("*.whl")
+    (wheel,) = (root / "stage").glob("*.whl")
     wheels = working / "wheelhouse"
     wheels.mkdir()
     requirement = str(wheel) + "[gis]"
@@ -255,8 +253,17 @@ def replay(root: Path, minor: str) -> None:
     python = str(working / "venv" / "Scripts" / "python.exe")
     run(
         [
-            python, "-m", "pip", "install", "--no-index", "--only-binary=:all:", "--find-links", str(wheels),
-            "--report", str(receipts / "pip-install.json"), requirement,
+            python,
+            "-m",
+            "pip",
+            "install",
+            "--no-index",
+            "--only-binary=:all:",
+            "--find-links",
+            str(wheels),
+            "--report",
+            str(receipts / "pip-install.json"),
+            requirement,
         ],
         project,
         receipts / "install.log",
@@ -291,8 +298,14 @@ def check(root: Path, minor: str) -> None:
         index = read_json(index_path)
         command(
             [
-                "data", "install", str(index_path.with_name(index["asset"]["name"])),
-                "--data-root", config["data_root"], "--index", entry["path"], entry["sha256"],
+                "data",
+                "install",
+                str(index_path.with_name(index["asset"]["name"])),
+                "--data-root",
+                config["data_root"],
+                "--index",
+                entry["path"],
+                entry["sha256"],
             ],
             f"install-{index['profile']}.json",
         )
@@ -308,7 +321,9 @@ def check(root: Path, minor: str) -> None:
             pack = profile["pack"]
             name = pack["profile"]
             require(
-                name in PROFILES and name not in actual and pack["pack_version"] == PACK
+                name in PROFILES
+                and name not in actual
+                and pack["pack_version"] == PACK
                 and profile["distribution"] == "public",
                 "Wrong installed profile or admission",
             )
@@ -383,7 +398,7 @@ def check(root: Path, minor: str) -> None:
         count = int(values.size)
 
     curves = read_json(resources["gsdm.dda"])["curves"]
-    curve, = [item for item in curves if item["duration_minutes"] == 60 and item["terrain"] == "combined"]
+    (curve,) = [item for item in curves if item["duration_minutes"] == 60 and item["terrain"] == "combined"]
     samples = curve["samples"]
     log_area = math.log10(area)
     require(0 < log_area < 3, "Control outside interior DDA area range")
@@ -399,8 +414,16 @@ def check(root: Path, minor: str) -> None:
     adjusted = raw * (epw / 104.5)  # Explicit unit EAF; annual GSDM, one hour.
     rounded = math.floor(adjusted / 10 + 0.5) * 10
     args = [
-        "assess-polygon", str(polygon), "--config", "project.json",
-        "--method", "gsdm", "--season", "annual", "--duration-s", "3600",
+        "assess-polygon",
+        str(polygon),
+        "--config",
+        "project.json",
+        "--method",
+        "gsdm",
+        "--season",
+        "annual",
+        "--duration-s",
+        "3600",
     ]
     area_args = ["--area-evidence", "Invented release regression polygon"]
     result = json.loads(
@@ -409,15 +432,17 @@ def check(root: Path, minor: str) -> None:
             "polygon.json",
         )
     )["run"]
-    case, = result["result"]["cases"]
-    depth, = case["depths"]
+    (case,) = result["result"]["cases"]
+    (depth,) = case["depths"]
     require(
-        case["applicability"] == "applicable" and case["calculation"] == "computed"
-        and case["review"] == "review_required" and depth["duration_s"] == 3600
+        case["applicability"] == "applicable"
+        and case["calculation"] == "computed"
+        and case["review"] == "review_required"
+        and depth["duration_s"] == 3600
         and depth["adopted_mm"] is None,
         "Expected a computed, applicable and unadopted GSDM case",
     )
-    observed_raw, = depth["raw_depths"]
+    (observed_raw,) = depth["raw_depths"]
     require(math.isclose(result["catchment"]["area_km2"], area, rel_tol=1e-10, abs_tol=0), "Area differs")
     require(math.isclose(observed_raw["depth_mm"], raw, rel_tol=0, abs_tol=1e-9), "Raw depth differs")
     require(math.isclose(depth["adjusted_mm"], adjusted, rel_tol=0, abs_tol=1e-9), "Adjusted depth differs")
@@ -426,8 +451,10 @@ def check(root: Path, minor: str) -> None:
 
     blocked = json.loads(command(args + area_args, "missing-input.json", 8))["run"]["result"]["cases"]
     require(
-        len(blocked) == 1 and blocked[0]["applicability"] == "applicable"
-        and blocked[0]["calculation"] == "blocked" and not blocked[0]["depths"],
+        len(blocked) == 1
+        and blocked[0]["applicability"] == "applicable"
+        and blocked[0]["calculation"] == "blocked"
+        and not blocked[0]["depths"],
         "Missing elevation input did not retain a blocked, depth-free case",
     )
     write_json(
@@ -482,7 +509,8 @@ def draft(root: Path) -> None:
         for minor in ("3.11", "3.14"):
             receipt = json.loads(archive.read(f"receipts/{minor}/acceptance.json"))
             require(
-                receipt["status"] == "passed" and receipt["python"].startswith(minor + ".")
+                receipt["status"] == "passed"
+                and receipt["python"].startswith(minor + ".")
                 and receipt["source_commit"] == build["source_commit"]
                 and receipt["build_artifact_sha256"] == build["artifact_sha256"]
                 and receipt["release_files"] == build["release_files"],
@@ -517,20 +545,33 @@ def draft(root: Path) -> None:
     )
     subprocess.run(
         [
-            "gh", "release", "create", tag, "--repo", REPO, "--target", build["source_commit"],
-            "--draft", "--prerelease", "--title", f"PMP Toolkit {tag} — development preview",
-            "--notes", notes, *[str(path) for path in sorted(stage.iterdir())],
+            "gh",
+            "release",
+            "create",
+            tag,
+            "--repo",
+            REPO,
+            "--target",
+            build["source_commit"],
+            "--draft",
+            "--prerelease",
+            "--title",
+            f"PMP Toolkit {tag} — development preview",
+            "--notes",
+            notes,
+            *[str(path) for path in sorted(stage.iterdir())],
         ],
         check=True,
     )
     release = json.loads(
         subprocess.check_output(
-            ["gh", "release", "view", tag, "--repo", REPO,
-             "--json", "isDraft,isPrerelease,targetCommitish,tagName,url"]
+            ["gh", "release", "view", tag, "--repo", REPO, "--json", "isDraft,isPrerelease,targetCommitish,tagName,url"]
         )
     )
     require(
-        release["isDraft"] and release["isPrerelease"] and release["tagName"] == tag
+        release["isDraft"]
+        and release["isPrerelease"]
+        and release["tagName"] == tag
         and release["targetCommitish"] == build["source_commit"],
         "Unexpected draft state or target",
     )

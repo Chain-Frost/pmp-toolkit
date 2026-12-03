@@ -645,6 +645,17 @@ def assess_with_rules(
             )
             for decision in decisions
         ]
+        if method is Method.GSAM:
+            for duration in applicable:
+                if duration not in gsam.WORKSHEET_DURATIONS_S:
+                    diagnostics.append(
+                        Diagnostic(
+                            "gsam_no_preliminary_duration",
+                            Severity.WARNING,
+                            f"{duration} s: no native GSAM preliminary depth; conditional routes require separate review",
+                        )
+                    )
+            applicable = tuple(duration for duration in applicable if duration in gsam.WORKSHEET_DURATIONS_S)
         availability = Availability.NOT_ASSESSED
         calculation = CalculationStatus.BLOCKED
         depths: tuple[DepthEstimate, ...] = ()
@@ -723,7 +734,7 @@ def assess_with_rules(
                         Diagnostic(
                             "eligible_subset",
                             Severity.WARNING,
-                            "Only applicable durations calculated; see all duration decisions",
+                            "Only applicable, supported durations calculated; see all duration decisions",
                         )
                     )
             except (ValueError, OSError) as error:

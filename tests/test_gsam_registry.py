@@ -228,6 +228,30 @@ def test_rule_based_gsam_requires_applicable_rule_and_retains_resources(tmp_path
     assert blocked.result.cases[0].calculation is CalculationStatus.BLOCKED
     assert not blocked.result.cases[0].depths
 
+    # A qualified conditional 12 h decision must not suppress the ordinary 24 h result.
+    mixed_rule = replace(rule, durations_s=(43200, 86400))
+    mixed_request = replace(request, durations_s=(43200, 86400, 345600))
+    mixed = assess_with_rules(
+        mixed_request, registries, (mixed_rule,), qualification_reference="invented", case_options=options
+    )
+    (mixed_case,) = mixed.result.cases
+    assert mixed_case.calculation is CalculationStatus.PARTIAL
+    assert mixed_case.depths == candidate.depths
+    assert [decision.duration_s for decision in mixed.decisions] == [43200, 86400, 345600]
+    assert mixed.decisions[0].applicability is Applicability.APPLICABLE
+    assert mixed.decisions[2].applicability is Applicability.NOT_ASSESSED
+    assert any(item.code == "gsam_no_preliminary_duration" for item in mixed_case.diagnostics)
+
+    conditional = assess_with_rules(
+        replace(request, durations_s=(43200,)),
+        registries,
+        (mixed_rule,),
+        qualification_reference="invented",
+        case_options=options,
+    )
+    assert conditional.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert not conditional.result.cases[0].depths
+
 
 def test_gsam_cli_preliminary_with_pinned_config_and_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     catchment = GeometryCatchment(POLYGON, "EPSG:4283")

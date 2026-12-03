@@ -107,7 +107,7 @@ def calculate_preliminary(
     Only worksheet durations are accepted here. This is not a statement of
     eligibility for every location or area. The caller must establish the
     applicable source curves and geographic/duration/season domain separately.
-    No interpolation, duration envelope, rounding or engineering adoption.
+    No area interpolation, duration envelope or engineering adoption.
     """
     if type(duration_s) is not int or duration_s not in WORKSHEET_DURATIONS_S:
         raise ValueError("unsupported GSAM worksheet duration")
@@ -321,29 +321,10 @@ def calculate_with_manual_factors(
     return RegistryCalculation(result, area, zone, registry.reference(identifier), eligibility_evidence)
 
 
-def calculate_with_native_factors(
-    registries: RegistrySet,
-    zone: str,
-    duration_s: int,
-    *,
-    wkt: str,
-    crs: str,
-    eligibility_evidence: str,
-    interpolation: AreaInterpolation = AreaInterpolation.EXACT,
-) -> RegistryCalculation:
-    """Candidate native-factor route, requiring admitted GSAM-specific fields.
-
-    Physical area is resolved from the submitted polygon using the existing GIS
-    contract. The caller supplies eligibility evidence. Each source grid is
-    sampled at its own native centres;
-    no common grid registration is assumed. The TAF must already be modified
-    for PMP. The selected interpolation policy applies to the table only.
-    """
-    from pmp_toolkit.gis.catchments import resolve_catchment
-
-    _evidence(eligibility_evidence, "eligibility")
-    area_km2 = resolve_catchment(GeometryCatchment(wkt, crs)).area_km2
-
+def sample_native_factors(
+    registries: RegistrySet, *, wkt: str, crs: str
+) -> tuple[CatchmentFactors, tuple[NativePointMean, ...]]:
+    """Sample the three duration-independent factors using the same native polygon."""
     def mean(identifier: str, units: str) -> NativePointMean:
         registry = registries.resolve(identifier)
         item = registry.metadata(identifier)
@@ -367,6 +348,33 @@ def calculate_with_native_factors(
         autumn.resource.resource_id,
         taf.resource.resource_id,
     )
+    return factors, (summer, autumn, taf)
+
+
+def calculate_with_native_factors(
+    registries: RegistrySet,
+    zone: str,
+    duration_s: int,
+    *,
+    wkt: str,
+    crs: str,
+    eligibility_evidence: str,
+    interpolation: AreaInterpolation = AreaInterpolation.EXACT,
+) -> RegistryCalculation:
+    """Candidate native-factor route, requiring admitted GSAM-specific fields.
+
+    Physical area is resolved from the submitted polygon using the existing GIS
+    contract. The caller supplies eligibility evidence. Each source grid is
+    sampled at its own native centres;
+    no common grid registration is assumed. The TAF must already be modified
+    for PMP. The selected interpolation policy applies to the table only.
+    """
+    from pmp_toolkit.gis.catchments import resolve_catchment
+
+    _evidence(eligibility_evidence, "eligibility")
+    area_km2 = resolve_catchment(GeometryCatchment(wkt, crs)).area_km2
+
+    factors, grid_means = sample_native_factors(registries, wkt=wkt, crs=crs)
     result = calculate_with_manual_factors(
         registries,
         zone,
@@ -376,4 +384,4 @@ def calculate_with_native_factors(
         eligibility_evidence=eligibility_evidence,
         interpolation=interpolation,
     )
-    return replace(result, grid_means=(summer, autumn, taf))
+    return replace(result, grid_means=grid_means)

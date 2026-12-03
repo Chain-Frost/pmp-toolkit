@@ -35,6 +35,7 @@ from pmp_toolkit.core.models import (
     VectorCatchment,
 )
 from pmp_toolkit.data.contract import AmbiguousResource, IncompatibleResource, MissingResource, NotAdmitted
+from pmp_toolkit.data.raster import NativePointMean
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods import gsam
 from pmp_toolkit.methods import gtsmr as tropical
@@ -223,7 +224,9 @@ def _resolve(
 
     try:
         if request.methods == (Method.GSAM,) and resolved.source_geometry is not None and resolved.source_crs_wkt:
-            native = reproject_polygon(resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS)
+            native = reproject_polygon(
+                resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS, densify=True
+            )
         else:
             native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)
@@ -367,6 +370,7 @@ def _gsam(
         raise ValueError("GSAM replay requires manual seasonal inputs or native grid means at full precision")
     if any(duration not in gsam.WORKSHEET_DURATIONS_S for duration in durations):
         raise ValueError("GSAM replay requires standard source durations from 24 to 96 hours")
+    grid_means: tuple[NativePointMean, ...] = ()
     if options.route is FactorRoute.MANUAL:
         overrides = _overrides(
             request, Method.GSAM, {"summer_epw_mm": "mm", "autumn_epw_mm": "mm", "taf": "dimensionless"}
@@ -380,7 +384,15 @@ def _gsam(
             autumn.parameter.evidence_id,
             taf.parameter.evidence_id,
         )
-        return tuple(
+    else:
+        _overrides(request, Method.GSAM, {})
+        if wkt is None:
+            raise ValueError("Native GSAM factors require polygon geometry")
+        factors, grid_means = gsam.sample_native_factors(registries, wkt=wkt, crs=gsam.NATIVE_GRID_CRS)
+    # Use the original resolved physical area, not a second area calculation
+    # on the transformed native-grid sampling polygon.
+    return tuple(
+        replace(
             gsam.calculate_with_manual_factors(
                 registries,
                 zone,
@@ -389,21 +401,8 @@ def _gsam(
                 factors,
                 eligibility_evidence=evidence,
                 interpolation=options.gsam_interpolation,
-            )
-            for duration in durations
-        )
-    _overrides(request, Method.GSAM, {})
-    if wkt is None:
-        raise ValueError("Native GSAM factors require polygon geometry")
-    return tuple(
-        gsam.calculate_with_native_factors(
-            registries,
-            zone,
-            duration,
-            wkt=wkt,
-            crs=gsam.NATIVE_GRID_CRS,
-            eligibility_evidence=evidence,
-            interpolation=options.gsam_interpolation,
+            ),
+            grid_means=grid_means,
         )
         for duration in durations
     )

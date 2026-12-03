@@ -46,7 +46,11 @@ a coastal or inland zone, standard durations and a
 `CandidateOptions.gsam_eligibility_reference` that identifies the
 reviewed, duration-specific evidence for that request. Manual replay
 requires independent `summer_epw_mm`, `autumn_epw_mm` and `taf`
-overrides. Native replay requires polygon geometry. Select
+overrides. Native replay requires polygon geometry. Preserve the original
+resolved physical area for all source-table lookups; transform the submitted
+polygon with the existing edge-segmentization convention when a CRS change
+is needed for native sampling. Extract the three duration-independent factors
+once for the requested durations. Select
 `AreaInterpolation.LOG_AREA` explicitly to evaluate between workbook
 nodes. Keep both season results and distinguish candidate, preliminary,
 reviewed-envelope and adopted values in any report.
@@ -115,3 +119,15 @@ PMP2-A review should disposition the initial-depth and MAF precision,
 B's native autumn/annual means and area, independent GSDM anchor
 reproduction, and the region-specific activation rules. The current
 candidate keeps qualification and method adoption open.
+
+## Follow-up: projected-input area identity
+
+A synthetic Australian Albers polygon with an exact 9 km² area exposed
+an inconsistency between the candidate catchment receipt and the area
+recomputed from the native-grid sampling polygon. This could refuse a
+valid exact table node or change an interpolated depth. The workflow now
+uses the original resolved area, applies the existing source-edge
+segmentization on CRS changes, and reuses the native factor receipts
+across durations. The standalone native calculation still resolves area
+from its submitted polygon. This is a software correction, not a change
+to the published A/B areas, factors, source grids or tolerances.

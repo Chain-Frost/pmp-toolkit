@@ -1,10 +1,11 @@
-# GSAM qualification (PMP2-F, #19)
+# GSAM qualification (PMP2-F / PMP3-B, #19)
 
 The October 2006 guidebook and held GSAM version 1 media support a local,
-explicit candidate workflow. The national assessment continues to carry
-the existing GSAM applicability evidence and keeps calculation blocked
-pending scientific review. No governing PMP decision is inferred from
-depth. The retained guidebook SHA-256 is
+explicit candidate workflow. Rule-based calculation requires both an
+applicable duration-specific rule and an explicit GSAM calculation option;
+the existing national rules do not establish ordinary GSAM eligibility by
+themselves. Independent review and source admission remain required.
+No governing PMP decision is inferred from depth. The retained guidebook SHA-256 is
 `4de45df36b7583eca6b38a81b150b8151c6d496b9b10ca088389d3d7143d04b7`.
 [BoM October 2006 media guide](https://www.bom.gov.au/water/designRainfalls/pmp/gsam_cd.shtml).
 
@@ -20,7 +21,7 @@ depth. The retained guidebook SHA-256 is
 | Envelope | §2.5 calls for a reviewed curve through eligible fixed GSDM anchors, at or above rounded GSAM preliminary points, increasing with duration, with priority to the 24 h depth. Supply the read-offs explicitly. Deviations over 10 mm are reported. The 12 h read-off requires independently eligible GSDM anchors and area below 1,000 km². The resulting curve remains a review candidate. |
 | Spatial | §3 applies the subarea-to-parent mean modified TAF ratio. The existing native partition and gross-depth contracts retain raw rainfall and any mismatch to physical-volume closure. Explicit normalization is a separately evidenced candidate when needed. |
 | Temporal | §4.1 and Table 4.1 select the annual design AVM pattern by zone, source duration and nearest standard area. Midpoint ties select the higher area. Native 3 h increments support conservative rebinning through the existing series contract. There is no native 12 h GSAM design AVM. The guide discusses separate 24 h GSAM and short GSDM pattern alternatives and combining modelled PMFs. The existing historical-depth replay requires an explicit eligible source duration. |
-| Pre-burst and climate | Pre-burst is stored by the source as antecedent increments relative to burst depth, with an independent clock. It is outside the unit-mass burst data contract. GSAM climate adjustments require separate evidence. |
+| Pre-burst and climate | Pre-burst is stored by the source as antecedent increments relative to burst depth, with an independent clock. It is outside the unit-mass burst data contract. GSAM climate adjustment and pre-burst support are outside this candidate. |
 | Reporting and exports | Candidate reports retain both seasonal depths, resource references and native sampling receipts. Reviewed-envelope reports use the shared depth stages. Gross model exports use the existing independently selected parent volume target and report pattern/TAF identities. |
 
 The owner adopted EPSG:4283 metadata for the original PMP datasets.
@@ -54,6 +55,22 @@ responsible for comparing areas in consistent coordinate systems. Select
 `AreaInterpolation.LOG_AREA` explicitly to evaluate between workbook
 nodes. Keep both season results and distinguish candidate, preliminary,
 reviewed-envelope and adopted values in any report.
+
+The CLI `calculate` command accepts the same explicit annual request and
+`--zone coastal` or `--zone inland`, `--gsam-eligibility-reference`
+and `--gsam-interpolation exact` or `log-area`. It remains a
+preliminary replay with applicability not assessed.
+
+For a rule-based assessment, use `assess` or `assess-polygon` with the
+existing independently reviewed, hash-pinned applicability qualification,
+the selected GSAM method and annual season, an explicit factor route
+(native for polygons), area evidence and the same GSAM options.
+The evidence reference is not itself an applicability rule. Only durations
+and zones found applicable by the existing rule evaluation are calculated.
+The public.3 rules do not automatically enable GSAM. Do not construct a
+broad national or WA Inland rule from the ordinary area bound or table
+coverage alone. Keep transition alternatives separate and report
+unsupported specialist cases rather than extrapolating.
 
 Use `review_gsam_envelope` for supplied curve read-offs.
 Use `generate_storm` with historical annual gross depth and the
@@ -115,10 +132,14 @@ short-duration values and does not independently rederive them, or
 reconstruct the underlying hand-drawn curve. The native preliminary
 differences above prevent treating these as full end-to-end reproductions.
 
-PMP2-A review should disposition the initial-depth and MAF precision,
-B's native autumn/annual means and area, independent GSDM anchor
-reproduction, and the region-specific activation rules. The current
-candidate keeps qualification and method adoption open.
+The owner cancelled further investigation of minor initial-depth, MAF,
+EPW, area and rounding residuals in [#19](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7374606170).
+The original criteria and observations above remain evidence, not
+standalone acceptance blockers. No new precision campaign or correction
+to force agreement is requested. Independent review of duration-specific
+applicability, GSDM anchors and reviewed envelopes remains required.
+The current candidate keeps scientific qualification and engineering
+adoption separate.
 
 ## Engineering treatment of minor discrepancies
 
@@ -135,7 +156,7 @@ by approximately -0.0086% (A) and -0.2158% (B). The EPW residuals are below
 preliminaries differ by +10 mm near rounding boundaries. The historical
 comparison results and predeclared criteria remain recorded above; no
 truncation, intermediate factor rounding or data changes are introduced to
-force exact matches. Assess engineering significance in independent review,
-rather than requiring further precision campaigns for these small residuals.
+force exact matches. Retain the observations in independent review;
+the owner cancelled dedicated follow-up for these residuals.
 Actual applicability, missing data, mass conservation and source admission
 remain separate requirements.

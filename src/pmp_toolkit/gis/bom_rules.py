@@ -731,7 +731,12 @@ def assess_australian(
         options = {
             (rule.method, rule.season, rule.zone_id): default_options
             for rule in loaded.rules
-            if rule.method in methods and rule.season in seasons and rule.method in (Method.GSDM, Method.GTSMR)
+            if rule.method in methods
+            and rule.season in seasons
+            and (
+                rule.method in (Method.GSDM, Method.GTSMR)
+                or (rule.method is Method.GSAM and default_options.gsam_eligibility_reference is not None)
+            )
         }
     run = assess_with_rules(
         request,

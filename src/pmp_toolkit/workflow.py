@@ -535,6 +535,14 @@ def _unavailable(error: Exception) -> Availability:
 def _case_resources(run: CandidateRun) -> tuple[ResourceReference, ...]:
     if run.gtsmr is not None:
         return (run.gtsmr.table_reference, *(mean.resource for mean in run.gtsmr.grid_means))
+    if run.gsam:
+        return tuple(
+            dict.fromkeys(
+                resource
+                for candidate in run.gsam
+                for resource in (candidate.table_reference, *(mean.resource for mean in candidate.grid_means))
+            )
+        )
     return tuple(dict.fromkeys(resource for depth in run.gsdm for resource in depth.resources))
 
 
@@ -651,7 +659,9 @@ def assess_with_rules(
                 availability = next(iter(zone_states))
             if applicability is Applicability.NOT_APPLICABLE:
                 calculation = CalculationStatus.NOT_RUN
-        elif method not in (Method.GSDM, Method.GTSMR):
+        elif method not in (Method.GSDM, Method.GTSMR) and (
+            method is not Method.GSAM or option is None or option.gsam_eligibility_reference is None
+        ):
             diagnostics.append(Diagnostic("external_method", Severity.WARNING, "No implemented preliminary engine"))
         elif option is None:
             diagnostics.append(
@@ -659,7 +669,7 @@ def assess_with_rules(
             )
         else:
             try:
-                if method is Method.GTSMR:
+                if method in (Method.GTSMR, Method.GSAM):
                     if option.zone is not None and option.zone != zone:
                         raise ValueError("Case option zone conflicts with qualified rule zone")
                     option = replace(option, zone=zone)
@@ -761,6 +771,8 @@ def assess_polygon(
     smooth_fraction: float | None = None,
     rough_fraction: float | None = None,
     input_evidence: str | None = None,
+    gsam_eligibility_reference: str | None = None,
+    gsam_interpolation: gsam.AreaInterpolation = gsam.AreaInterpolation.EXACT,
     qualification_bytes: bytes | None = None,
     expected_sha256: str | None = None,
     base: Path = Path("."),
@@ -801,7 +813,18 @@ def assess_polygon(
         overrides=tuple(overrides),
         packs=registries.packs,
     )
-    options = None if area_evidence is None else CandidateOptions(FactorRoute.NATIVE, area_evidence)
+    if area_evidence is None and gsam_eligibility_reference is not None:
+        raise ValueError("GSAM calculation evidence requires a native calculation, not eligibility only")
+    options = (
+        None
+        if area_evidence is None
+        else CandidateOptions(
+            FactorRoute.NATIVE,
+            area_evidence,
+            gsam_eligibility_reference=gsam_eligibility_reference,
+            gsam_interpolation=gsam_interpolation,
+        )
+    )
     try:
         from pmp_toolkit.gis.bom_rules import assess_australian
     except ImportError as error:

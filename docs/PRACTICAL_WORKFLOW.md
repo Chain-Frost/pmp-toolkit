@@ -435,3 +435,25 @@ or engineering adoption. Preserve blocked cases and make any subsequent
 engineering decisions explicitly. Existing request-based and standalone
 stages remain supported; advanced spatial/scenario/model workflows are
 Python compositions of those stages rather than a second monolithic CLI.
+
+## GSAM conditional extension (#19)
+
+The GSAM candidate is separate from the bounded GSDM/GTSMR public.3 workflow.
+Use the authorised-local prepared GSAM profiles and their exact reviewed
+indices. Do not replace the existing public.3 index pins or infer resource
+compatibility from software version numbers.
+
+For a preliminary replay use the common assessment request with method
+`gsam`, annual season, explicit source durations, and the `calculate`
+options in [the GSAM qualification record](GSAM_QUALIFICATION.md).
+For rule-based polygon or request assessment, select GSAM explicitly,
+provide area and GSAM eligibility evidence, and supply an independently
+reviewed applicability qualification with its independently supplied
+SHA-256. The existing rule evaluation must find an applicable case.
+A reference string alone cannot establish geographic eligibility.
+Use `--gsam-interpolation log-area` only when the reviewed source
+interpretation permits interpolation between adjacent available nodes;
+the default is exact. Calculation remains preliminary, not adopted PMP.
+The public.3 national rules do not qualify automatic ordinary GSAM
+or WA Inland transition calculation. See the qualification record
+for the conditional envelope and design pattern routes.

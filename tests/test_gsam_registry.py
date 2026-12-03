@@ -4,18 +4,30 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import Affine
+from shapely.geometry import box
 
-from pmp_toolkit.core.models import GeometryCatchment
+from pmp_toolkit.core.models import (
+    Applicability,
+    AssessmentRequest,
+    Availability,
+    CalculationStatus,
+    GeometryCatchment,
+    Method,
+    Season,
+    SeasonKind,
+)
 from pmp_toolkit.data.contract import Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.applicability import ZoneRule
 from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gsam import (
     ANNUAL_EPW_ID,
@@ -27,6 +39,7 @@ from pmp_toolkit.methods.gsam import (
     calculate_with_manual_factors,
     calculate_with_native_factors,
 )
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, assess_with_rules, calculate_candidate
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
 POLYGON = "POLYGON ((140 -30,140.04 -30,140.04 -30.04,140 -30.04,140 -30))"
@@ -151,3 +164,52 @@ def test_native_selected_nodata_refused(tmp_path: Path) -> None:
             crs="EPSG:4283",
             eligibility_evidence="invented",
         )
+
+
+def test_rule_based_gsam_requires_applicable_rule_and_retains_resources(tmp_path: Path) -> None:
+    catchment = GeometryCatchment(POLYGON, "EPSG:4283")
+    resolved = resolve_catchment(catchment)
+    assert resolved.geometry is not None
+    registries = _registry(tmp_path, area_km2=resolved.area_km2)
+    annual = Season(SeasonKind.ANNUAL)
+    request = AssessmentRequest(catchment, methods=(Method.GSAM,), seasons=(annual,), durations_s=(86400,))
+    option = CandidateOptions(FactorRoute.NATIVE, "invented area", gsam_eligibility_reference="invented evidence")
+    candidate = calculate_candidate(request, registries, replace(option, zone="coastal"))
+    assert candidate.applicability is Applicability.NOT_ASSESSED
+    assert candidate.calculation is CalculationStatus.COMPUTED
+    xmin, ymin, xmax, ymax = resolved.geometry.bounds
+    region = box(xmin - 1000, ymin - 1000, xmax + 1000, ymax + 1000)
+    identifier = "gsam.depth-area.coastal"
+    rule = ZoneRule(
+        Method.GSAM,
+        annual,
+        "coastal",
+        region,
+        region,
+        (86400,),
+        1,
+        40_000,
+        0,
+        registries.resolve(identifier).reference(identifier),
+    )
+    options = {(Method.GSAM, annual, "coastal"): option}
+    run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
+    (case,) = run.result.cases
+    assert case.applicability is Applicability.APPLICABLE
+    assert case.calculation is CalculationStatus.COMPUTED
+    assert case.availability is Availability.READY
+    assert case.depths == candidate.depths
+    assert {resource.resource_id for resource in case.resources} == {identifier, ANNUAL_EPW_ID, AUTUMN_EPW_ID, TAF_ID}
+    assert case.depths[0].adopted_mm is None
+    excluded = assess_with_rules(
+        request,
+        registries,
+        (replace(rule, max_area_km2=1),),
+        qualification_reference="invented",
+        case_options=options,
+    )
+    assert excluded.result.cases[0].applicability is Applicability.NOT_APPLICABLE
+    assert not excluded.result.cases[0].depths
+    blocked = assess_with_rules(request, registries, (rule,), qualification_reference="invented")
+    assert blocked.result.cases[0].calculation is CalculationStatus.BLOCKED
+    assert not blocked.result.cases[0].depths

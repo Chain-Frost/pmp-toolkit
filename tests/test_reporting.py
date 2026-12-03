@@ -16,7 +16,7 @@ from docx.shared import Mm, Pt, Twips
 from docx.styles.style import ParagraphStyle
 from docx.text.paragraph import Paragraph
 
-from pmp_toolkit.core.codec import result_from_json
+from pmp_toolkit.core.codec import result_from_json, result_to_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -48,6 +48,7 @@ from pmp_toolkit.reporting import (
     assessment_report_data,
     envelope_report_data,
     render_docx,
+    report_csv,
     temporal_report_data,
 )
 from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
@@ -97,12 +98,20 @@ def _manifest(document: str) -> dict[str, object]:
     return cast(dict[str, object], json.loads(document))
 
 
+def test_report_csv_preserves_wire_conventions() -> None:
+    rows = (('comma,quote"', None, 1.2345678901234567), ("line\nbreak", "", 0))
+    assert report_csv(("name", "missing", "depth"), iter(rows)) == (
+        'name,missing,depth\n"comma,quote""",,1.2345678901234567\n"line\nbreak",,0\n'
+    )
+
+
 def test_assessment_roundtrip_precision_and_determinism() -> None:
     result = _assessment()
     bundle = assessment_report_data(result)
     assert bundle == assessment_report_data(result)
     record = _manifest(bundle.manifest_json)["record"]
     assert result_from_json(json.dumps(record)) == result
+    assert json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False) == result_to_json(result)
     rows = _csv(bundle.depths_csv)
     raw = next(row for row in rows if row["stage"] == "raw")
     assert raw["component"] == "rough"

@@ -1,11 +1,9 @@
 """Climate and seasonal worksheets from canonical results, without new calculations."""
 
-import csv
-import io
 import json
 from dataclasses import asdict, dataclass
 
-from pmp_toolkit.core.codec import result_to_json
+from pmp_toolkit.core.codec import result_to_record
 from pmp_toolkit.rainfall.climate import (
     AssessmentScenario,
     HistoricalDepth,
@@ -22,6 +20,7 @@ from pmp_toolkit.reporting import (
     ReportSection,
     ReportTable,
     assessment_report_data,
+    report_csv,
 )
 
 _REVIEW = "review_required"
@@ -54,14 +53,6 @@ def _manifest(kind: str, event_reference: str, record: object) -> str:
         )
         + "\n"
     )
-
-
-def _csv(headers: tuple[str, ...], rows: tuple[tuple[ReportCell, ...], ...]) -> str:
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(headers)
-    writer.writerows(rows)
-    return stream.getvalue()
 
 
 def _historical_rows(source: HistoricalDepth) -> tuple[ReportDepthRow, ...]:
@@ -140,7 +131,7 @@ def scenario_report_data(result: ScenarioDepth | AssessmentScenario, *, event_re
             ):
                 raise ValueError("Scenario and historical assessment receipts differ")
         canonical = asdict(result)
-        canonical["assessment"] = json.loads(result_to_json(result.assessment))
+        canonical["assessment"] = result_to_record(result.assessment)
         coverage: tuple[tuple[ReportCell, ...], ...] = tuple(
             (
                 case.case_id,
@@ -187,7 +178,7 @@ def scenario_report_data(result: ScenarioDepth | AssessmentScenario, *, event_re
         )
         for item in scenarios
     )
-    csv_text = _csv(
+    csv_text = report_csv(
         (
             "case_id",
             "scenario_id",
@@ -282,7 +273,7 @@ def scenario_report_data(result: ScenarioDepth | AssessmentScenario, *, event_re
     report = ReportData(
         "PMP historical and climate scenario worksheet",
         manifest,
-        _csv(("record_id", "calculation", "review", "duration_s", "stage", "component", "depth_mm"), plot_rows),
+        report_csv(("record_id", "calculation", "review", "duration_s", "stage", "component", "depth_mm"), plot_rows),
         {"historical": historical_evidence, "event_reference": event_reference, "note": _NOTE},
         sections,
     )
@@ -328,7 +319,7 @@ def monthly_report_data(result: MonthlyDepth, *, event_reference: str) -> Monthl
         result,
         ReportAppendix(f"GSDM monthly rainfall {event_reference}", evidence, (table,)),
         _manifest("monthly_rainfall_report", event_reference, asdict(result)),
-        _csv(("duration_s", "annual_stage", "annual_depth_mm", "month", "moisture_percent", "monthly_depth_mm"), rows),
+        report_csv(("duration_s", "annual_stage", "annual_depth_mm", "month", "moisture_percent", "monthly_depth_mm"), rows),
     )
 
 
@@ -398,7 +389,7 @@ def scenario_temporal_report_data(
         result,
         appendix,
         _manifest("scenario_temporal_report", event_reference, asdict(result)),
-        _csv(
+        report_csv(
             (
                 "start_seconds",
                 "end_seconds",
@@ -466,5 +457,5 @@ def scaled_depth_report_data(result: ScaledDepths, *, event_reference: str) -> S
             ),
         ),
         _manifest("scaled_depth_report", event_reference, canonical),
-        _csv(("position", "area_km2", "historical_depth_mm", "scenario_depth_mm"), rows),
+        report_csv(("position", "area_km2", "historical_depth_mm", "scenario_depth_mm"), rows),
     )

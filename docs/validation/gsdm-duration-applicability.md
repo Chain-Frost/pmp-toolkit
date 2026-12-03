@@ -159,3 +159,270 @@ The follow-up has not executed actual-vector comparison, georeferencing,
 new installed-wheel qualification or any new BoM-approved interpretation.
 The new regression covers invented fixed bands only; it is software
 evidence, not validation of BoM boundaries or a replacement for WP05.
+
+## Owner-local execution, 3 December 2026
+
+**Disposition.** Figure 2 and the native lines agree on the geography of
+well-separated interiors. They do not establish a complete land partition.
+The accepted public.3 rule continues to admit the three-hour floor. No
+six-hour overlay, new datum assignment, or interpolation policy is proposed.
+Fixed six-hour eligibility remains separable from intermediate interpolation
+once a source-consistent domain has passed independent review.
+
+### Custody and native parity
+
+PR #66 entered local review at
+`ac1fe7e354c01621c3189505400fa4f922648135`. Both main refs matched the
+starting revisions above. Windows CI run
+[47004205624](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/47004205624)
+passed and PMP2-A reviewed that head as a protocol and synthetic-regression
+change. That review preceded this execution.
+
+The freshly downloaded immutable release ZIP and detached index, and the
+extracted GeoPackage and rule, matched all four pins above. The vectors
+manifest SHA-256 is
+`2f19612cccaac28ac8f111ee6052a9172674273e6931eaa5d76aee87587a40f6`.
+The owner-held October 2006 GSAM CD archive `GSAM_CD_Oct_06.7z`
+(206,558,050 bytes) hashed to
+`9ad9b67f6f4c823d15205268342ad7821960f5b3ee9ebcc9ffbef8088746e560`.
+Both shapefiles' eight original components matched the distribution
+verification pins, and the retained parity receipt rehashed to
+`a2dd465a48b91073b07bea08e72aeba1ff66e5d0cf255f9555a4858e457a527a`.
+A fresh read of the archive members and immutable GeoPackage agreed on the
+eight zone and three limit FIDs, normalized geometry at zero coordinate
+tolerance, and source attributes. The shapefile reader represented the
+blank zone label as null, while SQLite retained an empty string. The
+shapefile PRJ declares GDA94. The approved EPSG:4283 working assignment
+and the distinct question of historical coordinate provenance are retained.
+
+### A3 registration and line comparison
+
+The downloaded [official A3 Figure 2](https://www.bom.gov.au/water/designRainfalls/pmp/document/Fig2_A3.pdf)
+SHA-256 is
+`cd18432ef215bbd2e5f6865c584283740469385d81e30f9462aec5bc38bb5b4e`.
+Its 936,435 bytes contain one 420 × 297 mm PDF 1.3 page and no raster
+image objects. The PDF metadata records Adobe Illustrator 9 and a 6 June
+2003 creation date. PyMuPDF 2.2 exposed 1,317 drawings, including the
+graticule and the four principal coloured limit strokes. The principal
+strokes contain 213, 19, 209 and 33 straight segments respectively for
+mainland 6 h, Tasmanian 6 h, mainland 3 h and Tasmanian 3 h (PyMuPDF
+zero-based drawing indices 1304, 1305, 1306 and 1303). An extra short
+stroke lies along the mainland 3 h line, and two different-colour marks at
+the page centre are outside the duration linework. Band sides were read
+from Figure 2 labels. Native features were matched by their limit attribute
+and geographic location.
+
+The control set was recorded from the PDF graticule before the fit and
+native comparison by the analyst who ran the comparison. The independent
+reader required by the protocol still needs to repeat it. Fit controls
+were 120° and 140° E at 20° and 40° S. Project longitude and latitude with
+the stated Albers parallels, using GRS80 as a comparison ellipsoid and
+135° E, 0° origin and zero offsets as computational choices. Fit one
+uniform page scale, one rotation and two translation components by
+least squares, with PDF y measured down. The fitted scale was
+1:13,615,411, with rotation −0.003369° in the x-right, y-down
+representation. The translation was (623.4898, −193.6801) PDF points.
+The parameters describe a page registration and leave the historical
+datum and projection origin open. EPSG:9473 was used separately for
+runtime-space diagnostics only.
+
+| Graticule lon, lat (°) | PDF x, y (pt) | Role | Residual (mm) | Projected equivalent (m) |
+| --- | --- | --- | ---: | ---: |
+| 120, −20 | 299.8062, 273.4653 | Fit | 0.00650 | 89 |
+| 140, −20 | 731.6260, 257.4214 | Fit | 0.00495 | 67 |
+| 120, −40 | 351.2695, 734.0381 | Fit | 0.01601 | 218 |
+| 140, −40 | 714.4727, 720.4639 | Fit | 0.01534 | 209 |
+| 130, −20 | 515.4082, 257.4214 | Withheld | 0.00045 | 6 |
+| 150, −20 | 947.2275, 273.4653 | Withheld | 0.01448 | 197 |
+| 130, −30 | 524.0469, 490.4238 | Withheld | 0.00973 | 132 |
+| 150, −30 | 921.3115, 505.2324 | Withheld | 0.02984 | 406 |
+| 130, −40 | 532.5625, 720.4639 | Withheld | 0.02995 | 408 |
+| 150, −40 | 895.7666, 734.0381 | Withheld | 0.02214 | 301 |
+| 120, −30 | 325.7227, 505.2324 | Withheld | 0.01453 | 198 |
+| 140, −30 | 722.9883, 490.4238 | Withheld | 0.00178 | 24 |
+
+Eight measurable withheld intersections met the predeclared 0.5 mm
+limit. Two preselected intersections at 10° S lacked crossing strokes in
+the label gaps and were left unmeasured. A sphere sensitivity fit on the
+same four control points gave a maximum withheld residual of 0.43862 mm
+(5.98 km). The PDF duration stroke is 1 pt wide (0.353 mm, about 4.80 km
+across at the fitted scale). The PDF supplies its centreline directly,
+without manual digitization. Graticule residuals include the
+straight-segment representation of the curves. The centreline distance
+and print stroke width leave the underlying cartographic precision unknown.
+
+Compare each PDF centreline against the assigned native line projected
+into the fitted figure model, segmentizing native degree segments at
+0.01°. Measure both directions over 1,001 equally spaced samples apiece,
+including endpoints. Distances are in the fitted Albers map plane.
+
+| Limit | Native→A3 median / p95 / max (km) | A3→native median / p95 / max (km) |
+| --- | --- | --- |
+| Mainland 6 h | 0.444 / 1.846 / 2.060 | 0.441 / 1.839 / 2.052 |
+| Tasmania 6 h | 0.464 / 1.210 / 2.354 | 0.463 / 1.172 / 1.925 |
+| Mainland 3 h | 0.490 / 1.754 / 2.334 | 0.489 / 1.751 / 2.307 |
+| Tasmania 3 h | 0.586 / 0.851 / 2.249 | 0.585 / 0.850 / 2.044 |
+
+All samples were within 5 km in this comparison. A map registration and
+comparison against closely matching source linework cannot establish
+source positional accuracy. The 5 km project screen remains in effect.
+Runtime-Albers distance probes on each of the four native limit parts
+gave the same 0/5/10 km pattern. A crossing triggered all three screens.
+Footprints about 2.5 km clear triggered 5 and 10 km, footprints about
+7.5 km clear triggered 10 km only, and those about 12.5 km clear
+triggered none. These probes measured proximity to open source lines.
+
+### Coverage and topology
+
+In the native coordinate plane, form the classified coverage union and
+intersect each of the four duration parts with it. Node the resulting
+segments against the coverage boundary and run GEOS polygonize-full.
+This reproduced 1,378 polygon outputs, four cuts, 29 dangles and zero
+invalid rings. The two named duration lines do not intersect each other.
+Each mainland line is a continuous source part, as is each Tasmanian
+line. The cuts and dangles arise from their relationship to the separate
+method coverage and from overlay noding. In particular, the western
+mainland 3 h line crosses small uncovered intervals of about 0.00010°
+and 0.00005° near 122.37° E and 122.02° E. The southwest 6 h end is
+0.18328° inside the nearest coverage boundary at its tip and crosses an
+uncovered interval 0.27476° long before re-entering. Bass Strait and
+the Tasmanian coast/islands generate separate clipped fragments. Eleven
+dangles are at floating-point scale (7.1 × 10⁻¹⁵° to 5.1 × 10⁻¹⁴°).
+Eastern mainland fragments coincide with the coastal/inland coverage
+margins and noding junctions. The observed gaps are coverage gaps
+along continuous limit parts. Their authoritative intended treatment
+is unresolved.
+
+The table reports both ends in longitude, latitude order on the
+assigned native coordinate plane. The part index is zero-based within
+each source feature. FID 0 is 6 h and FID 1 is 3 h. Part 0 is mainland,
+part 1 Tasmania. Approximate lengths are planar degrees. Coincident
+printed endpoints on the shortest rows are rounded.
+
+| Output | FID/part | Endpoints (°) | Length (°) | Observed context |
+| --- | --- | --- | ---: | --- |
+| C01 | 0/0 | 119.69814, -34.07162 to 150.28236, -32.91118 | 53.2609845 | WA end crosses coastal coverage with an offshore interval. Eastern terminal node lies on the inland coverage edge. |
+| C02 | 1/0 | 122.36996, -26.02302 to 122.02006, -27.70458 | 1.7237874 | Interior WA boundary break separates this short segment at both ends. |
+| C03 | 1/0 | 144.13458, -38.43503 to 122.37001, -26.02293 | 43.3542562 | Victorian coastal attachment to small interior WA coverage break. |
+| C04 | 0/0 | 149.57660, -34.96809 to 146.03802, -38.81283 | 5.8219542 | Coastal/inland margin in NSW to Bass Strait coastal contact. |
+| D01 | 0/0 | 119.58515, -33.91591 to 119.70188, -34.06951 | 0.1929279 | Native WA endpoint is inside coverage. The line then exits across the coast. |
+| D02 | 1/0 | 122.02006, -27.70463 to 122.90015, -33.74761 | 6.2207839 | Separated by documented WA interior coverage breaks. |
+| D03 | 1/0 | 122.36996, -26.02302 to 122.36996, -26.02302 | 7.11e-15 | Floating-point overlay fragment. |
+| D04 | 1/0 | 122.37001, -26.02293 to 122.37001, -26.02293 | 2.01e-14 | Floating-point overlay fragment. |
+| D05 | 1/0 | 122.90015, -33.74761 to 122.99381, -33.88385 | 0.1653343 | Near-coastal WA fragment before the final offshore interval. |
+| D06 | 1/0 | 144.13458, -38.43503 to 144.13458, -38.43503 | 7.11e-15 | Floating-point overlay fragment. |
+| D07 | 0/1 | 144.72679, -40.64771 to 144.72287, -40.64390 | 0.0054652 | NW Tasmanian coastal/island fragment. |
+| D08 | 0/1 | 144.72679, -40.64771 to 144.72679, -40.64771 | 7.11e-15 | Floating-point overlay fragment. |
+| D09 | 1/1 | 146.86644, -43.63571 to 144.73923, -41.25882 | 3.3276362 | Tasmanian three-hour path ends within coverage at its NW end. |
+| D10 | 0/1 | 144.80599, -40.72467 to 144.79346, -40.71250 | 0.0174641 | NW Tasmanian coastal/island fragment. |
+| D11 | 0/1 | 144.80599, -40.72467 to 144.80599, -40.72467 | 7.11e-15 | Floating-point overlay fragment. |
+| D12 | 0/1 | 147.13140, -43.25022 to 144.80937, -40.72796 | 3.6862428 | Main Tasmanian six-hour segment ends at separate coastal coverage boundaries. |
+| D13 | 0/0 | 146.03802, -38.81283 to 146.03802, -38.81283 | 7.11e-15 | Floating-point overlay fragment. |
+| D14 | 0/1 | 147.13270, -43.25502 to 147.13260, -43.25465 | 0.0003839 | SE Tasmanian coastal/island fragment. |
+| D15 | 0/1 | 147.14364, -43.29546 to 147.14198, -43.28932 | 0.0063604 | SE Tasmanian coastal/island fragment. |
+| D16 | 0/1 | 147.17824, -43.42326 to 147.17266, -43.40267 | 0.0213339 | SE Tasmanian coastal/island fragment. |
+| D17 | 0/1 | 147.17266, -43.40267 to 147.17266, -43.40267 | 1.42e-14 | Floating-point overlay fragment. |
+| D18 | 0/1 | 147.17330, -43.39777 to 147.17845, -43.42297 | 0.0257252 | SE Tasmanian coastal/island fragment. |
+| D19 | 0/1 | 147.17330, -43.39777 to 147.17330, -43.39777 | 2.13e-14 | Floating-point overlay fragment. |
+| D20 | 0/0 | 149.57660, -34.96809 to 149.57660, -34.96809 | 7.11e-15 | Floating-point overlay fragment. |
+| D21 | 0/0 | 149.73189, -34.44634 to 149.57660, -34.96809 | 0.5466461 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D22 | 0/0 | 149.78634, -34.36327 to 149.73189, -34.44634 | 0.0993197 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D23 | 0/0 | 149.80017, -34.34217 to 149.78634, -34.36327 | 0.025231 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D24 | 0/0 | 149.80730, -34.33131 to 149.80017, -34.34217 | 0.0129884 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D25 | 0/0 | 149.80730, -34.33131 to 149.80730, -34.33131 | 5.12e-14 | Floating-point overlay fragment. |
+| D26 | 0/0 | 149.81943, -34.31280 to 149.80730, -34.33131 | 0.0221354 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D27 | 0/0 | 149.81943, -34.31280 to 149.81943, -34.31280 | 7.11e-15 | Floating-point overlay fragment. |
+| D28 | 0/0 | 150.27651, -32.92062 to 149.81943, -34.31280 | 1.5118123 | NSW internal coastal/inland coverage seam and overlay noding. |
+| D29 | 0/0 | 150.28236, -32.91118 to 150.27651, -32.92062 | 0.0111026 | NSW internal coastal/inland coverage seam and overlay noding. |
+
+The A3 duration strokes also terminate at or near the depicted coast.
+They provide open linework and a cartographic coastline. An authoritative
+connection from the line endpoints to the admitted native land coverage,
+including islands, is still required. Neither the printed map nor the
+finite polygon output supplies the missing edges by itself.
+
+### Geographic controls and Appendix 2
+
+| Coordinate (lon, lat) | Figure 2 reading | A3 / native distance to nearest limit (km) |
+| --- | --- | --- |
+| 132.26, −14.47 (Katherine) | Fixed 6 h | 436.51 / 436.75 |
+| 133.88, −23.70 (Alice Springs) | Fixed 3 h | 360.83 / 360.34 |
+| 115.00, −26.00 | Western fixed 6 h | 328.97 / 328.86 |
+| 152.90, −27.80 | Eastern fixed 6 h | 110.45 / 109.49 |
+| 145.35, −42.25 | West of Tasmanian 3 h stroke, outside admitted coverage | 56.48 / 56.28 |
+| 147.40, −42.25 | Eastern Tasmania fixed 6 h | 39.19 / 38.62 |
+| 146.00, −42.25 | West of the Tasmanian 3 h stroke, contrary to tentative intermediate pick | 13.33 / 13.70 |
+| 148.25, −36.4166667 (Appendix 2) | Mainland intermediate | 8.57 / 10.23 |
+
+The original western Tasmanian coordinate could not establish a land
+interior control. Supplemental exploratory points at (145.70, −42.10)
+and (146.60, −42.25) lie within native coverage on the western 3 h
+side and in the intermediate strip respectively. An independent reader
+should declare Tasmanian controls before reviewing the comparison.
+
+Appendix 2 supplies a central coordinate, a nominal area of 110 km²
+and a reported five-hour limit. Applying the same previously rejected
+nearest-line ratio to the registered A3 yields 61.175873 km from the
+3 h line and 8.567560 km from the 6 h line, or 5.631468 h
+(+37.888 minutes). Native lines in runtime Albers give 59.385414 km
+and 10.238370 km, or 5.558842 h (+33.531 minutes). Both sources locate
+the example in the intermediate strip, and both diagnostics miss the
+published control. No geographic duration rule is inferred from the
+worksheet's duration nodes. The centre was used for a location
+diagnostic without reconstructing the source catchment.
+
+### Review and BoM enquiry
+
+The owner-ready enquiry requests the authoritative edition and GIS
+domain, the intended mainland and Tasmanian coastline/island closures,
+coordinate reference and known precision, and the applicable usage
+terms. It asks for the original Appendix 2 construction, the governing
+interpolation coordinate or transect, any rounding, the catchment rule
+for contact and mixed or multipart catchments, and confirmation of the
+seasonal interpretation. It is prepared for owner transmission.
+
+PMP2-A should repeat the graticule and map-side readings independently,
+with withheld southern controls, then verify the source-coverage
+diagnosis and disposition. Any later candidate requires independent
+confirmation against the protocol's full-catchment acceptance cases,
+a pinned Datapack resource and a Windows Python 3.11 offline wheel
+assessment before publication or broader engineering acceptance.
+
+### Windows software and offline applicability checks
+
+Windows CPython 3.11.16 passed 31 focused applicability tests and all
+454 tests. Ruff lint and format checks passed. Pyright reported zero
+errors when pointed at the Python 3.11 environment used for the checks.
+The offline wheel, built from `ac1fe7e354c01621c3189505400fa4f922648135`
+before the documentation-only follow-up, had SHA-256
+`99993c2869ab52375244fa77f7302a764da1d9ad33afd114ddfd5d15df0b1ce3`.
+All 47 installed package members matched that wheel. The installer
+verified the trusted detached index and profile. The runtime bound the
+manifest, rule and two GeoPackage-backed resources to their exact hashes.
+PROJ networking was disabled and a Python socket audit hook enforced
+offline assessment.
+
+All 43 baseline decisions agreed with the declared conservative
+expectations in the final replay. Covered desktop fixture footprints
+retained the 3 h floor and withheld 6 h for mainland and Tasmanian
+interiors, footprints straddling each mainland limit, and same-side
+and mixed-side multipart footprints. Partial/outside source coverage
+and the point-area control returned uncertain at 3 h. The small
+Appendix 2 location probe withheld 5 h. Annual 1,000 km² and winter,
+April and November 500 km² cases passed at the exact cap and failed
+1 km² above it. March and December had no admitted rule. Winter north
+of 30° S was outside the seasonal domain and touching or crossing the
+split returned uncertain. GSAM Coastal in eastern Tasmania and inland
+GTSMR retained their separately admitted eligibility. An initial
+replay used an oversized crossing fixture and reapplied the geographic
+CRS to the already-projected exact-area fixtures. The final replay
+corrected these harness inputs without touching runtime code.
+
+Separate geometric diagnostics confirmed exact point contact with each
+of the four projected native limit parts. In EPSG:9473, the largest
+sampled line displacement from comparing the 0.01° segmentized paths
+with vertex-only projection was 42.3 m. The largest diagnostic
+Hausdorff distance from the segmentized projected native line to its
+registered A3 counterpart was 2.48 km. These contact and distance
+probes do not confer eligibility. Full candidate tests apply when
+there is a source-consistent region to assess.

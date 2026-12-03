@@ -29,6 +29,17 @@ admit data, publish a package or establish engineering fitness.
   misidentify the two different builds. A distinct publication version and
   compatible profile declaration require an explicit decision.
 
+  The retained main-push artifact was downloaded and independently rehashed;
+  its build receipt identifies the source, tree and Windows 3.11.9 run above.
+  All 47 package members match between the wheel and sdist. The exact identities
+  below apply to this checkpoint, not later PR or final integration artifacts.
+
+  | Artifact | Bytes | SHA-256 |
+  |---|---:|---|
+  | `pmp_toolkit-0.1.0.dev1-py3-none-any.whl` | 159390 | `99993c2869ab52375244fa77f7302a764da1d9ad33afd114ddfd5d15df0b1ce3` |
+  | `pmp_toolkit-0.1.0.dev1.tar.gz` | 131254 | `afdff1c913f8d34f2bfb0f1ee5e8891f6e6c3940c3bf74470689cfd12b4bad4b` |
+  | `build-receipt.json` | 5153 | `b1ac103783d4d8e22f53c8957434b4d6c845ccb8c8fbfbe7ad13351c14b382d7` |
+
 ## Install the published preview
 
 Download [the wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev1/pmp_toolkit-0.1.0.dev1-py3-none-any.whl)

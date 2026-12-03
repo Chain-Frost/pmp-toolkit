@@ -256,7 +256,11 @@ from pathlib import Path
 
 from pmp_toolkit.core.codec import request_to_json
 from pmp_toolkit.core.models import (
-    AssessmentRequest, Method, Season, SeasonKind, VectorCatchment,
+    AssessmentRequest,
+    Method,
+    Season,
+    SeasonKind,
+    VectorCatchment,
 )
 
 request = AssessmentRequest(

@@ -73,8 +73,7 @@ for profile, digest in pins.items():
         if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
             raise ValueError(f"Untrusted index: {index}")
     subprocess.run(
-        ["pmp-toolkit", "data", "install", f"{stem}.zip",
-         "--data-root", "datapacks", "--index", str(index), digest],
+        ["pmp-toolkit", "data", "install", f"{stem}.zip", "--data-root", "datapacks", "--index", str(index), digest],
         check=True,
     )
     indices.append({"path": str(index), "sha256": digest})
@@ -82,7 +81,8 @@ for profile, digest in pins.items():
 with Path("project.json").open("x", encoding="utf-8") as stream:
     json.dump(
         {"schema_version": 1, "data_root": "datapacks", "indices": indices},
-        stream, indent=2,
+        stream,
+        indent=2,
     )
 ```
 

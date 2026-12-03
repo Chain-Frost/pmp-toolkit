@@ -325,6 +325,7 @@ def sample_native_factors(
     registries: RegistrySet, *, wkt: str, crs: str
 ) -> tuple[CatchmentFactors, tuple[NativePointMean, ...]]:
     """Sample the three duration-independent factors using the same native polygon."""
+
     def mean(identifier: str, units: str) -> NativePointMean:
         registry = registries.resolve(identifier)
         item = registry.metadata(identifier)

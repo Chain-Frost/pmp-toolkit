@@ -604,6 +604,7 @@ def _native_project(tmp_path: Path) -> tuple[Path, RegistrySet]:
     registries, indices, _ = _prepare(tmp_path / "base", bundled_rules=True)
     root = registries.resolve(ZONE_ID).root
     staged = tmp_path / "spatial" / "staged"
+    staged.parent.mkdir()
     stage_synthetic(staged, VERSION, profile="spatial")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
@@ -639,6 +640,7 @@ def _native_project(tmp_path: Path) -> tuple[Path, RegistrySet]:
     _, spatial_index = _install(staged, root)
 
     staged = tmp_path / "gtsmr" / "staged"
+    staged.parent.mkdir()
     _stage_coastal_table(staged)
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
@@ -677,6 +679,7 @@ def _native_project(tmp_path: Path) -> tuple[Path, RegistrySet]:
     _, tropical_index = _install(staged, root)
 
     staged = tmp_path / "scenario" / "staged"
+    staged.parent.mkdir()
     stage_scenario(staged, VERSION)
     _, scenario_index = _install(staged, root)
     config = tmp_path / "project.json"
@@ -821,7 +824,9 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         development_only=True,
     )
     (projection,) = scenario.depths
-    assert projection.depth_mm == pytest.approx(case.depths[0].adjusted_mm * 1.08**2)
+    historical_depth = case.depths[0].adjusted_mm
+    assert historical_depth is not None
+    assert projection.depth_mm == pytest.approx(historical_depth * 1.08**2)
     spatial = distribute_from_registry(
         registries,
         SelectedGrossDepth(86400, projection.depth_mm, "invented selected depth", "invented scenario"),
@@ -866,6 +871,4 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert storm.parent_target_verified
     expected = target.area_km2 * target.gross_depth_mm * 1000
     assert storm.total_volume_m3 == pytest.approx(expected, rel=1e-12)
-    assert storm.interval_volumes_m3 == pytest.approx(
-        (expected / 4, 0, expected / 2, expected / 4), rel=1e-12
-    )
+    assert storm.interval_volumes_m3 == pytest.approx((expected / 4, 0, expected / 2, expected / 4), rel=1e-12)

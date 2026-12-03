@@ -109,4 +109,3 @@ def read_project_config(path: Path) -> ProjectConfig:
             TrustedIndex(_relative_path(item["path"], path.parent), _nonblank(item["sha256"], "index sha256"))
         )
     return ProjectConfig(root, tuple(indices))
-

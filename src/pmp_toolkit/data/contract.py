@@ -8,14 +8,13 @@ import json
 import math
 import re
 import stat
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import IO, Literal, NotRequired, TypedDict, cast
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import best_match
+from jsonschema import Draft202012Validator, ValidationError, exceptions
 from packaging.version import InvalidVersion, Version
 
 SCHEMAS = Path(__file__).resolve().parent / "schemas"
@@ -192,8 +191,17 @@ def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     value = read_json(data)
     schema = _validated_schema((SCHEMAS / f"{kind}-v1.json").read_bytes())
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    # The jsonschema stubs incompletely type these two runtime interfaces.
     # Preserve jsonschema.validate's diagnostic selection.
-    error = best_match(validator.iter_errors(value))
+    iter_errors = cast(
+        Callable[[object], Iterable[ValidationError]],
+        validator.iter_errors,  # pyright: ignore[reportUnknownMemberType]
+    )
+    select_error = cast(
+        Callable[[Iterable[ValidationError]], ValidationError | None],
+        exceptions.best_match,  # pyright: ignore[reportUnknownMemberType]
+    )
+    error = select_error(iter_errors(value))
     if error is not None:
         raise PackError(f"{kind} v1 at {error.json_path}: {error.message}") from error
     return value

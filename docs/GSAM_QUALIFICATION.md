@@ -96,12 +96,8 @@ conform yet. This is not a public assessment workflow.
 ```python
 from pmp_toolkit.methods.gsam import CatchmentFactors, calculate_preliminary
 
-factors = CatchmentFactors(
-    60.6, 35.5, 1.5, "synthetic summer", "synthetic autumn", "synthetic TAF"
-)
-result = calculate_preliminary(
-    86400, 400, 500, factors, raw_depth_evidence="synthetic example"
-)
+factors = CatchmentFactors(60.6, 35.5, 1.5, "synthetic summer", "synthetic autumn", "synthetic TAF")
+result = calculate_preliminary(86400, 400, 500, factors, raw_depth_evidence="synthetic example")
 assert result.depth.adjusted_mm is not None
 assert abs(result.depth.adjusted_mm - 450) < 1e-10
 ```
@@ -118,12 +114,13 @@ maxima are 0.112263 mm (summer) and 0.158230 mm (autumn), rounded upwards.
 The reported five nearest-10-mm preliminary maxima reproduce. This is an
 independent arithmetic check, not a validation of the underlying GSAM
 reference data, eligibility (especially the 96 h Tasmanian worksheet row),
-or final envelope. The actual proprietary worksheet table is not included.
+or final envelope. The actual third-party worksheet table is not included.
 
 The candidate native-factor route uses the existing native centre sampler for
 `bom.epw.annual`, proposed `bom.gsam.epw.autumn` and proposed
 `bom.gsam.taf`, with explicit units and adopted EPSG:4283, Float64, complete
-coverage, and matching catchment identity. Resource references and native
+coverage, and matching catchment identity. The native route resolves physical
+area from the submitted polygon using the existing GIS contract. Resource references and native
 receipts are returned. Each grid retains its actual registration; do not
 assume coincident centres across different source products. The prepared
 TAF must be verified as the already modified PMP field. No real GSAM autumn

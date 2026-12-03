@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from math import isfinite
 from typing import cast
 
-from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference
+from pmp_toolkit.core.models import DepthEstimate, GeometryCatchment, RawDepth, ResourceReference
 from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
 
@@ -284,7 +284,6 @@ def calculate_with_manual_factors(
 def calculate_with_native_factors(
     registries: RegistrySet,
     zone: str,
-    area_km2: float,
     duration_s: int,
     *,
     wkt: str,
@@ -293,13 +292,17 @@ def calculate_with_native_factors(
 ) -> RegistryCalculation:
     """Candidate native-factor route, requiring admitted GSAM-specific fields.
 
-    The caller supplies independently resolved geometry, physical area and
-    eligibility evidence. Each source grid is sampled at its own native centres;
+    Physical area is resolved from the submitted polygon using the existing GIS
+    contract. The caller supplies eligibility evidence. Each source grid is
+    sampled at its own native centres;
     no common grid registration is assumed. The TAF resource must already be
     modified for PMP, as specified in its preparation contract. No interpolation,
     geometry repair, point fallback or climate adjustment is performed.
     """
+    from pmp_toolkit.gis.catchments import resolve_catchment
+
     _evidence(eligibility_evidence, "eligibility")
+    area_km2 = resolve_catchment(GeometryCatchment(wkt, crs)).area_km2
 
     def mean(identifier: str, units: str) -> NativePointMean:
         registry = registries.resolve(identifier)

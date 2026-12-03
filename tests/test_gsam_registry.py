@@ -11,10 +11,12 @@ import pytest
 import rasterio
 from rasterio.transform import Affine
 
+from pmp_toolkit.core.models import GeometryCatchment
 from pmp_toolkit.data.contract import Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gsam import (
     ANNUAL_EPW_ID,
     AUTUMN_EPW_ID,
@@ -27,10 +29,10 @@ from pmp_toolkit.methods.gsam import (
 )
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
-POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
+POLYGON = "POLYGON ((140 -30,140.04 -30,140.04 -30.04,140 -30.04,140 -30))"
 
 
-def _registry(tmp_path: Path, *, masked: bool = False) -> RegistrySet:
+def _registry(tmp_path: Path, *, area_km2: float, masked: bool = False) -> RegistrySet:
     staged = tmp_path / "staged"
     stage_synthetic(staged, "0.1.0-synthetic.1", profile="gsam")
     manifest_path = staged / "manifest.json"
@@ -65,7 +67,7 @@ def _registry(tmp_path: Path, *, masked: bool = False) -> RegistrySet:
             {
                 "season": season,
                 "duration_s": 86400,
-                "area_km2": 10,
+                "area_km2": area_km2,
                 "depth_mm": depth,
                 "source_locator": "invented source",
                 "missing_reason": None,
@@ -95,7 +97,7 @@ def _registry(tmp_path: Path, *, masked: bool = False) -> RegistrySet:
             count=1,
             dtype="float64",
             crs="EPSG:4283",
-            transform=Affine(0.005, 0, 140, 0, -0.005, -30),
+            transform=Affine(0.02, 0, 140, 0, -0.02, -30),
             nodata=-9999,
         ) as dataset:
             dataset.write(grid, 1)
@@ -116,32 +118,34 @@ def _registry(tmp_path: Path, *, masked: bool = False) -> RegistrySet:
 
 
 def test_pinned_native_and_manual_worksheet(tmp_path: Path) -> None:
-    registries = _registry(tmp_path)
+    area = resolve_catchment(GeometryCatchment(POLYGON, "EPSG:4283")).area_km2
+    registries = _registry(tmp_path, area_km2=area)
     result = calculate_with_native_factors(
-        registries, "coastal", 10, 86400, wkt=POLYGON, crs="EPSG:4283", eligibility_evidence="invented"
+        registries, "coastal", 86400, wkt=POLYGON, crs="EPSG:4283", eligibility_evidence="invented"
     )
     assert result.preliminary.depth.adjusted_mm == pytest.approx(450)
     assert result.preliminary.summer_adjusted_mm == pytest.approx(450)
     assert result.preliminary.autumn_adjusted_mm == pytest.approx(375)
     assert [mean.centre_count for mean in result.grid_means] == [4, 4, 4]
+    assert result.area_km2 == area
     assert result.table_reference.resource_id == "gsam.depth-area.coastal"
     assert [mean.resource.resource_id for mean in result.grid_means] == [ANNUAL_EPW_ID, AUTUMN_EPW_ID, TAF_ID]
     manual = CatchmentFactors(60.6, 35.5, 1.5, "invented", "invented", "invented")
-    replay = calculate_with_manual_factors(registries, "coastal", 10, 86400, manual, eligibility_evidence="invented")
+    replay = calculate_with_manual_factors(registries, "coastal", area, 86400, manual, eligibility_evidence="invented")
     assert replay.preliminary.depth == result.preliminary.depth
     assert not replay.grid_means
     with pytest.raises(ValueError, match="no exact"):
-        calculate_with_manual_factors(registries, "coastal", 11, 86400, manual, eligibility_evidence="invented")
+        calculate_with_manual_factors(registries, "coastal", area + 1, 86400, manual, eligibility_evidence="invented")
     with pytest.raises(ValueError, match="area bound"):
         calculate_with_manual_factors(registries, "coastal", 40001, 86400, manual, eligibility_evidence="invented")
 
 
 def test_native_selected_nodata_refused(tmp_path: Path) -> None:
+    area = resolve_catchment(GeometryCatchment(POLYGON, "EPSG:4283")).area_km2
     with pytest.raises(RasterCoverageError):
         calculate_with_native_factors(
-            _registry(tmp_path, masked=True),
+            _registry(tmp_path, area_km2=area, masked=True),
             "coastal",
-            10,
             86400,
             wkt=POLYGON,
             crs="EPSG:4283",

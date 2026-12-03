@@ -1,16 +1,18 @@
 # CLI and project replay (WP14 / #16)
 
-The pre-alpha CLI manages locally prepared packs and validates the common assessment
-request wire contract. The CLI also supports explicitly selected preliminary
-candidate replay and independent JSONL batch requests; this is not a formal applicability
-assessment or an adopted PMP estimate. Provisional envelopes and gross rainfall series
-can be replayed explicitly, alongside separately selected climate scenario replay.
+The CLI manages pinned prepared packs, validates common assessment requests,
+and supports explicit preliminary candidate, batch, envelope, gross rainfall
+and climate scenario replay. The source-backed `assess` command evaluates
+applicability using the admitted rules and optionally calculates eligible
+candidates. Neither calculation success nor rule eligibility adopts a design
+PMP. See [status](STATUS.md) for the bounded scientific domain.
 
 ## Offline prepared data
 
-Obtain the prepared profile archive, detached index and independently reviewed index
-SHA-256. The digest below is a placeholder; do not derive trust from the downloaded
-index itself.
+Use the [public.3 installation procedure](DATAPACK.md#install-public3) for the
+actual seven published ZIP/index pairs and independently reviewed SHA-256 pins.
+The generic syntax below uses placeholders for other explicitly reviewed profiles;
+do not derive trust from the downloaded index itself.
 
 ```sh
 pmp-toolkit data install profile.zip --index profile.index.json REVIEWED_SHA256
@@ -240,11 +242,65 @@ case with excluded durations is partial; consult the per-duration decisions.
 Manual or point-area screening without a real polygon cannot establish
 applicability. Existing candidate, envelope and storm receipt shapes are unchanged.
 
-## Remaining WP14 scope
+## Public profile assessment
 
-CLI automatic applicability requires the source-backed rule mapping/loader from
-#7/#25. Climate replay is available with explicitly selected historical cases
-and appropriate admitted inputs. Reporting and model-specific exports remain
-separate consumers.
-Coordinate completed scenario contracts (#15), reports (#17) and exports (#18). Do not introduce another
-installer, scientific calculator or data authority.
+Install the compatible Toolkit with the GIS extra and the seven pinned
+public.3 profiles using [the data guide](DATAPACK.md#install-public3). The
+following request generator uses the current v1 API. Supply a real,
+independently reviewed single-feature polygon GeoPackage named
+`catchment.gpkg` with layer `catchment` in the working directory. This is
+a user-input example, not a published worked-example result.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.core.codec import request_to_json
+from pmp_toolkit.core.models import (
+    AssessmentRequest,
+    Method,
+    Season,
+    SeasonKind,
+    VectorCatchment,
+)
+
+request = AssessmentRequest(
+    VectorCatchment("catchment.gpkg", layer="catchment"),
+    methods=(Method.GSDM, Method.GTSMR),
+    seasons=(Season(SeasonKind.ANNUAL),),
+)
+Path("request.json").write_text(request_to_json(request), encoding="utf-8")
+```
+
+```sh
+pmp-toolkit inspect request.json --config project.json
+pmp-toolkit assess request.json --config project.json
+```
+
+The second command uses the bundled rule resource (no sidecar required) and
+is eligibility-only. Review the exact per-duration decisions and unsupported
+cases; do not infer that all durations, methods or seasons are eligible.
+For a supported annual GTSMR case, create a separate request selecting
+`methods=(Method.GTSMR,)`, `durations_s=(86400,)` and the same polygon
+and season; save it as `long.json`. For a documented physical-area basis:
+
+```sh
+pmp-toolkit assess long.json --config project.json --route native --area-evidence surveyed-catchment
+```
+
+Replace the evidence locator with the actual catchment-area review record.
+Native GTSMR factor extraction requires complete native grid coverage.
+For GSDM calculation, add explicit evidenced manual mean elevation or EAF
+and, for durations above one hour, smooth/rough fractions as required by
+the engine (see [GSDM](GSDM.md) and the preliminary replay above).
+Do not invent terrain inputs; automatic DEM extraction/classification
+is deferred. The rule loader supplies a conservative automatic duration
+limit for applicable requested durations. Manual factor pathways require
+the stated overrides and one explicit season. Separate preliminary
+candidate replay from source-backed `assess` results.
+
+The output retains assessment and rule decisions plus calculation receipts;
+a partial or blocked case is not a silently substituted depth.
+Continue with explicitly selected envelopes, temporal/spatial rainfall,
+reports and [checked gross model exports](MODEL_EXPORTS.md). No automatic
+governing depth or site adoption. The practical integrated workflow remains
+a separate improvement coordinated in #1.

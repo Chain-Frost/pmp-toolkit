@@ -5,42 +5,76 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 | WP | Issue | Scope | Dependencies | Current scope |
 |---|---|---|---|---|
 | 00 | #2 | Packaging, CI and governance | — | Complete |
-| 01 | #3 | Scientific and rights admission | — | Open — rights/notices |
+| 01 | #3 | Scientific and rights admission | — | Complete — public.3 admission |
 | 02 | #4 | Common typed contracts | 00 | Complete |
 | 03 | #5 | GIS and input adapters | 02 | Complete |
 | 04 | #6 | Resource registry, external geospatial data and raster extraction | 01, 02 | Complete |
-| 04a | #24 | One-time chart digitisation, table transcription and packaged JSON | 01, 02, 04 (schema/provider contract) | Open — final prepared profiles |
-| 04b | #25 | One-time PDF map and vector conversion to qualified GIS resources | 01–04 (schema/provider contract) | Open — source-backed rule mapping |
+| 04a | #24 | One-time chart digitisation, table transcription and packaged JSON | 01, 02, 04 (schema/provider contract) | Complete — prepared profiles |
+| 04b | #25 | One-time PDF map and vector conversion to qualified GIS resources | 01–04 (schema/provider contract) | Complete — bounded rule mapping |
 | 04c | #27 | National grid conversion and complete prepared runtime data pack | 01, 02, 04 (schema/provider contract) | Complete — raster preparation |
-| 04d | #28 | Separate canonical datapack repository, versioned release distribution | 00/01/02 coordination; 04 schema/provider contract before integration | Open — distribution/submodule |
-| 05 | #7 | Applicability and zones | 01–04, 04b; 04c for grid-backed workflow | Open — authoritative rule loader |
+| 04d | #28 | Separate canonical datapack repository, versioned release distribution | 00/01/02 coordination; 04 schema/provider contract before integration | Complete — public.3 distribution |
+| 05 | #7 | Applicability and zones | 01–04, 04b; 04c for grid-backed workflow | Complete — bounded rule loader; #54 extension |
 | 06 | #8 | GSDM depth engine | 01, 02, 04a | Complete |
-| 07 | #9 | DEM terrain and elevation | 03, 04 | Deferred — manual inputs |
+| 07 | #9 | DEM terrain and elevation | 03, 04 | Long-term deferred — manual inputs |
 | 08 | #10 | GTSMR depth engine | 01, 02, 04, 04a; 04c for GIS factors | Complete |
 | 09 | #11 | Candidate envelope and 12-hour estimates | 06, 08 | Complete — provisional envelope |
 | 10 | #12 | Temporal patterns | 01, 02, 04a, 06, 08, 09 | Complete |
-| 11 | #13 | GSDM spatial distribution | 01, 03, 04a, 04b, 06 | Open — spatial integration |
+| 11 | #13 | GSDM spatial distribution | 01, 03, 04a, 04b, 06 | Complete — spatial integration |
 | 12 | #14 | GTSMR spatial distribution | 03, 04, 04c, 08 | Complete |
 | 13 | #15 | Seasonal estimates and climate interface | 01, 04a, 06, 08, 09 | Complete — diagnostic scenarios |
-| 14 | #16 | API, CLI and batch | 02–12 as relevant | Open — workflow integration |
-| 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods | Open — reporting |
-| 16 | #18 | Rainfall model exports | 10–12, 14 | Open — final consumer integration |
-| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Deferred — separately qualified |
-| 18 | #20 | Independent verification and release | Relevant admitted WPs | Open — acceptance/release |
+| 14 | #16 | API, CLI and batch | 02–12 as relevant | Complete — bounded workflow; practical extension |
+| 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods | Complete — reporting |
+| 16 | #18 | Rainfall model exports | 10–12, 14 | Complete — consumer integration |
+| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Separate scientific extension — PMP2-F |
+| 18 | #20 | Independent verification and release | Relevant admitted WPs | Complete — bounded acceptance and prereleases |
 | Future | #21 | Deferred backlog | Explicit promotion | Deferred |
 | Local | #22 | Settings and private source custody | Owner/local access | Complete — custody/admin |
 
-## Release boundaries (planned, not released)
-- v0.1: manual factors and separately admitted GSDM/GTSMR depth engines; versioned prepared numerical resources, with public packaging subject to rights, basic CLI and reference checks.
-- v0.2: polygon and screening inputs, GIS factor extraction from prepared numerical/spatial resources and versioned data pack if needed, method routing, reviewed duration envelopes and batch.
-- v0.3: admitted spatial and temporal patterns, seasonal cases, reports and gross rainfall export; climate scenario interface only until independently qualified.
-- v0.4: GSAM and transition-zone extension after source admission.
-- v1.0: independently qualified supported-calculation matrix, installation and model interoperability checks, owner release approval. Every advertised capability must pass a clean installed test with prepared resources only, no original BoM files, source conversion or network. Missing required data or methods must be visible, including transition-zone coverage gaps.
+## Release boundaries
+
+The initial bounded GSDM/GTSMR implementation, scientific acceptance and
+public data distribution are delivered. [Toolkit dev1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1)
+and [Datapack public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) are immutable prereleases;
+see [status](STATUS.md) and [release preparation](RELEASE.md).
+The next software candidate must preserve the accepted limits and identify
+its exact source, distribution and compatible profiles. Do not hold it for
+the separately qualified scientific extensions or for site-specific adoption.
+No version, tag, asset or PyPI publication without explicit owner approval.
+
+## Next development tranche — PMP2
+
+| Assignment | Scope | Dependency / disposition |
+|---|---|---|
+| A | Current documentation, release readiness, independent review and integration | Programme #1; accepted bounded baseline |
+| B | Practical assessment workflow and engineering examples | Coordinate CLI/workflow with C; provide G with practical inputs and receipts |
+| C | Code simplification | Preserve existing scientific results and public interfaces; coordinate shared files with B/E/F |
+| E | GSDM geographic duration applicability | #54; existing three-hour automatic floor retained until independently qualified |
+| F | GSAM scientific qualification | #19; source-specific qualification and any required Datapack work; not a bounded release gate |
+| G | Real-project engineering acceptance | Pinned wheel/public.3 and manual terrain/elevation inputs; site-specific findings, no private inputs in public Git/CI |
+
+#9 and draft #33 are long-term deferred in full. #21 remains the future
+backlog, including #62 for ARR rare-to-extreme rainfall interpolation.
+Alternative probabilistic PMP-depth estimation is excluded. No standalone GUI.
+See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for live ownership,
+branches, PRs and dependencies rather than a second acceptance register.
 
 ## Cross-repository ownership
 
-The separate `Chain-Frost/pmp-datapack` is the canonical data project (#28), independently versioned from Toolkit. #27 national raster preparation is complete. #24/#25 own remaining source-backed data/rules, #28 final prepared distribution, and #16 runtime workflow. The bounded #6 runtime registry/installer is complete; #20 owns the single scientific acceptance register. Small admitted assets in ordinary Git, large prepared assets and bundles in versioned Releases; no Git LFS initially. Agree schemas with #4/#6 before integration. Synthetic infrastructure may proceed while rights remain unresolved; release requires #3 and independent scientific qualification. No real data publication or PyPI publishing by default.
+Datapack owns canonical preparation, verification and immutable versioned
+distribution (#28 complete); Toolkit owns runtime installation and calculation.
+#24/#25/#27, #3 and #20 are closed for the delivered bounded resources and
+scientific scope. New data or scientific changes require separate scoped
+admission and review; do not rebuild or republish unchanged profiles.
+Small admitted assets in ordinary Git; large prepared assets in Releases,
+not Git LFS. Agree shared schemas before integration.
 
 ## Execution
-The completed foundation, contracts, providers, depth engines and temporal/seasonal interfaces are integrated. Finish source-backed applicability (#7/#25), GSDM spatial (#13), reporting (#17), workflow/model consumption (#16/#18) and prepared distribution (#3/#24/#28). Qualify the final compatible installed candidate in #20. Keep manual terrain inputs, GSAM and future features distinct. Use scoped branches, coordinated integration, independent reviewers and explicit dependency checks. Work on synthetic fixtures while real source rights are unresolved. Prefer hosted Python 3.11 PR checks, full 3.11/3.14 local and integration/release checks; expand matrix when dependency evidence requires. No release publication until approved. Each issue needs exact commit, tests, supported domain and outstanding limitations before closure.
 
+Use scoped PRs, independent reviewers, and explicit dependency checks.
+Routine PR/main CI is one Windows Python 3.11 job in each repository.
+Python 3.11–3.14 compatibility remains supported; targeted extra checks
+only when materially justified. Reuse prior exact receipts for unchanged
+scientific paths and qualify affected paths at the final combined candidate.
+Keep #9/#33 deferred and use explicit manual elevation/terrain inputs.
+No merge or publication without the applicable review, protections and owner
+approval. Record exact commit, tests, supported domain and limitations.

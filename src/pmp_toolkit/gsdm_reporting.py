@@ -6,9 +6,7 @@ transformations only affect output coordinates, never rainfall or physical area.
 
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import json
 import shutil
 import tempfile
@@ -17,7 +15,7 @@ from math import fsum, isclose, isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_json_record
+from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv, report_json_record
 
 if TYPE_CHECKING:
     from numpy import float64
@@ -70,14 +68,6 @@ def _text(value: object, name: str) -> None:
 
 def _json(value: object) -> str:
     return json.dumps(report_json_record(value), sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
-
-
-def _csv(headers: tuple[str, ...], rows: tuple[tuple[ReportCell, ...], ...]) -> str:
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(headers)
-    writer.writerows(rows)
-    return stream.getvalue()
 
 
 def _close(actual: float, expected: float, name: str) -> None:
@@ -291,11 +281,11 @@ def gsdm_spatial_report_data(
             f"GSDM spatial rainfall {result.estimate.inputs.duration_s} s {event_reference}", evidence, tuple(tables)
         ),
         _json(manifest),
-        _csv(
+        report_csv(
             ("event_reference", "duration_s", *ring_headers),
             tuple((event_reference, result.estimate.inputs.duration_s, *row) for row in ring_rows),
         ),
-        _csv(
+        report_csv(
             ("event_reference", "duration_s", *subarea_headers),
             tuple((event_reference, result.estimate.inputs.duration_s, *row) for row in subarea_rows),
         ),
@@ -415,7 +405,7 @@ def gsdm_grid_report_data(
         event_reference,
         ReportAppendix(f"GSDM rainfall grid {grid.duration_s} s {event_reference}", evidence, (table,)),
         _json(manifest),
-        _csv(("row", "column", *_GRID_FIELDS), cells),
+        report_csv(("row", "column", *_GRID_FIELDS), cells),
     )
 
 

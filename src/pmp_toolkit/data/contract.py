@@ -1,0 +1,357 @@
+"""Runtime validation adapted from PMP Datapack (modified for Toolkit)."""
+
+# Sustainable Use License 1.0; upstream Chain-Frost/pmp-datapack
+# pinned at 4de631314ec515c3733cfed66097c3d85192378a.
+
+import hashlib
+import json
+import math
+import re
+import stat
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Literal, NotRequired, TypedDict, cast
+
+from jsonschema import Draft202012Validator, ValidationError, validate
+from packaging.version import InvalidVersion, Version
+
+SCHEMAS = Path(__file__).resolve().parent / "schemas"
+# Leave headroom below the hosted limit and Python's ZIP64 threshold.
+MAX_ASSET = 1900 * 1024**2
+MAX_INDEX = 16 * 1024
+MAX_MANIFEST = 4 * 1024**2
+MAX_MEMBERS = 1024
+NOTICE_INDEX = "THIRD_PARTY_NOTICES.md"
+MANIFEST_NAME = "manifest.json"
+INSTALL_RECEIPT = "installed-index.json"
+BOOTSTRAP_TOOLKIT_VERSION = "0.0.0.dev0"
+_COMPONENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
+_DEVICE = re.compile(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", re.IGNORECASE)
+
+
+class PackError(ValueError):
+    """A pack failed validation."""
+
+
+class MissingResource(PackError):
+    """A requested local pack or resource is absent."""
+
+
+class IncompatibleResource(PackError):
+    """The requested version, schema or composition is unsupported."""
+
+
+class AmbiguousResource(PackError):
+    """Explicit selection is required."""
+
+
+class NotAdmitted(PackError):
+    """The pack is not admitted for the requested use."""
+
+
+class Digest(TypedDict):
+    bytes: int
+    sha256: str
+
+
+class Asset(Digest):
+    name: str
+
+
+class Index(TypedDict):
+    schema_version: int
+    pack_version: str
+    profile: str
+    asset: Asset
+    manifest_sha256: str
+
+
+class Source(TypedDict):
+    notice: str
+    publisher: str
+    rightsholder: str
+    title: str
+    edition: str
+    official_url: str
+    acquisition_id: str
+    original_name: str
+    sha256: str
+
+
+class Conversion(TypedDict):
+    operator: str
+    method: str
+    tool: str
+    version: str
+
+
+class Decision(TypedDict):
+    status: str
+    reviewer: str
+
+
+class Rights(Decision):
+    basis: str
+    date: str
+
+
+class Verification(Decision):
+    evidence: str
+    date: str
+    tolerance: str
+    known_limitations: str
+
+
+class Resource(TypedDict):
+    id: str
+    version: str
+    schema: str
+    path: str
+    format: str
+    layer: NotRequired[str]
+    crs: NotRequired[str]
+    source_ids: list[str]
+    conversion: Conversion
+    locator: str
+    units: str
+    precision: str
+    uncertainty: str
+    coverage: str
+    interpolation: str
+    rights: Rights
+    verification: Verification
+
+
+class Manifest(TypedDict):
+    schema_version: int
+    pack_version: str
+    profile: str
+    distribution: str
+    toolkit_versions: list[str]
+    files: dict[str, Digest]
+    sources: dict[str, Source]
+    resources: list[Resource]
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise PackError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> object:
+    raise PackError(f"Invalid JSON constant: {value}")
+
+
+def _finite_float(value: str) -> float:
+    result = float(value)
+    if not math.isfinite(result):
+        raise PackError("JSON number exceeds finite floating-point range")
+    return result
+
+
+def read_json(data: bytes) -> object:
+    try:
+        return json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+            parse_float=_finite_float,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise PackError(f"Invalid UTF-8 JSON: {exc}") from exc
+
+
+def json_bytes(value: object) -> bytes:
+    return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+
+
+def read_limited(path: Path, limit: int) -> bytes:
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise PackError(f"Metadata exceeds its byte limit: {path.name}")
+    return data
+
+
+def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
+    value = read_json(data)
+    schema = cast(dict[str, object], read_json((SCHEMAS / f"{kind}-v1.json").read_bytes()))
+    try:
+        validate(value, schema, cls=Draft202012Validator, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    except ValidationError as error:
+        raise PackError(f"{kind} v1 at {error.json_path}: {error.message}") from error
+    return value
+
+
+def asset_name(version: str, profile: str) -> str:
+    return f"pmp-datapack-{version}-{profile}.zip"
+
+
+def _check_profile(profile: str) -> None:
+    if _DEVICE.fullmatch(profile.split(".")[0]):
+        raise PackError("Profile name is reserved on Windows")
+
+
+def _check_integer(value: int, context: str) -> None:
+    # JSON Schema considers 1.0 an integer. The wire format uses integer tokens.
+    if type(value) is not int:
+        raise PackError(f"Expected a JSON integer for {context}")
+
+
+def parse_index(data: bytes) -> Index:
+    index = cast(Index, _validate(data, "index"))
+    _check_profile(index["profile"])
+    _check_integer(index["schema_version"], "schema version")
+    _check_integer(index["asset"]["bytes"], "archive byte count")
+    if not 0 < index["asset"]["bytes"] <= MAX_ASSET:
+        raise PackError("Invalid pinned archive size")
+    if index["asset"]["name"] != asset_name(index["pack_version"], index["profile"]):
+        raise PackError("Asset name does not match the pinned version and profile")
+    return index
+
+
+def check_paths(files: Mapping[str, Digest]) -> None:
+    known: dict[str, str] = {}
+    folded_files = {path.casefold() for path in files}
+    for name in files:
+        parts = name.split("/")
+        for depth, component in enumerate(parts, 1):
+            if (
+                not _COMPONENT.fullmatch(component)
+                or component.endswith(".")
+                or _DEVICE.fullmatch(component.split(".")[0])
+            ):
+                raise PackError(f"Unsafe or nonportable path: {name}")
+            prefix = "/".join(parts[:depth])
+            folded = prefix.casefold()
+            if known.setdefault(folded, prefix) != prefix or (depth < len(parts) and folded in folded_files):
+                raise PackError(f"Colliding pack paths: {name}")
+
+
+def parse_manifest(data: bytes) -> Manifest:
+    manifest = cast(Manifest, _validate(data, "manifest"))
+    _check_profile(manifest["profile"])
+    _check_integer(manifest["schema_version"], "schema version")
+    files = manifest["files"]
+    for filename, digest in files.items():
+        _check_integer(digest["bytes"], f"byte count for {filename}")
+    if any(name.split("/", 1)[0].casefold() in {MANIFEST_NAME, INSTALL_RECEIPT} for name in files):
+        raise PackError("Pack metadata paths are reserved")
+    if sum(file["bytes"] for file in files.values()) > MAX_ASSET:
+        raise PackError("Declared pack size exceeds the supported limit")
+    check_paths(files)
+
+    needed = {NOTICE_INDEX}
+    for source in manifest["sources"].values():
+        notice = source["notice"]
+        if not notice.startswith("notices/") or not notice.endswith(".md"):
+            raise PackError(f"Expected a source-specific Markdown notice: {notice}")
+        needed.add(notice)
+    ids: set[str] = set()
+    used_sources: set[str] = set()
+    distribution = manifest["distribution"]
+    synthetic = distribution == "synthetic"
+    for toolkit_version in manifest["toolkit_versions"]:
+        try:
+            canonical = str(Version(toolkit_version))
+        except InvalidVersion as exc:
+            raise PackError(f"Invalid Toolkit version: {toolkit_version}") from exc
+        if canonical != toolkit_version:
+            raise PackError(f"Toolkit version is not canonical: {toolkit_version}")
+    if synthetic != (re.fullmatch(r"\d+\.\d+\.\d+-synthetic\.[1-9][0-9]*", manifest["pack_version"]) is not None):
+        raise PackError("Synthetic packs must have a version ending in -synthetic.N")
+    if not synthetic and BOOTSTRAP_TOOLKIT_VERSION in manifest["toolkit_versions"]:
+        raise PackError("The foundation Toolkit version is reserved for synthetic packs")
+    rights_status = "public-admitted" if distribution == "public" else distribution
+    for resource in manifest["resources"]:
+        resource_id = resource["id"]
+        if resource_id in ids:
+            raise PackError(f"Duplicate dataset ID: {resource_id}")
+        ids.add(resource_id)
+        sources = set(resource["source_ids"])
+        if not sources <= manifest["sources"].keys():
+            raise PackError(f"Unknown source IDs for {resource_id}")
+        used_sources.update(sources)
+
+        path, format_name = resource["path"], resource["format"]
+        suffix = {"json": ".json", "gpkg": ".gpkg", "geotiff": ".tif"}[format_name]
+        if not path.startswith("resources/") or not path.endswith(suffix):
+            raise PackError(f"Prepared file path does not match the resource format: {path}")
+        if format_name != "json" and "crs" not in resource:
+            raise PackError(f"Missing CRS for {resource_id}")
+        if (format_name == "gpkg") != ("layer" in resource):
+            raise PackError(f"Only a GeoPackage resource must specify a layer: {resource_id}")
+        needed.add(path)
+
+        review = resource["verification"]
+        if not review["evidence"].startswith("verification/") or not review["evidence"].endswith(".md"):
+            raise PackError(f"Expected a Markdown verification record for {resource_id}")
+        needed.add(review["evidence"])
+        conversion = resource["conversion"]
+        if resource["rights"]["status"] != rights_status or synthetic != (conversion["method"] == "synthetic"):
+            raise PackError(f"Rights or preparation record does not match distribution class: {resource_id}")
+        expected_status = "synthetic-test" if synthetic else "independently-verified"
+        if review["status"] != expected_status or (
+            not synthetic and review["reviewer"].strip().casefold() == conversion["operator"].strip().casefold()
+        ):
+            raise PackError(f"Independent verification is required for {resource_id}")
+    if used_sources != manifest["sources"].keys() or needed != files.keys():
+        raise PackError("The manifest must bind every source and exactly every required prepared file")
+    return manifest
+
+
+def require_regular(path: Path, *, directory: bool = False) -> None:
+    try:
+        data = path.lstat()
+    except FileNotFoundError as exc:
+        raise MissingResource(f"Missing local pack file or directory: {path}") from exc
+    expected_type = stat.S_ISDIR if directory else stat.S_ISREG
+    attributes = getattr(data, "st_file_attributes", 0)
+    if not expected_type(data.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise PackError(f"Expected a regular {'directory' if directory else 'file'}: {path}")
+
+
+def file_digest(path: Path) -> Digest:
+    require_regular(path)
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        return {"bytes": stream.tell(), "sha256": digest}
+
+
+def verify_stream(source: IO[bytes], expected: Digest, target: IO[bytes] | None = None) -> None:
+    digest = hashlib.sha256()
+    remaining = expected["bytes"]
+    while block := source.read(min(remaining + 1, 1024**2)):
+        remaining -= len(block)
+        if remaining < 0:
+            raise PackError("File exceeds its pinned size")
+        digest.update(block)
+        if target is not None:
+            target.write(block)
+    if remaining or digest.hexdigest() != expected["sha256"]:
+        raise PackError("File size or SHA-256 does not match the manifest")
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedIndex:
+    """A detached index and its independently obtained exact-byte digest.
+
+    A digest computed from an untrusted download does not establish trust.
+    """
+
+    path: Path
+    sha256: str
+
+    def read(self) -> tuple[bytes, Index]:
+        if re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None:
+            raise PackError("Expected a lowercase SHA-256 digest for the trusted index")
+        require_regular(self.path)
+        data = read_limited(self.path, MAX_INDEX)
+        if hashlib.sha256(data).hexdigest() != self.sha256:
+            raise PackError("Trusted index SHA-256 mismatch")
+        return data, parse_index(data)

@@ -1,0 +1,180 @@
+"""Report canonical gross storms and model export receipts without changing rainfall."""
+
+import csv
+import io
+import json
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from itertools import pairwise
+
+from pmp_toolkit.core.models import ResourceReference
+from pmp_toolkit.rainfall.model_exports import GrossStorm, RorbStormExport, TuflowStormExport
+from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable
+
+
+@dataclass(frozen=True, slots=True)
+class ModelExportReport:
+    """Original storm and exports, editable appendix and full-precision interchange."""
+
+    storm: GrossStorm
+    rorb: RorbStormExport | None
+    tuflow: TuflowStormExport | None
+    appendix: ReportAppendix
+    manifest_json: str
+    intervals_csv: str
+    mappings_csv: str
+
+
+def model_export_report_data(
+    storm: GrossStorm,
+    *,
+    rorb: RorbStormExport | None = None,
+    tuflow: TuflowStormExport | None = None,
+    source_references: tuple[ResourceReference, ...] = (),
+) -> ModelExportReport:
+    """Preserve event identity, model mappings, clocks and actual exported payload hashes.
+
+    Source references are supplied by the caller; this projection does not
+    independently bind the storm to a calculation, geometry or resource.
+    If present, retain the independent numerical parent-target verification
+    already performed by GrossStorm. A model export is a format receipt,
+    not native or engineering acceptance.
+    Decimal codec values are recorded as exact strings in JSON and CSV.
+    """
+    if rorb is not None and rorb.inputs.storm != storm:
+        raise ValueError("RORB export and reported storm differ")
+    if tuflow is not None and tuflow.storm != storm:
+        raise ValueError("TUFLOW export and reported storm differ")
+    evidence: dict[str, object] = {
+        "event_id": storm.event_id,
+        "depth_kind": storm.depth_kind,
+        "depth_reference": storm.depth_reference,
+        "rainfall_kind": storm.rainfall_kind,
+        "time_edges_seconds": storm.time_edges_seconds,
+        "uniform_timestep_seconds": storm.uniform_timestep_seconds,
+        "total_area_km2": storm.total_area_km2,
+        "total_volume_m3": storm.total_volume_m3,
+        "mean_depth_mm": storm.mean_depth_mm,
+        "interval_volumes_m3": storm.interval_volumes_m3,
+        "source_references": [asdict(reference) for reference in source_references],
+        "source_association": "Caller-supplied references; parent calculation and physical mapping not verified here.",
+        "review": "review_required",
+        "native_acceptance": "Not recorded by the export receipt",
+        "parent_target_verification": "not_recorded",
+        "use": "diagnostic_only",
+        "parent_target_note": (
+            "The export receipt does not establish closure to an independently selected parent depth and volume. "
+            "Verify that association upstream before design use; no normalisation is performed by this report."
+        ),
+        "note": "Gross rainfall only; no additional losses, ARF, climate factors, normalisation or resampling.",
+    }
+    if storm.parent_target is not None:
+        target = storm.parent_target
+        evidence.update(
+            {
+                "parent_target_verification": "verified",
+                "use": "design_candidate",
+                "parent_target_area_km2": target.area_km2,
+                "parent_target_gross_depth_mm": target.gross_depth_mm,
+                "parent_target_volume_m3": target.volume_m3,
+                "parent_target_volume_residual_m3": storm.total_volume_m3 - target.volume_m3,
+                "parent_target_note": (
+                    "Storm identity, duration, area, depth and physical volume close to the explicit parent target "
+                    "within 1e-12 relative tolerance (exact identity and duration). "
+                    "Source association, model mapping and engineering review remain the caller's responsibility."
+                ),
+            }
+        )
+    exports: dict[str, object] = {"rorb": None, "tuflow": None}
+    mapping_rows: list[tuple[str, str, str, int]] = []
+    tables: list[ReportTable] = [
+        ReportTable(
+            "Model storm subareas",
+            ("Subarea", "Area (km²)", "Selected gross depth (mm)", "Interval total (mm)", "Volume (m³)"),
+            tuple(
+                (area.subarea_id, area.area_km2, area.gross_depth_mm, area.total_depth_mm, area.volume_m3)
+                for area in storm.subareas
+            ),
+            (32, 27, 36, 32, 33),
+        ),
+        ReportTable(
+            "Gross rainfall intervals",
+            ("Subarea", "Start (s)", "End (s)", "Depth (mm)"),
+            tuple(
+                (area.subarea_id, start, end, depth)
+                for area in storm.subareas
+                for (start, end), depth in zip(pairwise(storm.time_edges_seconds), area.depths_mm, strict=True)
+            ),
+            (40, 35, 35, 50),
+        ),
+    ]
+    if rorb is not None:
+        inputs = rorb.inputs
+        exports["rorb"] = {
+            "pyrorb_version": rorb.pyrorb_version,
+            "payload_sha256": sha256(rorb.payload).hexdigest(),
+            "payload_bytes": len(rorb.payload),
+            "format": "RORB DESIGN STM",
+            "model_subarea_order": inputs.model_subarea_order,
+            "canonical_subarea_ids": inputs.canonical_subarea_ids,
+            "timestep_hours": str(inputs.timestep_hours),
+            "calculation_increments": inputs.calculation_increments,
+            "pattern_basis": inputs.pattern_basis,
+            "pattern": tuple(str(value) for value in inputs.pattern),
+            "subarea_depths_mm": tuple(str(value) for value in inputs.subarea_depths_mm),
+        }
+        for index, (source, target) in enumerate(
+            zip(inputs.model_subarea_order, inputs.canonical_subarea_ids, strict=True), 1
+        ):
+            mapping_rows.append(("RORB", source, target, index))
+        rows: tuple[tuple[ReportCell, ...], ...] = tuple(
+            (source, target, str(depth))
+            for source, target, depth in zip(
+                inputs.model_subarea_order, inputs.canonical_subarea_ids, inputs.subarea_depths_mm, strict=True
+            )
+        )
+        tables.append(
+            ReportTable("RORB model mapping", ("Source subarea", "Model position", "Depth (mm)"), rows, (55, 50, 55))
+        )
+    if tuflow is not None:
+        boundary = tuflow.boundary
+        payload = tuflow.to_csv().encode("utf-8")
+        exports["tuflow"] = {
+            "pyrorb_version": tuflow.pyrorb_version,
+            "payload_sha256": sha256(payload).hexdigest(),
+            "payload_bytes": len(payload),
+            "format": "TUFLOW metric STEPPED gross interval depth",
+            "column_mapping": tuflow.column_mapping,
+            "columns": boundary.columns,
+            "time_edges_seconds": boundary.time_edges_seconds,
+            "totals_mm": tuple(str(value) for value in boundary.totals_mm),
+            "trailing_zero_added": boundary.trailing_zero_added,
+            "boundary_note": "Any appended dry tail belongs to the model boundary, not the physical storm clock.",
+        }
+        for index, (source, target) in enumerate(tuflow.column_mapping, 1):
+            mapping_rows.append(("TUFLOW", source, target, index))
+        rows = tuple(
+            (source, target, str(depth))
+            for (source, target), depth in zip(tuflow.column_mapping, boundary.totals_mm, strict=True)
+        )
+        tables.append(
+            ReportTable("TUFLOW boundary mapping", ("Source subarea", "BC column", "Depth (mm)"), rows, (55, 50, 55))
+        )
+    evidence["exports"] = exports
+    manifest = json.dumps(
+        {
+            "schema_version": 1,
+            "kind": "model_export_report",
+            "storm": asdict(storm),
+            "evidence": evidence,
+        },
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(("model", "source_subarea_id", "model_identifier", "model_order"))
+    writer.writerows(mapping_rows)
+    appendix = ReportAppendix(f"Gross rainfall model exports — {storm.event_id}", evidence, tuple(tables))
+    return ModelExportReport(storm, rorb, tuflow, appendix, manifest + "\n", storm.to_csv(), stream.getvalue())

@@ -8,12 +8,13 @@ import json
 import math
 import re
 import stat
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import IO, Literal, NotRequired, TypedDict, cast
 
-from jsonschema import Draft202012Validator, ValidationError, validate
+from jsonschema import Draft202012Validator, ValidationError, exceptions
 from packaging.version import InvalidVersion, Version
 
 SCHEMAS = Path(__file__).resolve().parent / "schemas"
@@ -178,12 +179,30 @@ def read_limited(path: Path, limit: int) -> bytes:
     return data
 
 
+@lru_cache(maxsize=2)
+def _validated_schema(data: bytes) -> dict[str, object]:
+    """Reuse only the parsed, meta-validated bundled schema, not pack validation."""
+    schema = cast(dict[str, object], read_json(data))
+    Draft202012Validator.check_schema(schema)
+    return schema
+
+
 def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     value = read_json(data)
-    schema = cast(dict[str, object], read_json((SCHEMAS / f"{kind}-v1.json").read_bytes()))
-    try:
-        validate(value, schema, cls=Draft202012Validator, format_checker=Draft202012Validator.FORMAT_CHECKER)
-    except ValidationError as error:
+    schema = _validated_schema((SCHEMAS / f"{kind}-v1.json").read_bytes())
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    # The jsonschema stubs incompletely type these two runtime interfaces.
+    # Preserve jsonschema.validate's diagnostic selection.
+    iter_errors = cast(
+        Callable[[object], Iterable[ValidationError]],
+        validator.iter_errors,  # pyright: ignore[reportUnknownMemberType]
+    )
+    select_error = cast(
+        Callable[[Iterable[ValidationError]], ValidationError | None],
+        exceptions.best_match,  # pyright: ignore[reportUnknownMemberType]
+    )
+    error = select_error(iter_errors(value))
+    if error is not None:
         raise PackError(f"{kind} v1 at {error.json_path}: {error.message}") from error
     return value
 

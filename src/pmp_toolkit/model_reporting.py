@@ -1,7 +1,5 @@
 """Report canonical gross storms and model export receipts without changing rainfall."""
 
-import csv
-import io
 import json
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -9,7 +7,7 @@ from itertools import pairwise
 
 from pmp_toolkit.core.models import ResourceReference
 from pmp_toolkit.rainfall.model_exports import GrossStorm, RorbStormExport, TuflowStormExport
-from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable
+from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,9 +170,6 @@ def model_export_report_data(
         sort_keys=True,
         separators=(",", ":"),
     )
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(("model", "source_subarea_id", "model_identifier", "model_order"))
-    writer.writerows(mapping_rows)
+    mapping_csv = report_csv(("model", "source_subarea_id", "model_identifier", "model_order"), mapping_rows)
     appendix = ReportAppendix(f"Gross rainfall model exports — {storm.event_id}", evidence, tuple(tables))
-    return ModelExportReport(storm, rorb, tuflow, appendix, manifest + "\n", storm.to_csv(), stream.getvalue())
+    return ModelExportReport(storm, rorb, tuflow, appendix, manifest + "\n", storm.to_csv(), mapping_csv)

@@ -3,12 +3,13 @@
 import csv
 import io
 import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from math import isfinite
 from typing import TYPE_CHECKING, cast
 
-from pmp_toolkit.core.codec import result_to_json
+from pmp_toolkit.core.codec import result_to_record
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
 from pmp_toolkit.rainfall.temporal import RainfallSeries
@@ -172,12 +173,12 @@ def _values(row: ReportDepthRow) -> tuple[str | int | float | None, ...]:
     return (row.record_id, row.calculation, row.review, row.duration_s, row.stage, row.component, row.depth_mm)
 
 
-def _csv(sections: tuple[ReportSection, ...]) -> str:
+def report_csv(headers: tuple[str, ...], rows: Iterable[tuple[ReportCell, ...]]) -> str:
+    """Encode report rows with the common CSV newline and quoting conventions."""
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(_COLUMNS)
-    for section in sections:
-        writer.writerows(_values(row) for row in section.rows)
+    writer.writerow(headers)
+    writer.writerows(rows)
     return stream.getvalue()
 
 
@@ -203,14 +204,14 @@ def temporal_report_data(series: RainfallSeries, *, event_reference: str, depth_
         sort_keys=True,
         separators=(",", ":"),
     )
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(("start_seconds", "end_seconds", "fraction", "depth_mm", "cumulative_depth_mm"))
-    writer.writerows(
-        (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
-        for row in series.intervals
+    intervals_csv = report_csv(
+        ("start_seconds", "end_seconds", "fraction", "depth_mm", "cumulative_depth_mm"),
+        (
+            (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
+            for row in series.intervals
+        ),
     )
-    return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", stream.getvalue())
+    return TemporalReportData(event_reference, depth_reference, series, manifest + "\n", intervals_csv)
 
 
 def report_json_record(value: object) -> object:
@@ -466,7 +467,8 @@ def _bundle(
         sort_keys=True,
         separators=(",", ":"),
     )
-    return ReportData(title, manifest + "\n", _csv(sections), evidence, sections)
+    depths_csv = report_csv(_COLUMNS, (_values(row) for section in sections for row in section.rows))
+    return ReportData(title, manifest + "\n", depths_csv, evidence, sections)
 
 
 def assessment_report_data(result: AssessmentResult) -> ReportData:
@@ -475,8 +477,8 @@ def assessment_report_data(result: AssessmentResult) -> ReportData:
     The JSON embeds the unmodified versioned common result. No resolved geometry,
     source pages, adoption or other evidence is inferred from the input request.
     """
-    canonical: object = json.loads(result_to_json(result))
-    evidence = asdict(result)
+    canonical = result_to_record(result)
+    evidence = cast(dict[str, object], canonical["payload"]).copy()
     del evidence["cases"]
     sections: list[ReportSection] = []
     for case in result.cases:
@@ -649,7 +651,7 @@ def rule_assessment_report_data(run: RuleAssessmentRun) -> ReportData:
             )
         )
     canonical = asdict(run)
-    canonical["result"] = json.loads(result_to_json(result))
+    canonical["result"] = result_to_record(result)
     return _bundle(
         "PMP rule-based assessment worksheet",
         "rule_assessment_run",

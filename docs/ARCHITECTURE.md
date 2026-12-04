@@ -43,7 +43,7 @@ GSDM: Section 4 of BoM 2003 describes terrain-weighted DDA depth multiplied by m
 
 GTSMR: Sections 2–4 of 2003/2005 guidebook describe zone-specific raw depth × MAF × DAF × TAF; annual EPW/120 mm, SW WA winter EPW/82.30 mm; GSDM can use EPW/104.5 mm per §2.6. Do not silently substitute factors. Preserve official grid-point averaging and qualify any area-weighted variant. Standard 24,36,48,72,96,120 h where applicable; 12 h requires a qualified envelope. The envelope is a new numerical candidate, not a prescribed BoM algorithm; preserve GSDM anchors, monotonicity, lower bounds, and 24 h priority. Flag departures and require explicit adoption. GSDM uses its official elliptical template and annular volumes; GTSMR uses TAF ratios with consistent averaging. Temporal pattern selection follows standard areas, source seasons and limitations; SW WA has no AVM. Record alternate 12 h distributions.
 
-GSAM is an independent future extension, not derived from GTSMR constants. Use its own authoritative guide and data. Resolve boundary inconsistencies and source errata in WP01. Climate scaling and notional probabilities require independent current ARR source/baseline qualification; no default climate uplift.
+GSAM is a separately implemented and qualified ordinary preliminary extension, not derived from GTSMR constants. Use its own authoritative guide, authorised-local data and independently evidenced case eligibility. See [GSAM qualification](GSAM_QUALIFICATION.md). National automatic calculation and transition/envelope/short-anchor alternatives remain unqualified or conditional. Climate scaling and notional probabilities require independent current ARR source/baseline qualification; no default climate uplift.
 
 ## Interface proposals
 ```text

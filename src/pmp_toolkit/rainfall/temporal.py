@@ -11,11 +11,15 @@ from pmp_toolkit.data.registry import Registry
 
 SCHEMA = "pmp.temporal-v1"
 RESOURCE_IDS = {
+    "gsam.temporal.coastal": (Method.GSAM, "coastal"),
+    "gsam.temporal.inland": (Method.GSAM, "inland"),
     "gsdm.temporal": (Method.GSDM, None),
     "gtsmr.temporal.coastal": (Method.GTSMR, "coastal"),
     "gtsmr.temporal.inland": (Method.GTSMR, "inland"),
     "gtsmr.temporal.swwa": (Method.GTSMR, "swwa"),
 }
+_GSAM_AREAS = (100, 500, 1000, 2500, 5000, 10000, 20000, 40000)
+_GSAM_DURATIONS = tuple(hours * 3600 for hours in (24, 36, 48, 72, 96))
 _STANDARD_DURATIONS = (43200, 86400, 129600, 172800, 259200, 345600, 432000)
 
 
@@ -124,12 +128,18 @@ class PatternCatalog:
     groups: tuple[PatternGroup, ...]
 
     def __post_init__(self) -> None:
-        if type(self.method) is not Method or self.method not in (Method.GSDM, Method.GTSMR) or not self.groups:
+        if (
+            type(self.method) is not Method
+            or self.method not in (Method.GSAM, Method.GSDM, Method.GTSMR)
+            or not self.groups
+        ):
             raise ValueError("Unsupported or empty temporal catalogue")
         if self.method is Method.GSDM and self.zone is not None:
             raise ValueError("GSDM uses a normalised, zone-independent pattern")
         if self.method is Method.GTSMR and self.zone not in ("coastal", "inland", "swwa"):
             raise ValueError("Unsupported GTSMR zone")
+        if self.method is Method.GSAM and self.zone not in ("coastal", "inland"):
+            raise ValueError("Unsupported GSAM zone")
         keys: set[tuple[SeasonKind | None, int | None]] = set()
         for group in self.groups:
             key = (group.season, group.duration_seconds)
@@ -142,6 +152,13 @@ class PatternCatalog:
             if self.method is Method.GSDM:
                 if key != (None, None) or areas or len(group.patterns) != 1:
                     raise ValueError("GSDM requires one normalised pattern")
+            elif self.method is Method.GSAM:
+                if key[0] is not SeasonKind.ANNUAL or key[1] not in _GSAM_DURATIONS or areas != _GSAM_AREAS:
+                    raise ValueError("GSAM requires an annual design duration and the complete Table 4.1 area axis")
+                if sorted(p.standard_area_km2 for p in group.patterns if p.standard_area_km2 is not None) != list(
+                    areas
+                ):
+                    raise ValueError("GSAM requires one AVM pattern per standard area")
             else:
                 self._validate_gtsmr(group)
             seen: set[tuple[float | None, str]] = set()
@@ -153,6 +170,17 @@ class PatternCatalog:
                         or pattern.source_duration_seconds is not None
                     ):
                         raise ValueError("Invalid GSDM pattern metadata")
+                elif self.method is Method.GSAM:
+                    duration = group.duration_seconds
+                    if (
+                        pattern.kind != "avm"
+                        or pattern.pattern_id != "avm"
+                        or pattern.standard_area_km2 not in areas
+                        or duration is None
+                        or pattern.source_duration_seconds != duration
+                        or pattern.time_fractions != tuple(t / duration for t in range(0, duration + 1, 10800))
+                    ):
+                        raise ValueError("Invalid GSAM design pattern or native 3-hour timing")
                 else:
                     if pattern.standard_area_km2 not in areas:
                         raise ValueError("Pattern area not on the declared standard-area axis")
@@ -283,15 +311,21 @@ def select_pattern(
         group = catalog.groups[0]
         standard_area = None
     else:
-        if not 1 <= area <= 150000:
-            raise ValueError("Outside the GTSMR area domain")
+        area_limit = 40_000 if catalog.method is Method.GSAM else 150_000
+        if not 1 <= area <= area_limit:
+            raise ValueError(f"Outside the {catalog.method.value.upper()} area domain")
         matches = tuple(g for g in catalog.groups if g.duration_seconds == duration and g.season == season)
         if len(matches) != 1:
             raise ValueError("Unsupported duration/season group")
         group = matches[0]
         distance = min(abs(a - area) for a in group.standard_areas_km2)
         nearest = tuple(a for a in group.standard_areas_km2 if abs(a - area) == distance)
-        if standard_area_km2 is not None:
+        if catalog.method is Method.GSAM:
+            # Guidebook Table 4.1 assigns exact midpoints to the higher area.
+            standard_area = max(nearest)
+            if standard_area_km2 is not None and _number(standard_area_km2) != standard_area:
+                raise ValueError("Explicit GSAM standard area conflicts with Table 4.1")
+        elif standard_area_km2 is not None:
             standard_area = _number(standard_area_km2)
             if standard_area not in nearest:
                 raise ValueError("Explicit standard area must be a nearest area")

@@ -73,6 +73,8 @@ def gtsmr_spatial_report_data(
             ],
             "shared_boundary_centre_excess": native.shared_boundary_centre_excess,
         }
+        if native.eligibility_reference is not None:
+            native_record["eligibility_reference"] = native.eligibility_reference
     summary = asdict(distribution)
     del summary["subareas"]
     evidence: dict[str, object] = {
@@ -116,7 +118,10 @@ def gtsmr_spatial_report_data(
             (60, 60, 60),
         ),
     )
-    appendix = ReportAppendix(f"GTSMR spatial rainfall: {selected.duration_s} s — {event_reference}", evidence, tables)
+    method = "GSAM" if native is not None and native.eligibility_reference is not None else "GTSMR"
+    appendix = ReportAppendix(
+        f"{method} spatial rainfall: {selected.duration_s} s — {event_reference}", evidence, tables
+    )
     manifest = json.dumps(
         {
             "schema_version": 1,

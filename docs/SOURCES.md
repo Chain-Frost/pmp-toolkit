@@ -12,6 +12,15 @@ transformation records are distributed with the profiles. No general permission
 to redistribute original archives, new GSAM/DEM resources or other third-party
 material is implied. Consult the applicable notice for each resource and intended use.
 
+The separately integrated GSAM extension uses the unchanged sealed
+`0.1.0-local.gsam.1` GSAM and vectors profiles. The [Datapack admission ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
+and [independent disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373)
+record six newly prepared resources admitted for authorised-local verification
+and four reused public.3 resource records. Onward redistribution and commercial
+use of the six new resources are not established. The private original media,
+notices, examples and prepared profiles remain in authorised custody. No public
+GSAM data release is implied by the software merge.
+
 ## Historical initial source register (bibliographic pointers, not data copies)
 | Source | Intended use | Initial disposition |
 |---|---|---|

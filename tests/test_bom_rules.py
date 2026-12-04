@@ -573,7 +573,7 @@ def test_long_duration_transition_dispatch(tmp_path: Path) -> None:
         selected,
         data,
         expected_sha256=sha256(data).hexdigest(),
-        default_options=CandidateOptions(FactorRoute.MANUAL, "invented"),
+        default_options=CandidateOptions(FactorRoute.MANUAL, "invented", gsam_eligibility_reference="invented"),
     )
     coastal = {case.method: case for case in run.result.cases if case.zone_id == "coastal"}
     assert coastal[Method.GTSMR].calculation is CalculationStatus.COMPUTED

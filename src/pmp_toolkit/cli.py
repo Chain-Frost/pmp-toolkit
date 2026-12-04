@@ -35,6 +35,7 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.methods.gsam import AreaInterpolation
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
 from pmp_toolkit.rainfall.climate import (
     DepthStage,
@@ -101,6 +102,8 @@ class _Arguments(Namespace):
     area_evidence: str
     zone: str | None
     factor_policy: str
+    gsam_eligibility_reference: str | None
+    gsam_interpolation: str
     gsdm_request: Path | None
     no_gsdm_reason: str | None
     case_reference: str
@@ -262,7 +265,14 @@ def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> 
     return calculate_candidate(
         request,
         registries,
-        CandidateOptions(FactorRoute(args.route), args.area_evidence, args.zone, FactorPolicy(args.factor_policy)),
+        CandidateOptions(
+            FactorRoute(args.route),
+            args.area_evidence,
+            args.zone,
+            FactorPolicy(args.factor_policy),
+            gsam_eligibility_reference=args.gsam_eligibility_reference,
+            gsam_interpolation=AreaInterpolation(args.gsam_interpolation),
+        ),
         base=base,
     )
 
@@ -291,6 +301,17 @@ def _candidate_record(run: CandidateRun) -> dict[str, object]:
 def _calculate(args: _Arguments) -> int:
     path = args.request.expanduser().absolute()
     run = _run_candidate(args, _read_request(path), path.parent)
+    if args.report_docx is not None:
+        from pmp_toolkit.reporting import candidate_report_data, render_docx
+
+        if args.report_docx.suffix.lower() != ".docx":
+            raise ValueError("Candidate report destination must have a .docx suffix")
+        try:
+            document = render_docx(candidate_report_data(run))
+        except RuntimeError as error:
+            raise ValueError(str(error)) from error
+        with args.report_docx.expanduser().open("xb") as output:
+            output.write(document)
     _print_json(_candidate_record(run))
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
 
@@ -557,11 +578,24 @@ def _candidate_options(parser: ArgumentParser) -> None:
     _selection_options(parser)
     parser.add_argument("--route", choices=[route.value for route in FactorRoute], required=True)
     parser.add_argument("--area-evidence", required=True, help="explicit evidence locator for the catchment area")
-    parser.add_argument("--zone", help="explicit GTSMR zone: coastal, inland or swwa")
+    parser.add_argument("--zone", help="explicit GTSMR or GSAM zone: coastal, inland or swwa")
+    _gsam_options(parser)
     parser.add_argument(
         "--factor-policy",
         choices=[policy.value for policy in FactorPolicy],
         default=FactorPolicy.FULL_PRECISION.value,
+    )
+
+
+def _gsam_options(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--gsam-eligibility-reference",
+        help="explicit duration-specific GSAM eligibility evidence; not an automatic qualification",
+    )
+    parser.add_argument(
+        "--gsam-interpolation",
+        choices=[policy.value for policy in AreaInterpolation],
+        default=AreaInterpolation.EXACT.value,
     )
 
 
@@ -597,6 +631,7 @@ def _parser() -> ArgumentParser:
     calculate = commands.add_parser("calculate", help="replay a preliminary candidate; eligibility is not assessed")
     calculate.add_argument("request", type=Path)
     _candidate_options(calculate)
+    calculate.add_argument("--report-docx", type=Path, help="optional new editable preliminary candidate report")
     assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
     assess.add_argument("request", type=Path)
     _rule_options(assess)
@@ -644,8 +679,8 @@ def _parser() -> ArgumentParser:
     envelope.add_argument("--twelve-hour-depth-mm", type=float)
     storm = commands.add_parser("storm", help="distribute selected gross depth using a pinned pattern")
     _selection_options(storm)
-    storm.add_argument("--method", choices=[Method.GSDM.value, Method.GTSMR.value], required=True)
-    storm.add_argument("--zone", help="explicit GTSMR zone")
+    storm.add_argument("--method", choices=[Method.GSDM.value, Method.GTSMR.value, Method.GSAM.value], required=True)
+    storm.add_argument("--zone", help="explicit GTSMR or GSAM zone")
     storm.add_argument("--season", choices=["annual", "summer", "winter"], required=True)
     storm.add_argument("--area-km2", type=float, required=True)
     storm.add_argument("--duration-s", type=int, required=True)

@@ -18,7 +18,7 @@ on:
       prepare_draft:
         description: Stage an unpublished GitHub prerelease draft after acceptance
         type: boolean
-        default: true
+        default: false
   pull_request:
     branches: [main]
     paths:

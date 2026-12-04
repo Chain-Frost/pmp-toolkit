@@ -4,10 +4,35 @@ The October 2006 guidebook and held GSAM version 1 media support a local,
 explicit candidate workflow. Rule-based calculation requires both an
 applicable duration-specific rule and an explicit GSAM calculation option;
 the existing national rules do not establish ordinary GSAM eligibility by
-themselves. Independent review and source admission remain required.
-No governing PMP decision is inferred from depth. The retained guidebook SHA-256 is
+themselves. Independent case eligibility and authorised resource selection
+remain required. No governing PMP decision is inferred from depth. The retained guidebook SHA-256 is
 `4de45df36b7583eca6b38a81b150b8151c6d496b9b10ca088389d3d7143d04b7`.
 [BoM October 2006 media guide](https://www.bom.gov.au/water/designRainfalls/pmp/gsam_cd.shtml).
+
+## Integrated ordinary scope
+
+[Toolkit #68](https://github.com/Chain-Frost/pmp-toolkit/pull/68) and
+[Datapack #15](https://github.com/Chain-Frost/pmp-datapack/pull/15) were
+merged with unchanged reviewed trees. The [independent final disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373),
+[installed receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381279248)
+and [post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
+establish acceptance for ordinary evidence-bound preliminary GSAM with
+the retained authorised-local profiles, not final PMP adoption. The 24 h
+inland Victoria control returned 590 mm on both native and manual-factor
+routes; the explicit normalized partition and reopened gross exports
+closed at the original relative 1e-12 criterion. The merged wheel and
+sdist are byte-identical to the accepted GSAM distributions.
+
+Ordinary mapped Inland SA/Vic and Coastal Tas/Vic cases support standard
+preliminary durations through 72 h, and Inland/Coastal NSW cases through
+96 h, subject to the guide's exact regional area bands and conditions.
+The 1–40,000 km² range is an outer bound, not a universal eligibility rule.
+WA and other transition/overlap cases, final envelopes, GSDM anchors and
+12 h alternatives remain conditional; national automatic GSAM calculation
+is not qualified. No new commercial use or onward redistribution of the
+six additional GSAM resources has been admitted. Use the exact
+`0.1.0-local.gsam.1` profiles identified in the [Datapack ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md).
+These are separate from the public.3 data and pinned bounded dev2 release.
 
 ## Operational interpretation
 
@@ -16,7 +41,7 @@ No governing PMP decision is inferred from depth. The retained guidebook SHA-256
 | Curves and seasons | §2.2 and the four supplied XLS files. Both summer/annual and April–May autumn run at 24, 36, 48, 72 and, where eligible, 96 h. The plots use linear depth against logarithmic area. Log-area interpolation is explicitly selectable between adjacent available nodes. A worksheet reproduction discrepancy remains. Exact nodes are the default. |
 | Adjustment | §2.3 uses annual EPW / 80.80 mm and autumn EPW / 71.00 mm, each multiplied by the supplied mean modified TAF. §3 establishes that `gsam_taf.asc` is already modified. Use the two GSAM grids plus shared annual EPW. HRS4's raw-field transformation remains available for evidenced unmodified input. |
 | Preliminary depths | §2.4 retains the seasonal adjusted values, their maximum and the nearest-10-mm preliminary. The candidate rounds only at the preliminary step. |
-| Geographic and duration scope | Table 1.1 gives ordinary 1–40,000 km² for the listed inland SA/Victoria/NSW and coastal Tasmania/Victoria/NSW domains. The NSW ordinary long-duration limit is 96 h and the other listed domains stop at 72 h. The media curves include rows outside the ordinary area domain. The native method-zone geometry and existing bounded applicability qualification are reused. A region-specific independent rule review is required to extend automatic assessment. |
+| Geographic and duration scope | Table 1.1 gives an outer ordinary range of 1–40,000 km² for the listed inland SA/Victoria/NSW and coastal Tasmania/Victoria/NSW domains, subject to regional area bands and conditions. The NSW ordinary long-duration limit is 96 h and the other listed domains stop at 72 h. The media curves include rows outside the ordinary area domain. The native method-zone geometry and existing bounded applicability qualification are reused. A region-specific independent rule review is required to extend automatic assessment. |
 | Transition and overlap | §2.1.2 and corrected September 2005 GTSMR §2.1.2 pair Coastal GSAM with Coastal GTSMR in NSW, and Inland GSAM with Coastal GTSMR in WA. The guide calls for both GSAM zone estimates on the inland/coastal overlap. Keep all eligible alternatives and compare resulting PMFs after separate model runs. Table 1.1 does not supply stand-alone WA Inland duration/area limits. |
 | Envelope | §2.5 calls for a reviewed curve through eligible fixed GSDM anchors, at or above rounded GSAM preliminary points, increasing with duration, with priority to the 24 h depth. Supply the read-offs explicitly. Deviations over 10 mm are reported. The 12 h read-off requires independently eligible GSDM anchors and area below 1,000 km². The resulting curve remains a review candidate. |
 | Spatial | §3 applies the subarea-to-parent mean modified TAF ratio. The existing native partition and gross-depth contracts retain raw rainfall and any mismatch to physical-volume closure. Explicit normalization is a separately evidenced candidate when needed. |
@@ -150,10 +175,11 @@ The owner cancelled further investigation of minor initial-depth, MAF,
 EPW, area and rounding residuals in [#19](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7374606170).
 The original criteria and observations above remain evidence, not
 standalone acceptance blockers. No new precision campaign or correction
-to force agreement is requested. Independent review of duration-specific
-applicability, GSDM anchors and reviewed envelopes remains required.
-The current candidate keeps scientific qualification and engineering
-adoption separate.
+to force agreement is requested. The bounded ordinary qualification has
+passed independent review. Case-specific applicability remains required;
+conditional transition, envelope, GSDM-anchor and 12 h routes remain
+outside that pass. Scientific qualification and engineering adoption
+remain separate.
 
 ## Engineering treatment of minor discrepancies
 

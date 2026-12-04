@@ -84,6 +84,15 @@ route-specific overrides are refused. Use an exact installed pack selection.
 - GTSMR: explicit coastal, inland or swwa zone and matching season. Manual
   route requires epw_mm (mm), daf and taf (dimensionless); native route uses
   the native EPW/DAF/TAF grids. No manual/native mixed factor fallback.
+- GSAM annual: explicit coastal or inland zone, standard source durations
+  and `--gsam-eligibility-reference` identifying reviewed eligibility evidence.
+  Manual route requires summer_epw_mm (mm), autumn_epw_mm (mm) and taf
+  (dimensionless, already modified); native route uses the three prepared
+  grids. Exact-node lookup is the default; explicitly choose
+  `--gsam-interpolation log-area` for reviewed adjacent-node interpolation.
+  `calculate` may write an editable candidate worksheet with `--report-docx`.
+  Use separately pinned authorised-local profiles, not public.3 mixed with
+  local.gsam.1. See [GSAM qualification](GSAM_QUALIFICATION.md).
 - Manual area avoids optional GIS dependencies. Spatial inputs use the existing
   resolver and library coordinate transformation into EPSG:4283 for native
   averaging; point+area never uses native polygon averaging. Vector paths
@@ -240,7 +249,12 @@ are applied only to that method; use separate requests for different seasonal
 manual factors. Only applicable durations may contain depths. An applicable
 case with excluded durations is partial; consult the per-duration decisions.
 Manual or point-area screening without a real polygon cannot establish
-applicability. Existing candidate, envelope and storm receipt shapes are unchanged.
+applicability. For GSAM, supply independently qualified scoped rules and
+explicit GSAM options. Conditional durations without a native preliminary
+route remain blocked or partial; other applicable ordinary results are
+retained. The national `assess` and `assess-polygon` routes do not enable
+automatic GSAM calculation. Existing candidate, envelope and storm
+receipt contracts retain separate depth stages.
 
 ## Public profile assessment
 
@@ -302,5 +316,5 @@ The output retains assessment and rule decisions plus calculation receipts;
 a partial or blocked case is not a silently substituted depth.
 Continue with explicitly selected envelopes, temporal/spatial rainfall,
 reports and [checked gross model exports](MODEL_EXPORTS.md). No automatic
-governing depth or site adoption. The practical integrated workflow remains
-a separate improvement coordinated in #1.
+governing depth or site adoption. See the [practical integrated workflow](PRACTICAL_WORKFLOW.md)
+for the direct polygon API/CLI and separate authorised-local GSAM route.

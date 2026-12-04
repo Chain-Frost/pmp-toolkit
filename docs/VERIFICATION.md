@@ -2,12 +2,20 @@
 
 Bounded GSDM/GTSMR scientific and installed-wheel acceptance is complete for the published baseline; see [current capability status](STATUS.md) and the [#20 disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764). It does not establish site-specific engineering adoption. Retain prior evidence and independently qualify affected changes; do not repeat completed historical campaigns without a material reason. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
 
+Ordinary evidence-bound preliminary GSAM is independently accepted for
+the separate authorised-local profiles; see [#19](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373)
+and the [post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064).
+Retain the original comparison criteria and discrepancies; the owner
+cancelled dedicated minor precision investigations. Conditional transition,
+envelope, anchor and 12-hour routes are outside this acceptance.
+
 | Capability | Reference/acceptance |
 |---|---|
 | GSDM depth | BoM 2003 Appendix 2, 110 km² worked example; manual factors, published curve readings and rounded depth checks; independently check digitisation/point and intermediate duration interpolation |
 | GSDM spatial | Appendix 2.2 annular area/volume example; synthetic intersections, orientation, empty bands, unrounded versus adopted depth |
 | GTSMR depth | 2005 guide §§5.1–5.2 worked examples; independently verified raw tables/factors, winter errata and source precision |
 | GTSMR spatial | §3 TAF ratios; synthetic nonuniform field, subarea partition, volume consistency and coverage |
+| GSAM ordinary preliminary | October 2006 guide; seasonal A/B worksheet controls, independently checked prepared resources, bounded installed native/manual replay, applicability refusals, AVM, TAF and gross export closure; [qualification and limits](GSAM_QUALIFICATION.md) |
 | Zones | Official zone definitions; boundary/transition/multipart, seasons, exact area and duration limits, point approximation |
 | GIS | Known geometry/CRS, grid centres and NoData, source versus derived raster agreement; automatic DEM roughness algorithm independently qualified only for its deferred scope; manual terrain remains the initial route |
 | Envelope | Lower bounds, nondecreasing depths, GSDM anchors, 24 h priority, 12 h candidate, infeasibility and departures; explicit adoption |

@@ -16,28 +16,36 @@ admit data, publish a package or establish engineering fitness.
   payloads/seven profiles plus QGIS companion. [Final receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904);
   #3/#20/#28 and Datapack #11 closed. No remaining rights holdback for this
   admitted selection; consult each delivered notice. Do not rebuild or republish it.
-- Current main checkpoint (3 December 2026): Toolkit `1cfa7a9465709c11464b83ff8415cf9dbcfb66ba`, tree
-  `7a8a77e966be4975b10d6f1637cf9e6ab70cba05`, [successful Windows 3.11 main CI](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/46913478583) and
-  [retained checked artifact](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/46913478583/artifacts/15623571998) (outer archive SHA-256
-  `56d359a908cc3311141fb7812ddaa4c94f148ca298dad6e90213ccd6f3e37b6e`,
-  expires 1 January 2027 unless retained separately); Datapack
-  `ed04ed96e2691bb3900bd2549b25ee532fee6119`, [CI](https://github.com/Chain-Frost/pmp-datapack/actions/runs/46913479345).
-  The current checked build includes #59's canonical PyRORB namespace correction
-  and #61's CI/test changes. It is not the already published dev1 wheel.
-  Its historical distribution metadata reports 0.1.0.dev1. Do not overwrite
-  the immutable tag or misidentify the two different builds. The next development
-  preview candidate is 0.1.0.dev2; the prepared profile assets remain unchanged.
-
-  The retained main-push artifact was downloaded and independently rehashed;
-  its build receipt identifies the source, tree and Windows 3.11.9 run above.
-  All 47 package members match between the wheel and sdist. The exact identities
-  below apply to this checkpoint, not later PR or final integration artifacts.
+- Selected unpublished software candidate: **0.1.0.dev2**, the bounded
+  GSDM/GTSMR build at `35d67062505a41cfa4f380337b2399f9ab689dce`, tree
+  `e18b7db426bcb5f1b348b472090b0b32a6158b85`.
+  [Successful main CI](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/47105159021)
+  and [retained build artifact 15720165001](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/47105159021/artifacts/15720165001);
+  see the [integration receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7379215100)
+  and [independent automated acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7380706919).
+  Windows Python 3.11 and 3.14 installed public.3 acceptance passed. The exact
+  main-push archive was independently downloaded and verified; the checked
+  wheel and sdist agree across all 47 runtime package members. Retain the
+  original artifact before its 2 January 2027 expiry; do not rebuild it.
 
   | Artifact | Bytes | SHA-256 |
   |---|---:|---|
-  | `pmp_toolkit-0.1.0.dev1-py3-none-any.whl` | 159390 | `99993c2869ab52375244fa77f7302a764da1d9ad33afd114ddfd5d15df0b1ce3` |
-  | `pmp_toolkit-0.1.0.dev1.tar.gz` | 131254 | `afdff1c913f8d34f2bfb0f1ee5e8891f6e6c3940c3bf74470689cfd12b4bad4b` |
-  | `build-receipt.json` | 5153 | `b1ac103783d4d8e22f53c8957434b4d6c845ccb8c8fbfbe7ad13351c14b382d7` |
+  | Main build artifact ZIP | 293003 | `ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7` |
+  | `pmp_toolkit-0.1.0.dev2-py3-none-any.whl` | 161363 | `7f01c3b6c3bd0aa6291b06f725db1d7402eedaee323ebd767245de2590dfeeda` |
+  | `pmp_toolkit-0.1.0.dev2.tar.gz` | 133408 | `6e4a1961bcd9f1a48ba744bff4da52c6271ecf253ae762b11a25c9212263b5de` |
+  | `build-receipt.json` | See checked ZIP | `559ad8abc84c19baa9328262274bf7ffebc6805837d79df604bcfc0210dd0239` |
+  | `SHA256SUMS.txt` | See acceptance artifact | `7b8797403ded7cde1859147d8c0cacd5d8af951e2b8bf81db8f8236869890394` |
+
+- Main has subsequently integrated ordinary preliminary GSAM for separately
+  authorised-local use. See the [PMP3 post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
+  for Toolkit `0c388460ecba593a82e8d4e572b4062c52e27bbd` and Datapack
+  `6cfd9b77afa994aaf8951bb5d8732b84b89b579a`. The later documentation
+  reconciliation is tracked in #75. These newer builds may retain the
+  dev2 version label, but have different distribution identities and must
+  not be substituted for the selected bounded dev2 release. See
+  [current capability status](STATUS.md). The new GSAM resources are not
+  part of public.3.
+
 
 ## Install the published preview
 
@@ -97,11 +105,11 @@ Only the public source distribution members already checked by
    retention expires (30 days). Do not infer byte-identical rebuilding
    from source-tree equality. No new artifact is claimed for the earlier
    accepted main run, which predates this retention step.
-4. Use that exact wheel with the accepted prepared profiles for the focused
-   installed acceptance, or use the already retained identical-tree
-   owner-local wheel following the prior handoff. Where a documentation
-   or build change produces a different distribution, record the new
-   identity and compare package members; requalify the affected gate.
+4. Use that exact wheel with the accepted prepared profiles in the automated
+   release-only acceptance below. The bounded public.3 regression no longer
+   requires a separate owner-local installation. Where a documentation or
+   build change produces a different distribution, record the new identity
+   and compare package members; requalify only the affected gate.
    Reuse earlier evidence where its identities and scope still apply.
 
 ## Remaining candidate gates
@@ -159,3 +167,57 @@ Publish only after all applicable gates pass. Corrections use a new
 immutable version; preserve prior releases and replay identities.
 Record final disposition in #1/#3/#20/#28. Site-specific engineering
 adoption remains outside software/data release acceptance.
+
+## Automated release-only acceptance (#73)
+
+The [PMP release acceptance workflow](../.github/workflows/release-acceptance.yml)
+uses an already checked main-push build, not a rebuild. Ordinary required CI
+remains Windows Python 3.11 only. Run the release workflow from main with the
+exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
+SHA-256. For the initial dev2 candidate these are
+`35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
+`ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
+The candidate's configuration must match the reviewed public.3 pins.
+The workflow verifies the exact artifact, installs all seven immutable
+profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
+Dependency wheels are staged from the package index, then installed offline
+with a recorded installation report and wheel hashes; they are not asserted
+to be byte-identical to the earlier owner-local wheelhouses.
+
+A fixed invented inland WA GDA94 polygon is a transport regression control,
+not a real engineering catchment. Independently project its fixed vertices
+into EPSG:9473, sample enclosed native EPW centres, interpolate the published
+one-hour DDA curve in log-area and apply unit EAF and EPW/104.5 once. Compare
+area (relative 1e-10), raw/adjusted depth (absolute 1e-9 mm), preliminary
+rounding, applicable/computed/review-required state and missing-input refusal.
+The existing scientific and real-project evidence carries forward; no
+historical private test inputs, new scientific qualification or adoption.
+
+The narrowly path-filtered PR trigger validates changes to the release
+automation on the exact base-main build with read-only permissions. After
+reconciliation, this can be a newer, separately checked main build; that PR
+regression does not change the selected release candidate. It never stages
+a release. The main dispatch inputs, not the current package version or
+latest main artifact, select the release candidate. For the original dev2
+draft, after reviewed integration and the applicable checks pass, run:
+
+```sh
+gh workflow run release-acceptance.yml --repo Chain-Frost/pmp-toolkit --ref main \
+  -f candidate_sha=35d67062505a41cfa4f380337b2399f9ab689dce \
+  -f build_run_id=47105159021 \
+  -f artifact_sha256=ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7 \
+  -f prepare_draft=true
+```
+
+Draft preparation is an explicit opt-in; a dispatch with the default false
+records acceptance without creating a release. A successful main dispatch
+retains the four exact staged
+files, per-interpreter receipts and data/build identities for 90 days.
+When requested, the separate main-dispatch draft job creates only a draft
+development prerelease, downloads the attachments again and verifies their
+identities. It refuses to replace an existing release or tag. It cannot
+publish, change tag protections or upload to PyPI. The owner must still
+review the receipts, immutable-release settings and protected-tag target
+before publication. The main-dispatch job records the passing acceptance and,
+when requested, verified unpublished draft under #1 automatically.
+Site-specific private acceptance remains separate.

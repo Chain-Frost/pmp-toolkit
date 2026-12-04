@@ -4,7 +4,7 @@ import json
 import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 from importlib.metadata import version
 from math import isfinite
@@ -16,10 +16,12 @@ from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
     CalculationStatus,
+    Diagnostic,
     Method,
     PackReference,
     Season,
     SeasonKind,
+    Severity,
     VectorCatchment,
 )
 from pmp_toolkit.data.config import ProjectConfig, data_root, pack_reference, read_project_config
@@ -371,12 +373,19 @@ def _assess_wa_transition(
     except ImportError as error:
         raise PackError("Install pmp-toolkit[gis] to assess WA transition applicability") from error
 
-    southeast = (
-        None
-        if args.gsam_config is None
-        else read_project_config(args.gsam_config).open_registries(allow_synthetic=args.allow_synthetic)
-    )
-    qualification = None if args.gsam_qualification is None else _input_bytes(args.gsam_qualification)
+    southeast: RegistrySet | None = None
+    qualification: bytes | None = None
+    gsam_input_error: str | None = None
+    try:
+        if args.gsam_config is not None:
+            southeast = read_project_config(args.gsam_config).open_registries(allow_synthetic=args.allow_synthetic)
+        if args.gsam_qualification is not None:
+            qualification = _input_bytes(args.gsam_qualification)
+    except (ValueError, OSError) as error:
+        # Optional GSAM inputs must not discard an independent tropical result.
+        # Explicit request pack pins are still checked by assess_wa_transition.
+        gsam_input_error = str(error)
+        qualification = None
     run = assess_wa_transition(
         request,
         _open_registries(args),
@@ -388,6 +397,13 @@ def _assess_wa_transition(
         default_options=options,
         base=base,
     )
+    if gsam_input_error is not None:
+        diagnostic = Diagnostic("wa_gsam_input_unavailable", Severity.WARNING, gsam_input_error)
+        cases = tuple(
+            replace(case, diagnostics=(*case.diagnostics, diagnostic)) if case.method is Method.GSAM else case
+            for case in run.result.cases
+        )
+        run = replace(run, result=replace(run.result, cases=cases))
     status = _emit_assessment(
         run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
     )
@@ -408,7 +424,6 @@ def _assess(args: _Arguments) -> int:
 
     path = args.request.expanduser().absolute()
     request = _read_request(path)
-    qualification = _qualification_bytes(args)
     route, evidence = args.assessment_route, args.assessment_area_evidence
     if (route is None) != (evidence is None):
         raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
@@ -419,6 +434,7 @@ def _assess(args: _Arguments) -> int:
                 FactorRoute(route), evidence, gsam_interpolation=AreaInterpolation(args.gsam_interpolation)
             )
         return _assess_wa_transition(args, request, options, base=path.parent)
+    qualification = _qualification_bytes(args)
     run = assess_australian(
         request,
         _open_registries(args, request.packs),

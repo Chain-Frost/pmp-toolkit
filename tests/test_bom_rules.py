@@ -1128,6 +1128,7 @@ def test_wa_transition_unqualified_scope_preserves_tropical(
     )
     assert run.result.cases[0].calculation is CalculationStatus.COMPUTED
     assert run.result.cases[1].calculation is CalculationStatus.BLOCKED
+    assert run.result.cases[1].availability is Availability.MISSING
 
 
 @pytest.mark.parametrize(
@@ -1187,6 +1188,14 @@ def test_wa_transition_cli(
     assert main(args) == 8
     blocked = json.loads(capsys.readouterr().out)["run"]["result"]["cases"]
     assert [case["calculation"] for case in blocked] == ["computed", "blocked"]
+    for invalid in (
+        ["--gsam-config", str(tmp_path / "missing-project.json")],
+        ["--gsam-config", str(local_config), "--gsam-qualification", str(tmp_path / "missing-sidecar.json")],
+    ):
+        assert main([*args, *invalid]) == 8
+        cases = json.loads(capsys.readouterr().out)["run"]["result"]["cases"]
+        assert [case["calculation"] for case in cases] == ["computed", "blocked"]
+        assert any(diagnostic["code"] == "wa_gsam_input_unavailable" for diagnostic in cases[1]["diagnostics"])
     args.extend(
         [
             "--gsam-config",
@@ -1197,9 +1206,40 @@ def test_wa_transition_cli(
             sha256(local_data).hexdigest(),
             "--result-json",
             str(result_path),
+            "--report-docx",
+            str(tmp_path / "wa.docx"),
         ]
     )
     assert main(args) == 0
     result = result_from_json(result_path.read_text(encoding="utf-8"))
     assert [case.calculation for case in result.cases] == [CalculationStatus.COMPUTED, CalculationStatus.COMPUTED]
     assert [case.zone_id for case in result.cases] == ["coastal", "inland"]
+    assert is_zipfile(tmp_path / "wa.docx")
+
+
+def test_wa_transition_season_subsets(
+    wa_contexts: tuple[RegistrySet, RegistrySet, bytes, bytes, Path, Path],
+) -> None:
+    tropical, southeast, public_data, local_data, _, _ = wa_contexts
+    request = replace(
+        _wa_request(),
+        durations_s=(86_400,),
+        seasons=(Season(SeasonKind.SUMMER), WINTER),
+    )
+    run = assess_wa_transition(
+        request,
+        tropical,
+        southeast,
+        qualification_bytes=public_data,
+        expected_sha256=sha256(public_data).hexdigest(),
+        gsam_qualification_bytes=local_data,
+        gsam_expected_sha256=sha256(local_data).hexdigest(),
+        default_options=CandidateOptions(FactorRoute.NATIVE, "invented area"),
+    )
+    assert [case.calculation for case in run.result.cases] == [
+        CalculationStatus.COMPUTED,
+        CalculationStatus.BLOCKED,
+        CalculationStatus.BLOCKED,
+        CalculationStatus.BLOCKED,
+    ]
+    assert len(run.candidates) == 1

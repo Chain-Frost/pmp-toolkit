@@ -827,6 +827,14 @@ def assess_australian(
     return replace(run, result=replace(run.result, cases=cases))
 
 
+def _wa_rule_unavailability(error: Exception) -> Availability:
+    if isinstance(error, (MissingResource, FileNotFoundError)):
+        return Availability.MISSING
+    if isinstance(error, NotAdmitted):
+        return Availability.NOT_ADMITTED
+    return Availability.INCOMPATIBLE
+
+
 def assess_wa_transition(
     request: AssessmentRequest,
     tropical_registries: RegistrySet,
@@ -866,17 +874,21 @@ def assess_wa_transition(
 
     tropical_rules: AustralianRules | None = None
     tropical_reason = ""
+    tropical_state = Availability.NOT_ASSESSED
     try:
         tropical_rules = load_australian_rules(
             tropical_registries, qualification_bytes, expected_sha256=expected_sha256, wa_transition_only=True
         )
     except (ValueError, OSError) as error:
         tropical_reason = f"WA Coastal GTSMR applicability unavailable: {error}"
+        tropical_state = _wa_rule_unavailability(error)
 
     southeast_rules: AustralianRules | None = None
     southeast_reason = "WA GSAM requires an independently reviewed WA-specific area/duration qualification"
+    southeast_state = Availability.NOT_ADMITTED
     if gsam_registries is None:
         southeast_reason += " and explicitly pinned GSAM profiles"
+        southeast_state = Availability.MISSING
     elif gsam_qualification_bytes is not None and gsam_expected_sha256 is not None:
         try:
             loaded = load_australian_rules(
@@ -897,16 +909,17 @@ def assess_wa_transition(
             southeast_rules = loaded
         except (ValueError, OSError) as error:
             southeast_reason = f"WA Inland GSAM applicability unavailable: {error}"
+            southeast_state = _wa_rule_unavailability(error)
     elif gsam_qualification_bytes is not None or gsam_expected_sha256 is not None:
         southeast_reason += " (both qualification bytes and independently reviewed digest required)"
 
     runs: list[RuleAssessmentRun] = []
     for method in methods:
         if method is Method.GTSMR:
-            registries, loaded, reason = tropical_registries, tropical_rules, tropical_reason
+            registries, loaded, reason, state = tropical_registries, tropical_rules, tropical_reason, tropical_state
         else:
             registries = gsam_registries if gsam_registries is not None else tropical_registries
-            loaded, reason = southeast_rules, southeast_reason
+            loaded, reason, state = southeast_rules, southeast_reason, southeast_state
         rules = () if loaded is None else tuple(rule for rule in loaded.rules if rule.method is method)
         reference = reason if loaded is None else loaded.qualification_reference
         method_request = replace(
@@ -921,18 +934,27 @@ def assess_wa_transition(
                 default_options,
                 gsam_eligibility_reference=reference if method is Method.GSAM else None,
             )
-            options = {
-                (rule.method, rule.season, rule.zone_id): option for rule in rules if rule.season in seasons
-            }
+            options = {(rule.method, rule.season, rule.zone_id): option for rule in rules if rule.season in seasons}
         try:
             run = assess_with_rules(
-                method_request, registries, rules, qualification_reference=reference, case_options=options, base=base
+                method_request,
+                registries,
+                rules,
+                qualification_reference=reference,
+                case_options=options,
+                absent_zone_availability=None if loaded is not None else {(method, season): state for season in seasons},
+                base=base,
             )
         except PackError as error:
             reason = f"{method.value} transition resource unavailable: {error}"
             loaded = None
             run = assess_with_rules(
-                method_request, registries, (), qualification_reference=reason, base=base
+                method_request,
+                registries,
+                (),
+                qualification_reference=reason,
+                absent_zone_availability={(method, season): _wa_rule_unavailability(error) for season in seasons},
+                base=base,
             )
         cases = tuple(
             replace(

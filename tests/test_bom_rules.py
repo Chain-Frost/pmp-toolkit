@@ -1098,10 +1098,15 @@ def test_wa_transition_unqualified_scope_preserves_tropical(
     tropical, southeast, public_data, local_data, _, _ = wa_contexts
     request = replace(_wa_request(), durations_s=(86_400,))
     options = CandidateOptions(FactorRoute.NATIVE, "invented area", gsam_eligibility_reference="not qualification")
+    vector = southeast.resolve(ZONE_ID).reference(ZONE_ID)
+    local_ordinary = _qualification_document(vector.pack.manifest_sha256, vector.sha256)
+    local_ordinary["wa_tropical_zone"] = "coastal"
+    ordinary_sidecar = json_bytes(local_ordinary)
     for sidecar, digest in (
         (None, None),
         (local_data, "0" * 64),
         (public_data, sha256(public_data).hexdigest()),
+        (ordinary_sidecar, sha256(ordinary_sidecar).hexdigest()),
     ):
         run = assess_wa_transition(
             request,
@@ -1243,3 +1248,51 @@ def test_wa_transition_season_subsets(
         CalculationStatus.BLOCKED,
     ]
     assert len(run.candidates) == 1
+
+
+def test_wa_transition_polygon_cli(
+    wa_contexts: tuple[RegistrySet, RegistrySet, bytes, bytes, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, _, public_data, local_data, public_config, local_config = wa_contexts
+    polygon = tmp_path / "catchment.gpkg"
+    write(
+        polygon,
+        shapely.to_wkb([box(143.05, -31, 143.08, -30.97)]),
+        [np.array([1])],
+        ["id"],
+        layer="catchment",
+        driver="GPKG",
+        geometry_type="Polygon",
+        crs="EPSG:4283",
+    )
+    public_rule, local_rule = tmp_path / "public.json", tmp_path / "local.json"
+    public_rule.write_bytes(public_data)
+    local_rule.write_bytes(local_data)
+    args = [
+        "assess-polygon",
+        str(polygon),
+        "--wa-transition",
+        "--config",
+        str(public_config),
+        "--allow-synthetic",
+        "--qualification",
+        str(public_rule),
+        "--qualification-sha256",
+        sha256(public_data).hexdigest(),
+        "--duration-s",
+        "86400",
+        "--gsam-config",
+        str(local_config),
+        "--gsam-qualification",
+        str(local_rule),
+        "--gsam-qualification-sha256",
+        sha256(local_data).hexdigest(),
+    ]
+    assert main([*args, "--eligibility-only"]) == 0
+    cases = json.loads(capsys.readouterr().out)["run"]["result"]["cases"]
+    assert all(case["applicability"] == "applicable" for case in cases)
+    assert main([*args, "--area-evidence", "invented area"]) == 0
+    cases = json.loads(capsys.readouterr().out)["run"]["result"]["cases"]
+    assert [case["calculation"] for case in cases] == ["computed", "computed"]

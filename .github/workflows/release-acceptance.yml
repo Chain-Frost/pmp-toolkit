@@ -1,0 +1,94 @@
+name: PMP release acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact reviewed main commit
+        required: true
+        type: string
+      build_run_id:
+        description: Successful main-push PMP CI run ID
+        required: true
+        type: string
+      artifact_sha256:
+        description: Reviewed outer CI artifact ZIP SHA-256 (64 hex digits)
+        required: true
+        type: string
+      prepare_draft:
+        description: Stage an unpublished GitHub prerelease draft after acceptance
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release-acceptance.yml
+      - .github/scripts/release_acceptance.py
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pmp-release-acceptance-${{ github.event.pull_request.number || inputs.candidate_sha }}
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    name: Public.3 installed release acceptance (Windows 3.11 and 3.14)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11"
+      - name: Retrieve exact checked software and immutable data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.event.pull_request.base.sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
+        run: python .github/scripts/release_acceptance.py prepare release-work
+      - name: Isolated Windows Python 3.11 acceptance
+        run: python .github/scripts/release_acceptance.py replay release-work 3.11
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14"
+      - name: Isolated Windows Python 3.14 acceptance
+        run: python .github/scripts/release_acceptance.py replay release-work 3.14
+      - name: Retain release assets and acceptance receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pmp-release-acceptance-${{ github.run_attempt }}
+          path: |
+            release-work/stage/*
+            release-work/receipts/**
+          if-no-files-found: error
+          retention-days: 90
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Record acceptance and optionally stage an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
+          PREPARE_DRAFT: ${{ inputs.prepare_draft }}
+        run: python .github/scripts/release_acceptance.py draft release-work

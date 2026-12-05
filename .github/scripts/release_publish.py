@@ -46,7 +46,7 @@ def check_tag_policy() -> None:
         and rule["target"] == "tag"
         and "refs/tags/v*" in rule["conditions"]["ref_name"]["include"]
         and not rule["conditions"]["ref_name"]["exclude"]
-        and not rule["bypass_actors"]
+        and not rule.get("bypass_actors")
         and {"deletion", "non_fast_forward", "update"} <= {item["type"] for item in rule["rules"]},
         "Version tag immutability must remain active",
     )

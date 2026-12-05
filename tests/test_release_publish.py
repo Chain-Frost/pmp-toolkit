@@ -98,3 +98,29 @@ def test_trusted_event(publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path
         path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(RuntimeError):
         publisher.trusted_main_ci()
+
+
+
+def test_exact_tag_ignores_prefix_matches(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = {"type": "commit", "sha": "a" * 40}
+    monkeypatch.setattr(publisher, "api", lambda _: [{"ref": "refs/tags/v0.1.0.dev20", "object": target}])
+    assert publisher.exact_tag("v0.1.0.dev2") is None
+    monkeypatch.setattr(publisher, "api", lambda _: [{"ref": "refs/tags/v0.1.0.dev2", "object": target}])
+    assert publisher.exact_tag("v0.1.0.dev2") == target
+
+
+def test_creation_restriction_fails_closed(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(publisher, "api", lambda _: [{"id": 28392532, "enforcement": "active"}])
+    with pytest.raises(RuntimeError, match="owner-only tag creation"):
+        publisher.check_tag_policy()
+
+
+def test_missing_tag_immutability_fails_closed(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def api(endpoint: str) -> Any:
+        if endpoint.endswith("28392533"):
+            return {"enforcement": "disabled"}
+        return []
+
+    monkeypatch.setattr(publisher, "api", api)
+    with pytest.raises(RuntimeError, match="immutability"):
+        publisher.check_tag_policy()

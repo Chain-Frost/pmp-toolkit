@@ -452,7 +452,13 @@ def _assess_polygon(args: _Arguments) -> int:
     if _wa_transition_requested(args):
         if any(
             value is not None
-            for value in (args.mean_elevation_m, args.eaf, args.smooth_fraction, args.rough_fraction, args.input_evidence)
+            for value in (
+                args.mean_elevation_m,
+                args.eaf,
+                args.smooth_fraction,
+                args.rough_fraction,
+                args.input_evidence,
+            )
         ):
             raise ValueError("WA transition does not use GSDM terrain inputs")
         request = AssessmentRequest(

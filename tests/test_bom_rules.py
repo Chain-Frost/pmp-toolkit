@@ -643,9 +643,7 @@ def test_dispatch_and_cli(
     assert output["run"]["result"]["cases"][0]["calculation"] == "computed"
 
 
-def _native_project(
-    tmp_path: Path, *, grid_left: float = 140.49, grid_top: float = -30.97
-) -> tuple[Path, RegistrySet]:
+def _native_project(tmp_path: Path, *, grid_left: float = 140.49, grid_top: float = -30.97) -> tuple[Path, RegistrySet]:
     """Small invented native inputs; exercise the actual installed-rule and factor path."""
     registries, indices, _ = _prepare(tmp_path / "base", bundled_rules=True)
     root = registries.resolve(ZONE_ID).root

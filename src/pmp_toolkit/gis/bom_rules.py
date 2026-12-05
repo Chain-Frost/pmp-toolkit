@@ -942,7 +942,9 @@ def assess_wa_transition(
                 rules,
                 qualification_reference=reference,
                 case_options=options,
-                absent_zone_availability=None if loaded is not None else {(method, season): state for season in seasons},
+                absent_zone_availability=None
+                if loaded is not None
+                else {(method, season): state for season in seasons},
                 base=base,
             )
         except PackError as error:

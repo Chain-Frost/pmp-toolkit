@@ -1,6 +1,17 @@
 # Current capability status — development preview
 
-This is a capability index, not a new acceptance register. The [bounded scientific
+This is a capability index, not a new acceptance register.
+**Current software:** [published dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
+at `32d1befec34334531940f2c8f7991d72da5ff450`; [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms the exact released wheel with all
+seven public.3 profiles/20 resources. The separately reviewed two-profile
+public.4 GSAM supplement also passed [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) (ten resources, 590 mm
+preliminary 24 h control, missing-evidence refusal exit 2). Public.4
+availability remains a separate owner-authorised publication gate; see
+[installation](DATAPACK.md#gsam-supplement). No PyPI release.
+
+## Historical baseline and integration evidence
+
+The [bounded scientific
 acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764) and [published software preview](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1)
 use Toolkit `18148f454a55a5aa3db7353ac431597480efe0e3`.
 The [public Datapack release](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) at
@@ -22,12 +33,11 @@ and Datapack `6cfd9b77afa994aaf8951bb5d8732b84b89b579a`
 244 pytest and three GIS tests). Both merged trees match the reviewed candidates;
 the GSAM main wheel and sdist match the previously accepted GSAM distribution
 bytes. The historical GSAM dev2-labelled wheel is not the published bounded
-dev2 wheel. The distinct dev3 software candidate uses the protected-main
-publication procedure; verify its own release and exact-wheel receipts.
+dev2 wheel. The distinct published dev3 wheel is identified above.
 The [public.4 GSAM supplement](DATAPACK.md#gsam-supplement) passed
 [independent package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140) and its
-admission record is integrated in Datapack. Public availability and exact
-dev3 pairing must be confirmed independently of software publication.
+admission record is integrated in Datapack. Exact dev3 pairing subsequently passed; public availability must be
+confirmed separately.
 [WA transition #76](https://github.com/Chain-Frost/pmp-toolkit/pull/76#pullrequestreview-6203481851) was independently accepted
 and integrated at `3c21dd69bbfad1f1cd1b94f49947a631d912a6d7` (524 tests at the reviewed head). Python 3.11–3.14 remains
 supported subject to dependency compatibility; routine CI is Windows 3.11.
@@ -43,10 +53,10 @@ See [release preparation](RELEASE.md).
 | GSDM spatial | Accepted analytic ellipse parameters, geographic partition correction, GSDM model-format checks and installed GIS readback | Site-specific placement/orientation, factors and adoption; no global maximisation claim or runtime trace/refit |
 | Seasonal / climate | Explicit seasonal candidates, ARR scenarios; public.3 includes both climate profiles and GSDM seasonal profile | Preserve source season limits, 2.5 h development-only approximation and single factor application; no automatically adopted future climate curve |
 | Applicability and workflow | Installed source-backed rule loader, `assess` and `assess-polygon`, explicit candidate/batch/envelope/storm/scenario interfaces | Three-hour automatic GSDM floor; 5 km conservative project screen (source positional accuracy unknown); retain uncertain/blocked cases and explicit evidenced manual route. Longer geographic qualification under #54 |
-| Model exports | Gross rainfall STM and TUFLOW BC data CSV via optional PyRORB; independent parent-volume check for design route | Current main uses canonical `pyrorb` (bare dependency, runtime >=26.11.30.1); old dev1 wheel predates namespace correction. Caller verifies model order/geometry; no losses, ARF, runoff or PMF |
+| Model exports | Gross rainfall STM and TUFLOW BC data CSV via optional PyRORB; independent parent-volume check for design route | Dev3 uses canonical `pyrorb` (bare dependency, runtime >=26.11.30.1); old dev1 wheel predates namespace correction. Caller verifies model order/geometry; no losses, ARF, runoff or PMF |
 | Reports | Editable A4 DOCX, 25 mm horizontal margins, named styles/distinct captions, typed plot data and GIS outputs; Word acceptance (31 pages) and canonical output checks | Corporate template optional (#21); no HTML/PDF/LibreOffice dependency; site-specific review |
 | Data preparation | Public.3 seven profiles; four lossless native Float64 grids, EPSG:4283 assignment only; six relocated QGIS layers and separate rule binding verified | Keep source notices, attribution, transformation records and immutable profile pins; no source conversion at runtime |
-| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); installed acceptance with two authorised-local profiles | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional; public.4 owner-confirmed resource permission and independent package review passed; exact-wheel pairing and public availability separate (#19, Datapack #16) |
+| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); installed acceptance with two authorised-local profiles | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional; public.4 owner-confirmed permission, independent package review and exact dev3 pairing passed; public availability separate (#19, Datapack #16) |
 | WA transition | [Explicit paired assessment](WA_TRANSITION.md), supported Coastal GTSMR preserved; ordinary GSAM WA eligibility corrected; installed 24 h control gives 610 mm preliminary | No WA Inland GSAM numerical domain supplied; GSAM remains blocked, partial overlap uncertain; separate pinned contexts, no adoption |
 | WCTas | Applicability/external-method representation only | Long-term deferred (#70); no unsupported calculation |
 | DEM and rare AEP | Explicit user-supplied elevation or elevation factor and terrain fractions | Entire DEM scope long-term deferred (#9/#33); ARR rare-to-extreme rainfall interpolation deferred (#62); alternative probabilistic PMP-depth estimation excluded |

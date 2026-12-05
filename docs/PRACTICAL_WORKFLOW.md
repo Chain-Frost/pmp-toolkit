@@ -10,31 +10,74 @@ recommendations.
 
 ## 1. Select data once
 
-Install the toolkit with GIS, reporting and (for model exports) models extras,
-as described in [RELEASE.md](RELEASE.md). Obtain the immutable
-[public.3 datapack](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3).
-Copy [public3-project.json](../examples/public3-project.json) into your working
-directory as `project.json`, and place the seven profile ZIPs and detached
-indices in `downloads/`. The example configuration pins the SHA-256 of every
-published detached index. Verify the release identity and trust the pins before
-installation; do not generate a new trust pin from an untrusted download.
+Install the [published dev3 wheel](RELEASE.md#install-the-published-preview)
+with `gis,reports` (and `models` for exports). Follow the
+[public.3 download/install/verify commands](DATAPACK.md#install-public3)
+to obtain `project.json`, `downloads/` and `datapacks/` in a clean project
+directory. Ordinary GSAM instead uses the separate
+[public.4 supplement](DATAPACK.md#gsam-supplement) when authorised assets
+are available. No source checkout or original reference files are needed.
 
-For example, with PowerShell in the working directory:
+The same configuration is used for every CLI command and Python call
+within its selected pack version. Its relative paths are resolved relative
+to the configuration file, and the selected profile hashes are checked.
 
-```powershell
-$config = Get-Content project.json -Raw | ConvertFrom-Json
-foreach ($index in $config.indices) {
-    $archive = $index.path -replace '\.index\.json$', '.zip'
-    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
-    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
+### Run a constructed GSDM polygon control
+
+The following invented interior WA polygon is the one used by the dev3
+automated release acceptance; it is not a real catchment. Save the Python
+block as `make-control.py` in the project directory and run
+`python make-control.py` to generate `control.geojson`. The explicit
+GDA94 geometry and subdivision match the release control; no CRS relabelling
+or terrain inference is performed.
+
+```python
+import json
+from pathlib import Path
+
+west, south, east, north = 120.1017, -26.2023, 120.2983, -26.0017
+corners = [(west, south), (east, south), (east, north), (west, north), (west, south)]
+ring = [
+    (x1 + (x2 - x1) * i / 50, y1 + (y2 - y1) * i / 50)
+    for (x1, y1), (x2, y2) in zip(corners, corners[1:], strict=False)
+    for i in range(50)
+] + [corners[0]]
+polygon = {
+    "type": "FeatureCollection",
+    "crs": {"type": "name", "properties": {"name": "EPSG:4283"}},
+    "features": [
+        {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    ],
 }
-pmp-toolkit data verify --config project.json
+with Path("control.geojson").open("x", encoding="utf-8") as stream:
+    json.dump(polygon, stream)
 ```
 
-The same configuration is used for every CLI command and Python call.
-Its relative paths are resolved relative to the configuration file, and the
-selected profile hashes are checked. No network access, implicit latest version,
-source workbook or original reference GIS files are needed at runtime.
+From the installed environment:
+
+```powershell
+pmp-toolkit assess-polygon control.geojson --config project.json --method gsdm --season annual --duration-s 3600 --area-evidence "Invented release regression polygon" --eaf 1 --input-evidence "Invented unit EAF" --result-json control-result.json --report-docx control.docx
+if ($LASTEXITCODE -ne 0) { throw "Control assessment failed" }
+```
+
+The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) records 251.020406877 mm adjusted and 250 mm
+preliminary for this polygon and invented unit EAF, with no adopted depth.
+`control-result.json` is the canonical result; `control.docx` is editable.
+The stdout trace retains rule decisions, input references and candidates.
+The added report command uses the existing reporting interface, not a
+separately qualified site result.
+
+Remove the EAF and its evidence to check the blocked path (do not request
+the existing output files again):
+
+```powershell
+pmp-toolkit assess-polygon control.geojson --config project.json --method gsdm --season annual --duration-s 3600 --area-evidence "Invented release regression polygon"
+if ($LASTEXITCODE -ne 8) { throw "Expected incomplete assessment" }
+```
+
+The applicable case remains visible as blocked with no depths. Exit 8 is
+not an invitation to supply invented terrain for a real site. Use the actual
+reviewed elevation/EAF and terrain fractions for real assessments.
 
 ## 2. Single catchment: eligibility and depth
 
@@ -438,19 +481,133 @@ Python compositions of those stages rather than a second monolithic CLI.
 
 ## GSAM ordinary preliminary extension (#19)
 
-The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is integrated
-in main and remains separate from the bounded GSDM/GTSMR public.3 workflow.
-Use a verified GSAM-capable wheel and the two reviewed prepared profiles
-of a single pack version, with authorised access and an accepted pairing.
-See [GSAM data availability](DATAPACK.md#gsam-supplement).
-Do not replace the existing public.3 index pins or infer resource
-compatibility from software version numbers.
+The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is available
+in published dev3 with the separately reviewed public.4 profile pair.
+Complete the [separate public.4 installation](DATAPACK.md#gsam-supplement)
+using authorised assets before running these examples. The data publication
+gate is independent of exact-wheel compatibility. Do not change public.3
+pins or mix pack versions in one registry.
 
-For a preliminary replay use the common assessment request with method
-`gsam`, annual season, explicit source durations, and the `calculate`
-options in [the GSAM qualification record](GSAM_QUALIFICATION.md).
-The CLI `calculate` route uses the same pinned project configuration,
-explicit area and eligibility evidence, and optionally `--report-docx`.
+### Ordinary GSAM candidate: source-area arithmetic control
+
+This area-only installation example uses the published inland Victoria
+Test B worksheet area (436 km²) and ordinary annual 24 h source duration
+from the October 2006 BoM GSAM guide (Table 1.1 and Test B; see the
+[reviewed interpretation](GSAM_QUALIFICATION.md)). The EPW and modified
+TAF values below are deliberately constructed unit-adjustment inputs, not
+the Test B site factors or a reproduced native depth. This is arithmetic
+replay within the source example's reviewed area/duration domain, not
+eligibility for any real catchment. The 590 mm receipt used different,
+independently reviewed native inputs and is not the expected output here.
+
+Save as `make-gsam-request.py` and run `python make-gsam-request.py`:
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.core.codec import request_to_json
+from pmp_toolkit.core.models import (
+    AssessmentRequest,
+    ManualCatchment,
+    ManualOverride,
+    Method,
+    ParameterValue,
+    Season,
+    SeasonKind,
+)
+
+request = AssessmentRequest(
+    ManualCatchment(436),
+    methods=(Method.GSAM,),
+    seasons=(Season(SeasonKind.ANNUAL),),
+    durations_s=(86400,),
+    overrides=tuple(
+        ManualOverride(ParameterValue(name, value, unit, "Constructed unit-factor control"), "Example only")
+        for name, value, unit in (
+            ("summer_epw_mm", 80.80, "mm"),
+            ("autumn_epw_mm", 71.00, "mm"),
+            ("taf", 1.0, "dimensionless"),
+        )
+    ),
+)
+with Path("gsam-control.json").open("x", encoding="utf-8") as stream:
+    stream.write(request_to_json(request))
+```
+
+Explicitly choose the reviewed log-area interpolation interpretation
+(the default is exact; no extrapolation).
+
+```powershell
+$eligibility = "BoM Oct 2006 GSAM guide Table 1.1 and Test B inland Victoria 436 km2 annual 24 h; area-only arithmetic control, not site eligibility"
+pmp-toolkit calculate gsam-control.json --config gsam-public4-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-control.docx
+if ($LASTEXITCODE -ne 0) { throw "GSAM candidate failed" }
+```
+
+Expect a computed preliminary candidate receipt with seasonal depths,
+raw/adjusted and rounded values, applicability not assessed, review
+required and no adopted depth. A report is not engineering adoption.
+To check the required evidence refusal:
+
+```powershell
+pmp-toolkit calculate gsam-control.json --config gsam-public4-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-interpolation log-area
+if ($LASTEXITCODE -ne 2) { throw "Expected missing eligibility refusal" }
+```
+
+The latter command produces an input diagnostic and no successful result.
+For typed numerical values from the same candidate, save as
+`gsam-values.py` and run `python gsam-values.py`:
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.core.codec import request_from_json
+from pmp_toolkit.data.config import read_project_config
+from pmp_toolkit.methods.gsam import AreaInterpolation
+from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
+
+request = request_from_json(Path("gsam-control.json").read_text(encoding="utf-8"))
+registries = read_project_config(Path("gsam-public4-project.json")).open_registries()
+run = calculate_candidate(
+    request,
+    registries,
+    CandidateOptions(
+        FactorRoute.MANUAL,
+        "Published Test B worksheet area; example only",
+        zone="inland",
+        gsam_eligibility_reference=(
+            "BoM Oct 2006 GSAM guide Table 1.1 and Test B inland Victoria 436 km2 annual 24 h; "
+            "area-only arithmetic control, not site eligibility"
+        ),
+        gsam_interpolation=AreaInterpolation.LOG_AREA,
+    ),
+)
+for depth in run.depths:
+    print(depth.duration_s, depth.adjusted_mm, depth.preliminary_rounded_mm, depth.adopted_mm)
+print(run.applicability, run.calculation, run.review, run.diagnostics)
+```
+
+### Native ordinary GSAM for a real reviewed polygon
+
+For an actual ordinary inland annual 24 h case, replace the area-only input
+with `VectorCatchment("catchment.gpkg", layer="catchment")` (import
+`VectorCatchment` from the common models) and remove all manual overrides.
+Save as `gsam-native.json`. The polygon must be independently qualified
+against the source region, zone, area and duration provisions, with a real
+reviewed evidence record; the example below requests those references rather
+than assigning eligibility to an unknown site. Choose the appropriate zone
+and interpolation policy only after that review.
+
+```powershell
+$area = Read-Host "Reviewed polygon area evidence reference"
+$eligibility = Read-Host "Independent ordinary inland 24 h eligibility and log-area policy reference"
+pmp-toolkit calculate gsam-native.json --config gsam-public4-project.json --route native --zone inland --area-evidence $area --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-native.docx
+```
+
+Use only reviewed interpolation where warranted. For a different eligible
+zone or duration, change the request and explicit options consistently.
+Review exit status and all diagnostics; the engine does not verify a
+reference string as proof of geographic eligibility.
+
 For assessed cases, use Python `assess_with_rules` with independently
 qualified spatial rules covering the exact region, zone, area and duration
 and explicit GSAM case options. A reference string alone cannot establish

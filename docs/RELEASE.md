@@ -4,7 +4,23 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
-## Published baseline and current candidate
+## Current published software and data
+
+[Toolkit v0.1.0.dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
+is an immutable software prerelease at `32d1befec34334531940f2c8f7991d72da5ff450`,
+tree `48c5cfeaf91db088ec26ef4a487f00ecd98d9ba6`. The 172,370-byte wheel has SHA-256
+`b507b0bf2d98feb65b2d083ec2fcadd5b714e0889a5dffe7d3674c6f3443c466`.
+The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) records successful Windows Python 3.11/3.14 installed
+acceptance with all seven public.3 profiles and 20 resources, and signed
+release verification. The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) records the separate public.4
+GSAM/vectors pairing on Windows Python 3.11.16: two profiles, ten resources,
+590 mm preliminary for the retained inland Victoria 24 h control, and
+missing-eligibility refusal (exit 2, no result). Public.4 availability
+requires separate authorised Datapack publication; consult the
+[data guide](DATAPACK.md#gsam-supplement). Neither release nor a completed
+calculation establishes engineering adoption.
+
+## Historical baseline and scientific integration receipts
 
 - [Toolkit v0.1.0.dev1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1): immutable software-only prerelease at
   `18148f454a55a5aa3db7353ac431597480efe0e3`, tree
@@ -39,15 +55,13 @@ admit data, publish a package or establish engineering fitness.
   | `build-receipt.json` | See checked ZIP | `559ad8abc84c19baa9328262274bf7ffebc6805837d79df604bcfc0210dd0239` |
   | `SHA256SUMS.txt` | See acceptance artifact | `7b8797403ded7cde1859147d8c0cacd5d8af951e2b8bf81db8f8236869890394` |
 
-- **0.1.0.dev3 — distinct ordinary GSAM software candidate.** Main integrated
+- **Ordinary GSAM integration leading to dev3.** Main integrated
   ordinary preliminary GSAM at `0c388460ecba593a82e8d4e572b4062c52e27bbd`,
   with [independent installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381279248)
   using the two sealed `0.1.0-local.gsam.1` profiles. See the
   [PMP3 post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
-  and [qualification and limits](GSAM_QUALIFICATION.md). This version change
-  selects a new build through the existing protected-main publication
-  workflow; its commit, wheel and sdist hashes are established by that
-  workflow, not inferred from the earlier GSAM build.
+  and [qualification and limits](GSAM_QUALIFICATION.md). These historical
+  distributions are not the published dev3 wheel identified above.
   Includes [WA transition #76](https://github.com/Chain-Frost/pmp-toolkit/pull/76)
   integrated at `3c21dd69bbfad1f1cd1b94f49947a631d912a6d7`, tree
   `06ae63ff29d2f3dd5b156033507278358db0cb92`. The [independent exact-head disposition](https://github.com/Chain-Frost/pmp-toolkit/pull/76#pullrequestreview-6203481851)
@@ -71,54 +85,67 @@ admit data, publish a package or establish engineering fitness.
   the existing public baseline, not GSAM. The staged public.4 GSAM and
   vectors supplement passed [independent byte-level package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
   and its admission record was integrated at Datapack `d1d13e047577b34b5daa844518942746e1d55348`.
-  Exact dev3 wheel compatibility and public availability are separate gates.
+  Exact dev3 wheel compatibility subsequently passed; public availability
+  remains a separate gate.
   See [GSAM supplement](DATAPACK.md#gsam-supplement).
 
 ## Install the published preview
 
-Use Python 3.11–3.14, subject to dependency compatibility. For dev3, obtain
-`pmp_toolkit-0.1.0.dev3-py3-none-any.whl`, `SHA256SUMS.txt` and
-`build-receipt.json` from the [Toolkit releases page](https://github.com/Chain-Frost/pmp-toolkit/releases)
-**only once v0.1.0.dev3 is an immutable published prerelease** and the
-[programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1) contains its exact successful publication
-receipt. Confirm the tag target, wheel filename, byte count and SHA-256
-against that receipt and the release assets. Do not use a PR artifact,
-an earlier GSAM dev2-labelled wheel, or a digest computed from the download
-itself as the trusted expected value. Until that gate passes, the
-[previous published dev2](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2) is the verified GSDM/GTSMR software
-preview; its wheel SHA-256 is
-`7f01c3b6c3bd0aa6291b06f725db1d7402eedaee323ebd767245de2590dfeeda`.
-It does not calculate ordinary GSAM.
+Use Python 3.11–3.14, subject to dependency compatibility. Obtain the exact
+[published dev3 wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev3/pmp_toolkit-0.1.0.dev3-py3-none-any.whl)
+from the immutable release, not a new source build or a PR artifact carrying
+the same version. Compare the downloaded bytes with the independently
+recorded digest in the [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748); do not derive the expected
+digest from the download. The release also supplies the build receipt,
+sdist and SHA256SUMS.txt. GitHub CLI users can additionally run
+`gh release verify v0.1.0.dev3 --repo Chain-Frost/pmp-toolkit`.
 
-For example, after verifying the dev3 publication receipt, download the
-wheel and run in PowerShell from the download directory:
+Run the following in PowerShell in a new project directory (Windows):
 
 ```powershell
+$ErrorActionPreference = "Stop"
 $wheel = "pmp_toolkit-0.1.0.dev3-py3-none-any.whl"
-$expected = (Read-Host "Wheel SHA-256 from the verified dev3 publication receipt").Trim().ToLowerInvariant()
-if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+$release = "https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev3"
+Invoke-WebRequest -Uri "$release/$wheel" -OutFile $wheel
+$expected = "b507b0bf2d98feb65b2d083ec2fcadd5b714e0889a5dffe7d3674c6f3443c466"
+if ((Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
     throw "Unexpected wheel digest"
 }
 python -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed" }
 .\.venv\Scripts\Activate.ps1
-python -m pip install "./${wheel}[gis,reports,plots,models]"
+python -m pip install "./${wheel}[gis,reports]"
+if ($LASTEXITCODE -ne 0) { throw "Wheel installation failed" }
+python -m pip check
+if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
 pmp-toolkit --version
+if ($LASTEXITCODE -ne 0) { throw "Toolkit invocation failed" }
 ```
 
-Confirm the installed version is 0.1.0.dev3. For offline installation,
-prepare compatible dependency wheels in advance and use pip's
-`--no-index --find-links wheelhouse` with the verified wheel.
-The base wheel needs jsonschema and packaging; GIS, Word reports, plots
-and model exports are optional extras. Dev2 and the dev3 candidate use
-the canonical `pyrorb` namespace; export-time checks require a supported
-API and version at least 26.11.30.1. See [model exports](MODEL_EXPORTS.md).
+Confirm the version is 0.1.0.dev3. On other operating systems use the
+equivalent SHA-256 verification and virtual-environment activation;
+if PowerShell script activation is disabled, use the Python and
+`pmp-toolkit` executables in `.venv\Scripts` directly.
+The base wheel needs jsonschema and packaging; `gis` enables polygon
+and native-grid workflows, and `reports` enables editable DOCX output.
+Use `./${wheel}[gis,reports,plots,models]` instead for the complete
+optional plotting and model export dependencies. The `models` extra
+uses canonical `pyrorb`; export-time checks require its supported API
+and version at least 26.11.30.1. See [model exports](MODEL_EXPORTS.md).
 
-Install [public.3 prepared profiles](DATAPACK.md#install-public3) independently
-for the bounded GSDM/GTSMR workflow. For ordinary GSAM use a separate
-[GSAM data selection](DATAPACK.md#gsam-supplement) only when the exact wheel
-and data pairing is verified and the user has authorised access.
-Calculations use prepared resources offline, not original data or a Datapack
-checkout. Software publication does not publish data.
+For offline installation, stage compatible dependency wheels in advance
+(for example with `pip download --only-binary=:all:` and the same extras)
+and install using `--no-index --find-links wheelhouse` with the verified
+local wheel. Retain the resolved dependency versions and hashes for exact
+replay; dependencies from a current package index are not necessarily
+identical to the historical acceptance environment.
+
+Continue in the same project directory with
+[public.3 prepared profiles](DATAPACK.md#install-public3) and, for ordinary
+GSAM, the separate [public.4 selection](DATAPACK.md#gsam-supplement) when
+authorised assets are available. Neither original BoM data nor source
+repositories are required by calculations. Software publication does not
+publish data.
 
 ## Obtain a checked software distribution
 
@@ -178,9 +205,8 @@ No new Datapack release is required for a software-only version increment.
 Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The next development candidate is `0.1.0.dev3`; the immutable dev1
-and dev2 previews remain unchanged. An authorised protected merge of an
-unused version selects it for automatic publication after successful main
+The immutable dev1, dev2 and dev3 previews remain unchanged. An authorised
+protected merge of an unused version selects it for automatic publication after successful main
 CI and release acceptance. Confirm scope and independent review before
 that merge. Record software publication, exact GSAM wheel/profile pairing
 and public data availability separately under #1. PyPI and Datapack

@@ -39,9 +39,10 @@ exact additional prepared resources. This supersedes the prior rights
 hold without establishing a blanket publisher licence. The
 [Datapack ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
 pins the previously qualified `0.1.0-local.gsam.1` profiles.
-The independently reviewed public.4 supplement has separate manifests/indices; use
-[GSAM data availability and installation](DATAPACK.md#gsam-supplement)
-to establish reviewed package access and the exact compatible wheel.
+The independently reviewed public.4 supplement has separate manifests/indices.
+The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) confirms compatibility with the published dev3 wheel.
+Use [GSAM data availability and installation](DATAPACK.md#gsam-supplement)
+for the separate publication/access gate and configuration.
 Neither public.3 alone nor the published bounded dev2 wheel provides
 ordinary GSAM.
 

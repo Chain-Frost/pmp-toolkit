@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0.dev2",
+  "candidate_sha": "35d67062505a41cfa4f380337b2399f9ab689dce",
+  "build_run_id": "47105159021",
+  "artifact_sha256": "ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7",
+  "build_artifact_id": 15720165001,
+  "acceptance_run_id": "47494689638",
+  "acceptance_name": "pmp-release-acceptance-1",
+  "acceptance_sha256": "2eabf3cb21a6c3082b4f836f6cce0bd6835c7bbce53dfaf8881f67f3ac2a95cf",
+  "release_id": 470125694
+}

@@ -308,14 +308,48 @@ def test_national_regions_and_transitions(
     assert _status(rules, 142.1, -29.5, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 142.1, -29.5, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
     assert _status(rules, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.APPLICABLE
-    assert _status(rules, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    assert _status(rules, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.UNCERTAIN
     assert _status(rules, 143.3, -29.3, 86_400, Method.WCTAS)["wctas"] is Applicability.APPLICABLE
     unresolved = _load(registries, {**document, "wa_tropical_zone": None})
     assert _status(unresolved, 143.05, -31, 86_400, Method.GTSMR)["inland"] is Applicability.UNCERTAIN
-    assert _status(unresolved, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    assert _status(unresolved, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.UNCERTAIN
     corrected_guide = _load(registries, {**document, "wa_tropical_zone": "coastal"})
     assert _status(corrected_guide, 143.05, -31, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
-    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    assert _status(corrected_guide, 143.05, -31, 86_400, Method.GSAM)["inland"] is Applicability.UNCERTAIN
+
+
+def test_national_wa_gsam_ordinary_domains_do_not_qualify_transition(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    document = {**document, "wa_tropical_zone": "coastal"}
+    rules = _load(registries, document)
+    data = json_bytes(document)
+    digest = sha256(data).hexdigest()
+    # Interior coastal/inland feature overlaps, then partial WA overlaps on both sides.
+    for x in (142.9, 143.05, 143.19, 142.79):
+        site = _site(x, -31)
+        decisions = evaluate_applicability(resolve_catchment(site), Method.GSAM, ANNUAL, 86_400, rules.rules)
+        assert {decision.zone_id for decision in decisions} == {"coastal", "inland"}
+        assert all(decision.applicability is Applicability.UNCERTAIN for decision in decisions)
+        assert all(decision.reason == "incomplete_source_coverage" for decision in decisions)
+        run = assess_australian(
+            AssessmentRequest(site, methods=(Method.GSAM,), seasons=(ANNUAL,), durations_s=(86_400,)),
+            registries,
+            data,
+            expected_sha256=digest,
+            default_options=CandidateOptions(FactorRoute.MANUAL, "invented", gsam_eligibility_reference="invented"),
+        )
+        assert not run.candidates
+        assert len(run.result.cases) == 2
+        assert all(case.calculation is CalculationStatus.BLOCKED for case in run.result.cases)
+        assert all(case.applicability is Applicability.UNCERTAIN for case in run.result.cases)
+        assert all(not case.depths for case in run.result.cases)
+
+    assert _status(rules, 142.4, -31, 86_400, Method.GSAM)["coastal"] is Applicability.APPLICABLE
+    assert _status(rules, 143.4, -31, 86_400, Method.GSAM)["inland"] is Applicability.APPLICABLE
+    assert _status(rules, 140.4, -31, 86_400, Method.GTSMR, WINTER)["swwa"] is Applicability.APPLICABLE
+    assert _status(rules, 143.05, -31, 86_400, Method.GTSMR)["coastal"] is Applicability.APPLICABLE
 
 
 def test_partial_external_qualification(

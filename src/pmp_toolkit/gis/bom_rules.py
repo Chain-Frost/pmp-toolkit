@@ -583,7 +583,7 @@ def _method_rules(
     # method/season cases rather than borrowing the SW WA table's duration domain.
     gsam_regions = {
         ZoneRole.GSAM_COASTAL: _union((regions[ZoneRole.GSAM_COASTAL], east)),
-        ZoneRole.GSAM_INLAND: _union((regions[ZoneRole.GSAM_INLAND], wa)),
+        ZoneRole.GSAM_INLAND: regions[ZoneRole.GSAM_INLAND],
     }
     if ZoneRole.TASMANIA_ENVELOPE in regions:
         # HRS7 defines the west-coast domain as the part of Tasmania outside
@@ -606,6 +606,7 @@ def _method_rules(
             # An unqualified peer GSAM region cannot establish exclusion. Preserve
             # fully qualified overlaps while excluding only its unknown-only area.
             domain_coverage = coverage
+            rule_region = region
             if method is Method.GSAM:
                 for peer, peer_region in gsam_regions.items():
                     if peer is not domain.role and not any(
@@ -615,12 +616,22 @@ def _method_rules(
                         for candidate in qualification.external_domains
                     ):
                         domain_coverage = validate_polygon(domain_coverage.difference(peer_region.difference(region)))
+                # Ordinary GSAM domains establish neither eligibility nor exclusion
+                # within the WA transition, even where native features overlap.
+                coverage_parts = _polygons(domain_coverage.difference(wa))
+                if not coverage_parts:
+                    continue
+                domain_coverage = _union(coverage_parts)
+                region_parts = _polygons(region.intersection(domain_coverage))
+                if not region_parts:
+                    continue
+                rule_region = _union(region_parts)
             rules.append(
                 ZoneRule(
                     method,
                     domain.season,
                     zone,
-                    region,
+                    rule_region,
                     domain_coverage,
                     (duration,),
                     domain.min_area_km2,

@@ -22,23 +22,26 @@ from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
     Availability,
+    Diagnostic,
     Method,
     ResourceReference,
     Season,
     SeasonKind,
+    Severity,
 )
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
     IncompatibleResource,
     MissingResource,
     NotAdmitted,
+    PackError,
     read_json,
 )
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
 from pmp_toolkit.gis.applicability import ZoneRule
 from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, to_area_polygon, validate_polygon
-from pmp_toolkit.methods import gtsmr
+from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRun, assess_with_rules
 
@@ -177,16 +180,26 @@ def _control(value: object) -> FaceControl:
     return FaceControl(x, y, DurationBand(_text(item["band"])))
 
 
-def _external(value: object) -> ExternalDomain:
+def _external(value: object, *, allow_wa_transition: bool = False) -> ExternalDomain:
     item = _object(value, {"role", "season", "durations_s", "min_area_km2", "max_area_km2", "evidence"})
     role = ZoneRole(_text(item["role"]))
-    if role not in (ZoneRole.GSAM_COASTAL, ZoneRole.GSAM_INLAND, ZoneRole.WCTAS):
-        raise ValueError("External domain must identify GSAM or WCTas")
+    if role not in (ZoneRole.GSAM_COASTAL, ZoneRole.GSAM_INLAND, ZoneRole.WCTAS) and not (
+        allow_wa_transition and role is ZoneRole.WA_TRANSITION
+    ):
+        raise ValueError("External domain must identify GSAM or WCTas, or explicitly scoped WA transition")
     durations = tuple(_integer(d) for d in _array(item["durations_s"]))
     low, high = _number(item["min_area_km2"]), _number(item["max_area_km2"])
     if not durations or len(set(durations)) != len(durations) or not 0 <= low <= high:
         raise ValueError("Invalid external applicability domain")
-    if role is ZoneRole.WCTAS:
+    if role is ZoneRole.WA_TRANSITION:
+        # These are engine bounds, NOT a source qualification for WA.
+        if (
+            item["season"] != "annual"
+            or not 1 <= low <= high <= 40_000
+            or any(d not in gsam.WORKSHEET_DURATIONS_S for d in durations)
+        ):
+            raise ValueError("WA GSAM requires annual, source-standard preliminary durations within engine bounds")
+    elif role is ZoneRole.WCTAS:
         if any(not 86_400 <= d <= 259_200 for d in durations):
             raise ValueError("WCTas duration outside the documented 24–72 h range")
     elif not 1 <= low <= high <= 40_000 or any(not 43_200 <= d <= 345_600 for d in durations):
@@ -196,7 +209,7 @@ def _external(value: object) -> ExternalDomain:
     )
 
 
-def _qualification(value: object) -> Qualification:
+def _qualification(value: object, *, allow_wa_transition: bool = False) -> Qualification:
     item = _object(
         value,
         {
@@ -237,7 +250,9 @@ def _qualification(value: object) -> Qualification:
     policy = None if item["gsdm_distance_policy"] is None else _text(item["gsdm_distance_policy"])
     if policy not in (None, DISTANCE_POLICY) or (policy is not None and not controls):
         raise ValueError("Unrecognised or unsupported GSDM distance policy")
-    external = tuple(_external(value) for value in _array(item["external_domains"]))
+    external = tuple(
+        _external(value, allow_wa_transition=allow_wa_transition) for value in _array(item["external_domains"])
+    )
     keys = [(domain.role, domain.season, d) for domain in external for d in domain.durations_s]
     if len(set(keys)) != len(keys):
         raise ValueError("Overlapping external applicability duration domains")
@@ -568,7 +583,7 @@ def _method_rules(
     # method/season cases rather than borrowing the SW WA table's duration domain.
     gsam_regions = {
         ZoneRole.GSAM_COASTAL: _union((regions[ZoneRole.GSAM_COASTAL], east)),
-        ZoneRole.GSAM_INLAND: _union((regions[ZoneRole.GSAM_INLAND], wa)),
+        ZoneRole.GSAM_INLAND: regions[ZoneRole.GSAM_INLAND],
     }
     if ZoneRole.TASMANIA_ENVELOPE in regions:
         # HRS7 defines the west-coast domain as the part of Tasmania outside
@@ -591,6 +606,7 @@ def _method_rules(
             # An unqualified peer GSAM region cannot establish exclusion. Preserve
             # fully qualified overlaps while excluding only its unknown-only area.
             domain_coverage = coverage
+            rule_region = region
             if method is Method.GSAM:
                 for peer, peer_region in gsam_regions.items():
                     if peer is not domain.role and not any(
@@ -600,12 +616,22 @@ def _method_rules(
                         for candidate in qualification.external_domains
                     ):
                         domain_coverage = validate_polygon(domain_coverage.difference(peer_region.difference(region)))
+                # Ordinary GSAM domains establish neither eligibility nor exclusion
+                # within the WA transition, even where native features overlap.
+                coverage_parts = _polygons(domain_coverage.difference(wa))
+                if not coverage_parts:
+                    continue
+                domain_coverage = _union(coverage_parts)
+                region_parts = _polygons(region.intersection(domain_coverage))
+                if not region_parts:
+                    continue
+                rule_region = _union(region_parts)
             rules.append(
                 ZoneRule(
                     method,
                     domain.season,
                     zone,
-                    region,
+                    rule_region,
                     domain_coverage,
                     (duration,),
                     domain.min_area_km2,
@@ -618,12 +644,58 @@ def _method_rules(
     return tuple(rules)
 
 
+def _wa_transition_rules(
+    regions: dict[ZoneRole, Polygonal],
+    coverage: Polygonal,
+    qualification: Qualification,
+    resource: ResourceReference,
+) -> tuple[ZoneRule, ...]:
+    if qualification.wa_tropical_zone != "coastal":
+        raise NotAdmitted("WA transition requires the corrected Coastal GTSMR interpretation")
+    region = regions[ZoneRole.WA_TRANSITION]
+    rules = [
+        ZoneRule(
+            Method.GTSMR,
+            season,
+            "coastal",
+            region,
+            coverage,
+            gtsmr.standard_durations(gtsmr.TableKind.COASTAL_ANNUAL),
+            1,
+            150_000,
+            qualification.zone_uncertainty_m,
+            resource,
+        )
+        for season in (ANNUAL, SUMMER)
+    ]
+    # Ordinary role-wide GSAM domains are not WA transition evidence.
+    rules.extend(
+        ZoneRule(
+            Method.GSAM,
+            domain.season,
+            "inland",
+            region,
+            coverage,
+            domain.durations_s,
+            domain.min_area_km2,
+            domain.max_area_km2,
+            qualification.zone_uncertainty_m,
+            resource,
+            area_bounds_require_coverage=True,
+        )
+        for domain in qualification.external_domains
+        if domain.role is ZoneRole.WA_TRANSITION
+    )
+    return tuple(rules)
+
+
 def load_australian_rules(
     registries: RegistrySet,
     qualification_bytes: bytes | None = None,
     *,
     expected_sha256: str | None = None,
     durations_s: tuple[int, ...] | None = None,
+    wa_transition_only: bool = False,
 ) -> AustralianRules:
     """Read only explicitly admitted, exact-edition native resources; no implicit scientific admission."""
     qualification_resource: ResourceReference | None = None
@@ -639,7 +711,7 @@ def load_australian_rules(
         digest = sha256(qualification_bytes).hexdigest()
         if digest != expected_sha256:
             raise NotAdmitted("Applicability qualification does not match its independently supplied SHA-256")
-        qualification = _qualification(read_json(qualification_bytes))
+        qualification = _qualification(read_json(qualification_bytes), allow_wa_transition=wa_transition_only)
         if qualification.manifest_sha256 is None:
             raise NotAdmitted("A sidecar qualification must bind the exact vector manifest")
     else:
@@ -650,17 +722,21 @@ def load_australian_rules(
     classified = {role: polygon for role, polygon in native.items() if role is not ZoneRole.UNCLASSIFIED}
     regions = {role: to_area_polygon(polygon, SOURCE_CRS) for role, polygon in classified.items()}
     projected_coverage = _union(tuple(regions.values()))
-    rules = _method_rules(regions, projected_coverage, qualification, zones.resource)
-    duration_status = "qualified controls" if qualification.controls else "three-hour floor only"
-    try:
-        short_rules = _gsdm_rules(
-            tuple(classified.values()), projected_coverage, lines, qualification, limits.resource, durations_s
-        )
-    except IncompatibleResource as error:
-        # Invalid line topology must not suppress independently qualified long-duration cases.
-        short_rules = ()
-        duration_status = f"blocked: {error}"
-    rules = (*rules, *short_rules)
+    if wa_transition_only:
+        rules = _wa_transition_rules(regions, projected_coverage, qualification, zones.resource)
+        duration_status = "not assessed in WA transition route"
+    else:
+        rules = _method_rules(regions, projected_coverage, qualification, zones.resource)
+        duration_status = "qualified controls" if qualification.controls else "three-hour floor only"
+        try:
+            short_rules = _gsdm_rules(
+                tuple(classified.values()), projected_coverage, lines, qualification, limits.resource, durations_s
+            )
+        except IncompatibleResource as error:
+            # Invalid line topology must not suppress independently qualified long-duration cases.
+            short_rules = ()
+            duration_status = f"blocked: {error}"
+        rules = (*rules, *short_rules)
     reference = (
         f"{qualification.reference}; qualification sha256={digest}; "
         f"vectors manifest={zones.resource.pack.manifest_sha256}; GeoPackage={qualification.geopackage_sha256}; "
@@ -760,3 +836,166 @@ def assess_australian(
         for case in run.result.cases
     )
     return replace(run, result=replace(run.result, cases=cases))
+
+
+def _wa_rule_unavailability(error: Exception) -> Availability:
+    if isinstance(error, (MissingResource, FileNotFoundError)):
+        return Availability.MISSING
+    if isinstance(error, NotAdmitted):
+        return Availability.NOT_ADMITTED
+    return Availability.INCOMPATIBLE
+
+
+def assess_wa_transition(
+    request: AssessmentRequest,
+    tropical_registries: RegistrySet,
+    gsam_registries: RegistrySet | None = None,
+    *,
+    qualification_bytes: bytes | None = None,
+    expected_sha256: str | None = None,
+    gsam_qualification_bytes: bytes | None = None,
+    gsam_expected_sha256: str | None = None,
+    default_options: CandidateOptions | None = None,
+    base: Path = Path("."),
+) -> RuleAssessmentRun:
+    """Assess WA alternatives separately, preserving exact profile and rule identities.
+
+    The optional GSAM sidecar must be independently reviewed for the native WA
+    transition feature and explicitly supply duration/area domains. Its digest
+    pins that review; a replay evidence string alone does not qualify GSAM.
+    Without it, the GSAM alternative remains blocked. Each engine receives
+    only its own single-version registry set. No governing depth is chosen.
+    """
+    methods = request.methods or (Method.GTSMR, Method.GSAM)
+    seasons = request.seasons or (ANNUAL,)
+    if any(method not in (Method.GTSMR, Method.GSAM) for method in methods):
+        raise ValueError("WA transition assessment supports only GTSMR and GSAM")
+    if request.durations_s is None:
+        raise ValueError("WA transition assessment requires explicit requested durations")
+    if any(override.method not in methods for override in request.overrides):
+        raise ValueError("WA transition overrides must be explicitly scoped to a selected method")
+    if default_options is not None and (
+        default_options.zone is not None or default_options.route is FactorRoute.POINT_EPW
+    ):
+        raise ValueError("WA transition requires a qualified zone and manual or native factors")
+    packs = tuple(dict.fromkeys((*tropical_registries.packs, *(gsam_registries.packs if gsam_registries else ()))))
+    if request.packs and set(request.packs) != set(packs):
+        raise IncompatibleResource("Selected transition profiles must match the request's exact pins")
+    request = replace(request, methods=methods, seasons=seasons, packs=packs)
+
+    tropical_rules: AustralianRules | None = None
+    tropical_reason = ""
+    tropical_state = Availability.NOT_ASSESSED
+    try:
+        tropical_rules = load_australian_rules(
+            tropical_registries, qualification_bytes, expected_sha256=expected_sha256, wa_transition_only=True
+        )
+    except (ValueError, OSError) as error:
+        tropical_reason = f"WA Coastal GTSMR applicability unavailable: {error}"
+        tropical_state = _wa_rule_unavailability(error)
+
+    southeast_rules: AustralianRules | None = None
+    southeast_reason = "WA GSAM requires an independently reviewed WA-specific area/duration qualification"
+    southeast_state = Availability.NOT_ADMITTED
+    if gsam_registries is None:
+        southeast_reason += " and explicitly pinned GSAM profiles"
+        southeast_state = Availability.MISSING
+    elif gsam_qualification_bytes is not None and gsam_expected_sha256 is not None:
+        try:
+            loaded = load_australian_rules(
+                gsam_registries,
+                gsam_qualification_bytes,
+                expected_sha256=gsam_expected_sha256,
+                wa_transition_only=True,
+            )
+            if not any(rule.method is Method.GSAM for rule in loaded.rules):
+                raise NotAdmitted("No explicit WA Inland GSAM area/duration domain")
+            if tropical_rules is not None:
+                if loaded.resources[0].sha256 != tropical_rules.resources[0].sha256:
+                    raise IncompatibleResource("WA transition vector payloads differ between contexts")
+                if not loaded.rules[0].region.equals(tropical_rules.rules[0].region):
+                    raise IncompatibleResource("WA transition feature mappings differ between contexts")
+                if loaded.rules[0].boundary_uncertainty_m < tropical_rules.rules[0].boundary_uncertainty_m:
+                    raise NotAdmitted("GSAM WA rule cannot reduce the reviewed tropical boundary uncertainty")
+            southeast_rules = loaded
+        except (ValueError, OSError) as error:
+            southeast_reason = f"WA Inland GSAM applicability unavailable: {error}"
+            southeast_state = _wa_rule_unavailability(error)
+    elif gsam_qualification_bytes is not None or gsam_expected_sha256 is not None:
+        southeast_reason += " (both qualification bytes and independently reviewed digest required)"
+
+    runs: list[RuleAssessmentRun] = []
+    for method in methods:
+        if method is Method.GTSMR:
+            registries, loaded, reason, state = tropical_registries, tropical_rules, tropical_reason, tropical_state
+        else:
+            registries = gsam_registries if gsam_registries is not None else tropical_registries
+            loaded, reason, state = southeast_rules, southeast_reason, southeast_state
+        rules = () if loaded is None else tuple(rule for rule in loaded.rules if rule.method is method)
+        reference = reason if loaded is None else loaded.qualification_reference
+        method_request = replace(
+            request,
+            methods=(method,),
+            packs=registries.packs,
+            overrides=tuple(override for override in request.overrides if override.method is method),
+        )
+        options = None
+        if default_options is not None:
+            option = replace(
+                default_options,
+                gsam_eligibility_reference=reference if method is Method.GSAM else None,
+            )
+            options = {(rule.method, rule.season, rule.zone_id): option for rule in rules if rule.season in seasons}
+        try:
+            run = assess_with_rules(
+                method_request,
+                registries,
+                rules,
+                qualification_reference=reference,
+                case_options=options,
+                absent_zone_availability=None
+                if loaded is not None
+                else {(method, season): state for season in seasons},
+                base=base,
+            )
+        except PackError as error:
+            reason = f"{method.value} transition resource unavailable: {error}"
+            loaded = None
+            run = assess_with_rules(
+                method_request,
+                registries,
+                (),
+                qualification_reference=reason,
+                absent_zone_availability={(method, season): _wa_rule_unavailability(error) for season in seasons},
+                base=base,
+            )
+        cases = tuple(
+            replace(
+                case,
+                resources=tuple(dict.fromkeys((*case.resources, *loaded.resources)))
+                if loaded is not None and case.resources
+                else case.resources,
+                diagnostics=(
+                    (*case.diagnostics, Diagnostic("wa_transition_unqualified", Severity.WARNING, reason))
+                    if loaded is None
+                    else case.diagnostics
+                ),
+            )
+            for case in run.result.cases
+        )
+        runs.append(replace(run, result=replace(run.result, cases=cases)))
+    first = runs[0]
+    if any(run.catchment != first.catchment for run in runs):
+        raise ValueError("Catchment identity changed between transition assessment contexts")
+    return RuleAssessmentRun(
+        replace(
+            first.result,
+            request=request,
+            cases=tuple(case for run in runs for case in run.result.cases),
+            diagnostics=tuple(diagnostic for run in runs for diagnostic in run.result.diagnostics),
+        ),
+        first.catchment,
+        "; ".join(run.qualification_reference for run in runs),
+        tuple(decision for run in runs for decision in run.decisions),
+        tuple(candidate for run in runs for candidate in run.candidates),
+    )

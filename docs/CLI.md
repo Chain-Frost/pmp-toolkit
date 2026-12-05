@@ -91,8 +91,9 @@ route-specific overrides are refused. Use an exact installed pack selection.
   grids. Exact-node lookup is the default; explicitly choose
   `--gsam-interpolation log-area` for reviewed adjacent-node interpolation.
   `calculate` may write an editable candidate worksheet with `--report-docx`.
-  Use separately pinned authorised-local profiles, not public.3 mixed with
-  local.gsam.1. See [GSAM qualification](GSAM_QUALIFICATION.md).
+  Use a separately verified [GSAM/vectors profile pair](DATAPACK.md#gsam-supplement),
+  not a mixture of public.3, local.gsam.1 and public.4.
+  See [GSAM qualification](GSAM_QUALIFICATION.md).
 - Manual area avoids optional GIS dependencies. Spatial inputs use the existing
   resolver and library coordinate transformation into EPSG:4283 for native
   averaging; point+area never uses native polygon averaging. Vector paths
@@ -253,7 +254,10 @@ applicability. For GSAM, supply independently qualified scoped rules and
 explicit GSAM options. Conditional durations without a native preliminary
 route remain blocked or partial; other applicable ordinary results are
 retained. The national `assess` and `assess-polygon` routes do not enable
-automatic GSAM calculation. Existing candidate, envelope and storm
+automatic GSAM calculation. The explicit `--wa-transition` route preserves
+eligible Coastal GTSMR while withholding Inland GSAM without separate
+WA-specific qualification. See [WA transition assessment](WA_TRANSITION.md);
+inspect incomplete status 8 and per-method diagnostics. Existing candidate, envelope and storm
 receipt contracts retain separate depth stages.
 
 ## Public profile assessment

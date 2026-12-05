@@ -16,7 +16,7 @@ admit data, publish a package or establish engineering fitness.
   payloads/seven profiles plus QGIS companion. [Final receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904);
   #3/#20/#28 and Datapack #11 closed. No remaining rights holdback for this
   admitted selection; consult each delivered notice. Do not rebuild or republish it.
-- Selected unpublished software candidate: **0.1.0.dev2**, the bounded
+- [Toolkit v0.1.0.dev2](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2): immutable software-only prerelease, the bounded
   GSDM/GTSMR build at `35d67062505a41cfa4f380337b2399f9ab689dce`, tree
   `e18b7db426bcb5f1b348b472090b0b32a6158b85`.
   [Successful main CI](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/47105159021)
@@ -25,8 +25,11 @@ admit data, publish a package or establish engineering fitness.
   and [independent automated acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7380706919).
   Windows Python 3.11 and 3.14 installed public.3 acceptance passed. The exact
   main-push archive was independently downloaded and verified; the checked
-  wheel and sdist agree across all 47 runtime package members. Retain the
-  original artifact before its 2 January 2027 expiry; do not rebuild it.
+  wheel and sdist agree across all 47 runtime package members. Automatic
+  publication verified all four attachments against the original build and
+  acceptance. See [publication](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7437302576) and
+  [integration and attestation](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7437315453).
+  This release predates ordinary GSAM; do not substitute a later dev2-labelled wheel.
 
   | Artifact | Bytes | SHA-256 |
   |---|---:|---|
@@ -36,51 +39,86 @@ admit data, publish a package or establish engineering fitness.
   | `build-receipt.json` | See checked ZIP | `559ad8abc84c19baa9328262274bf7ffebc6805837d79df604bcfc0210dd0239` |
   | `SHA256SUMS.txt` | See acceptance artifact | `7b8797403ded7cde1859147d8c0cacd5d8af951e2b8bf81db8f8236869890394` |
 
-- Main has subsequently integrated ordinary preliminary GSAM for separately
-  authorised-local use. See the [PMP3 post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
-  for Toolkit `0c388460ecba593a82e8d4e572b4062c52e27bbd` and Datapack
-  `6cfd9b77afa994aaf8951bb5d8732b84b89b579a`. The later documentation
-  reconciliation is tracked in #75. These newer builds may retain the
-  dev2 version label, but have different distribution identities and must
-  not be substituted for the selected bounded dev2 release. See
-  [current capability status](STATUS.md). The new GSAM resources are not
-  part of public.3.
+- **0.1.0.dev3 — distinct ordinary GSAM software candidate.** Main integrated
+  ordinary preliminary GSAM at `0c388460ecba593a82e8d4e572b4062c52e27bbd`,
+  with [independent installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381279248)
+  using the two sealed `0.1.0-local.gsam.1` profiles. See the
+  [PMP3 post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
+  and [qualification and limits](GSAM_QUALIFICATION.md). This version change
+  selects a new build through the existing protected-main publication
+  workflow; its commit, wheel and sdist hashes are established by that
+  workflow, not inferred from the earlier GSAM build.
+  Includes [WA transition #76](https://github.com/Chain-Frost/pmp-toolkit/pull/76)
+  integrated at `3c21dd69bbfad1f1cd1b94f49947a631d912a6d7`, tree
+  `06ae63ff29d2f3dd5b156033507278358db0cb92`. The [independent exact-head disposition](https://github.com/Chain-Frost/pmp-toolkit/pull/76#pullrequestreview-6203481851)
+  and [owner-local installed receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7439157984)
+  accept the bounded WA refusal and supported Coastal GTSMR calculation:
+  1,327 mm raw, 612.7799893974006 mm adjusted, 610 mm preliminary at 24 h
+  on the retained 100 km² control. Both GSAM-present/unqualified and
+  GSAM-omitted variants return incomplete status 8, empty GSAM depths and
+  no adopted depth. National ordinary GSAM coverage excludes the WA
+  transition, including partial overlaps (uncertain, not eligible).
+  Neither retained BoM guide supplies a real WA Inland GSAM numerical
+  domain. The explicit route preserves separate pinned method contexts;
+  no broader paired GSAM qualification or final engineering adoption.
+  See [WA transition use](WA_TRANSITION.md).
 
+  Ordinary GSAM is an explicit preliminary assessment within the reviewed
+  regional area and duration bands, with independent eligibility evidence
+  and explicit interpolation policy. It does not establish national
+  automatic GSAM, final envelopes, 12-hour alternatives or engineering
+  adoption. The automated seven-profile public.3 release acceptance covers
+  the existing public baseline, not GSAM. The staged public.4 GSAM and
+  vectors supplement passed [independent byte-level package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
+  and its admission record was integrated at Datapack `d1d13e047577b34b5daa844518942746e1d55348`.
+  Exact dev3 wheel compatibility and public availability are separate gates.
+  See [GSAM supplement](DATAPACK.md#gsam-supplement).
 
 ## Install the published preview
 
-Download [the wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev1/pmp_toolkit-0.1.0.dev1-py3-none-any.whl)
-and verify its SHA-256 against the [independently recorded acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817):
-`94d7a52af3c5183af3edb9a53a84c3ee925474e94cd4d782332b04970dd0b09e`.
-For example, in PowerShell:
+Use Python 3.11–3.14, subject to dependency compatibility. For dev3, obtain
+`pmp_toolkit-0.1.0.dev3-py3-none-any.whl`, `SHA256SUMS.txt` and
+`build-receipt.json` from the [Toolkit releases page](https://github.com/Chain-Frost/pmp-toolkit/releases)
+**only once v0.1.0.dev3 is an immutable published prerelease** and the
+[programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1) contains its exact successful publication
+receipt. Confirm the tag target, wheel filename, byte count and SHA-256
+against that receipt and the release assets. Do not use a PR artifact,
+an earlier GSAM dev2-labelled wheel, or a digest computed from the download
+itself as the trusted expected value. Until that gate passes, the
+[previous published dev2](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2) is the verified GSDM/GTSMR software
+preview; its wheel SHA-256 is
+`7f01c3b6c3bd0aa6291b06f725db1d7402eedaee323ebd767245de2590dfeeda`.
+It does not calculate ordinary GSAM.
+
+For example, after verifying the dev3 publication receipt, download the
+wheel and run in PowerShell from the download directory:
 
 ```powershell
-$wheel = "pmp_toolkit-0.1.0.dev1-py3-none-any.whl"
-$expected = "94d7a52af3c5183af3edb9a53a84c3ee925474e94cd4d782332b04970dd0b09e"
-if ((Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+$wheel = "pmp_toolkit-0.1.0.dev3-py3-none-any.whl"
+$expected = (Read-Host "Wheel SHA-256 from the verified dev3 publication receipt").Trim().ToLowerInvariant()
+if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
     throw "Unexpected wheel digest"
 }
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install "./${wheel}[gis,reports,plots]"
+python -m pip install "./${wheel}[gis,reports,plots,models]"
 pmp-toolkit --version
 ```
 
-Use an appropriate Python 3.11–3.14 interpreter for the virtual environment.
-The base wheel needs jsonschema and packaging; GIS, Word reports, plots and
-model exports are optional extras. Prepare compatible dependency wheels in
-advance for an offline installation (see [Contributing](../CONTRIBUTING.md));
-use pip's `--no-index --find-links wheelhouse` with the verified wheel.
-The published wheel predates the canonical `pyrorb` namespace change.
-For current model-export interoperability use the checked current-main wheel
-with the `models` extra in a separate environment, not an in-place same-version
-upgrade. Current source declares bare `pyrorb` and rejects unsupported APIs
-or versions below 26.11.30.1 at export time. See [model exports](MODEL_EXPORTS.md).
+Confirm the installed version is 0.1.0.dev3. For offline installation,
+prepare compatible dependency wheels in advance and use pip's
+`--no-index --find-links wheelhouse` with the verified wheel.
+The base wheel needs jsonschema and packaging; GIS, Word reports, plots
+and model exports are optional extras. Dev2 and the dev3 candidate use
+the canonical `pyrorb` namespace; export-time checks require a supported
+API and version at least 26.11.30.1. See [model exports](MODEL_EXPORTS.md).
 
-Install [public.3 prepared profiles](DATAPACK.md#install-public3) independently;
-normal calculation is offline. No Datapack checkout or source conversions.
-The same procedure applies to a compatible checked candidate, provided the
-wheel identity and profile compatibility are verified.
+Install [public.3 prepared profiles](DATAPACK.md#install-public3) independently
+for the bounded GSDM/GTSMR workflow. For ordinary GSAM use a separate
+[GSAM data selection](DATAPACK.md#gsam-supplement) only when the exact wheel
+and data pairing is verified and the user has authorised access.
+Calculations use prepared resources offline, not original data or a Datapack
+checkout. Software publication does not publish data.
 
 ## Obtain a checked software distribution
 
@@ -140,23 +178,26 @@ No new Datapack release is required for a software-only version increment.
 Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The development candidate is `0.1.0.dev2`; the existing immutable dev1
-preview remains unchanged. The reviewed Toolkit automatic publisher may
-publish new development versions after successful main CI and release
-acceptance. PyPI and Datapack publication remain separate owner decisions.
+The next development candidate is `0.1.0.dev3`; the immutable dev1
+and dev2 previews remain unchanged. An authorised protected merge of an
+unused version selects it for automatic publication after successful main
+CI and release acceptance. Confirm scope and independent review before
+that merge. Record software publication, exact GSAM wheel/profile pairing
+and public data availability separately under #1. PyPI and Datapack
+publication remain separate owner decisions.
 
 Keep the existing main and tag immutability rulesets (Toolkit 28281478,
 28392533; Datapack 28281882, 28281885, 28281884) and immutable releases.
-For Toolkit automation, disable the separate owner-only tag-creation
-ruleset 28392532 once through an authorised administration path. Confirm
-immutable releases remain enabled in repository settings. Do not remove
+For Toolkit automation, the separate owner-only tag-creation ruleset
+28392532 was disabled through an authorised administration path for #77.
+Confirm immutable releases remain enabled in repository settings. Do not remove
 or bypass tag immutability or branch protections. Datapack governance
 is unchanged.
 
-The authorised release custodian prepares a draft release for the exact
-admitted revision, attaches only the verified assets and independent
-checksum inventory, re-downloads and verifies the draft attachments, and
-records the release-specific disposition before publication. Follow the
+The Toolkit automatic publisher stages and verifies the draft for the exact
+accepted main build as described below. The authorised Datapack release
+custodian separately prepares and verifies data assets and records the
+data-specific disposition before owner-authorised publication. Follow the
 [Datapack governance sequence](https://github.com/Chain-Frost/pmp-datapack/blob/ef694013d6a346d6a424ed25d23b796a9a6060d6/docs/DISTRIBUTION.md).
 The existing owner approval is not a blanket publisher licence or a
 verification of a not-yet-built draft. PyPI remains disabled; establish
@@ -224,7 +265,7 @@ prerelease and exact tag, re-downloads all four assets and records their
 identities under #1. Keep repository immutable releases enabled; the
 workflow cannot change repository settings. A failed publication must
 be investigated and retried for the same accepted candidate, never
-substituted with a later same-version build. The existing dev1 and
+substituted with a later same-version build. The existing dev1, dev2 and
 public.3 releases remain unchanged.
 
 No PyPI publishing, data publication or private evidence access is

@@ -2,15 +2,17 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-**Development preview:** [Toolkit v0.1.0.dev1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1) and
-[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) are available as immutable GitHub prereleases.
-The public data release contains all 20 accepted prepared resources across seven profiles,
-plus a QGIS companion. Bounded GSDM/GTSMR software and installed scientific acceptance
-are complete; site-specific engineering review and adoption are still required.
-Current main also includes the canonical PyRORB namespace correction,
-Windows Python 3.11-only routine CI and the accepted ordinary GSAM extension
-for authorised-local use. No PyPI release. This independent project is
-not endorsed by the Bureau of Meteorology (BoM).
+**Development preview:** this source selects `0.1.0.dev3`, the next distinct
+GSAM-capable GitHub software prerelease. Use [the verified release instructions](docs/RELEASE.md#install-the-published-preview)
+only after its immutable release and exact-wheel receipt are available.
+[Toolkit v0.1.0.dev2](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2) remains the
+previous published GSDM/GTSMR preview and predates ordinary GSAM.
+[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
+supplies 20 accepted resources in seven profiles plus a QGIS companion.
+Ordinary GSAM uses separate prepared GSAM and vectors profiles; public.3
+alone does not supply them. See [GSAM data availability](docs/DATAPACK.md#gsam-supplement).
+No PyPI release. This independent project is not endorsed by the Bureau
+of Meteorology (BoM). Site-specific engineering review and adoption are required.
 
 ## Scope and current capabilities
 
@@ -21,10 +23,16 @@ accepted evidence and remaining scientific limits.
 - GSDM and GTSMR depth candidates, source-backed applicability, seasonal cases, provisional duration envelopes, and temporal and spatial rainfall distributions.
 - ARR climate scenarios, auditable outputs, editable Word reports, GIS exports and gross rainfall model exports for PyRORB/RORB and TUFLOW.
 - Ordinary GSAM preliminary depths, explicit scoped applicability, annual design AVM,
-  modified-TAF spatial distribution and gross exports are accepted for authorised-local
-  use ([qualification and limits](docs/GSAM_QUALIFICATION.md)). The separate GSAM
-  profiles are not part of public.3. Automatic national GSAM, transitions, final envelopes
-  and 12-hour alternatives remain unqualified or conditional. WCTas and automated
+  modified-TAF spatial distribution and gross exports have bounded acceptance
+  with the authorised-local profiles ([qualification and limits](docs/GSAM_QUALIFICATION.md)).
+  Independent case eligibility and compatible, verified GSAM data are required.
+  Automatic national GSAM calculation, other transitions, final envelopes and
+  12-hour alternatives remain unqualified or conditional.
+- [WA transition assessment](docs/WA_TRANSITION.md) retains supported Coastal
+  GTSMR preliminary alternatives and blocks Inland GSAM where WA-specific
+  eligibility is not established. Ordinary national GSAM rules withhold
+  eligibility in the WA transition, including partial overlaps. No real WA
+  Inland GSAM domain or adopted depth is supplied. WCTas and automated
   DEM terrain/elevation processing are deferred.
 
 Coordinate plus area is a screening approximation, not a surveyed catchment.
@@ -36,19 +44,21 @@ adjustment, runoff, flood AEP or flood certification.
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 [checked software installation](docs/RELEASE.md#install-the-published-preview)
 and [public data installation](docs/DATAPACK.md#install-public3) instructions;
-these use actual release filenames and independently reviewed SHA-256 pins.
+these identify the wheel and the independently recorded SHA-256 pins.
 For a real polygon, use the [source-backed assessment example](docs/CLI.md#public-profile-assessment).
 For the direct polygon API/CLI and staged engineering workflow in this candidate,
 see the [practical assessment guide](docs/PRACTICAL_WORKFLOW.md).
 Use the `gis`, `reports`, `plots` and `models` extras as needed.
-The published dev1 wheel predates the current canonical PyRORB import correction;
-for model exports use a checked current-main build as described in
-[release preparation](docs/RELEASE.md) and [model exports](docs/MODEL_EXPORTS.md).
+The dev1 wheel predates the canonical PyRORB import correction.
+Use a verified dev2 or later compatible wheel for
+[model exports](docs/MODEL_EXPORTS.md).
 
 Users of the published GSDM/GTSMR workflow do not need either source repository,
-the original BoM archives or conversion tools. GSAM requires the separately
-pinned authorised-local prepared profiles and independently evidenced applicability. Once dependencies and the selected prepared profiles are
-installed, calculations run offline. No automatic latest-pack selection.
+the original BoM archives or conversion tools. GSAM requires separately
+pinned prepared profiles, an accepted wheel/profile pairing and independently
+evidenced applicability. See [the GSAM supplement](docs/DATAPACK.md#gsam-supplement)
+for availability and installation. Once dependencies and the selected prepared
+profiles are installed, calculations run offline. No automatic latest-pack selection.
 
 For development from a reviewed Toolkit checkout:
 

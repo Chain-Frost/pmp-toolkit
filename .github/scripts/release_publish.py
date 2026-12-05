@@ -99,12 +99,17 @@ def select() -> None:
         return
     check_tag_policy()
     if version == bootstrap["version"]:
+        # The read-only token may not see drafts. The publish job verifies the pinned draft.
         require(
-            release is not None
-            and release["id"] == bootstrap["release_id"]
-            and release["draft"]
-            and release["prerelease"]
-            and release["target_commitish"] == bootstrap["candidate_sha"]
+            (
+                release is None
+                or (
+                    release["id"] == bootstrap["release_id"]
+                    and release["draft"]
+                    and release["prerelease"]
+                    and release["target_commitish"] == bootstrap["candidate_sha"]
+                )
+            )
             and (ref is None or (ref["type"] == "commit" and ref["sha"] == bootstrap["candidate_sha"])),
             "Expected the previously verified dev2 draft",
         )

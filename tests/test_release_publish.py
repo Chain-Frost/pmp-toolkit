@@ -185,7 +185,7 @@ def test_main_advancing_during_acceptance_prevents_publication(
     assert "Superseded main CI; no release." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("mode", ["bootstrap", "new", "skip", "stale"])
+@pytest.mark.parametrize("mode", ["bootstrap", "bootstrap_hidden", "new", "skip", "stale"])
 def test_select_only_verified_main_version(
     publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str
 ) -> None:
@@ -223,7 +223,7 @@ def test_select_only_verified_main_version(
     monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
     release = (
         None
-        if mode in {"new", "stale"}
+        if mode in {"bootstrap_hidden", "new", "stale"}
         else {
             "id": initial["release_id"],
             "draft": mode != "skip",
@@ -244,8 +244,9 @@ def test_select_only_verified_main_version(
     monkeypatch.setattr(publisher, "exact_tag", exact_tag)
     publisher.select()
     assert len(calls) == 1
-    assert calls[0]["mode"] == ("skip" if mode == "stale" else mode)
-    if mode == "bootstrap":
+    expected_mode = {"bootstrap_hidden": "bootstrap", "stale": "skip"}.get(mode, mode)
+    assert calls[0]["mode"] == expected_mode
+    if expected_mode == "bootstrap":
         assert calls[0]["candidate_sha"] == initial["candidate_sha"]
         assert calls[0]["acceptance_sha256"] == initial["acceptance_sha256"]
     elif mode == "new":

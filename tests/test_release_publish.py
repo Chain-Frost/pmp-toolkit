@@ -100,7 +100,6 @@ def test_trusted_event(publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path
         publisher.trusted_main_ci()
 
 
-
 def test_exact_tag_ignores_prefix_matches(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     target = {"type": "commit", "sha": "a" * 40}
     monkeypatch.setattr(publisher, "api", lambda _: [{"ref": "refs/tags/v0.1.0.dev20", "object": target}])
@@ -124,3 +123,61 @@ def test_missing_tag_immutability_fails_closed(publisher: Any, monkeypatch: pyte
     monkeypatch.setattr(publisher, "api", api)
     with pytest.raises(RuntimeError, match="immutability"):
         publisher.check_tag_policy()
+
+
+
+@pytest.mark.parametrize("mode", ["bootstrap", "new", "skip", "stale"])
+def test_select_only_verified_main_version(
+    publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str
+) -> None:
+    sha = "b" * 40
+    initial = publisher.read_json(publisher.BOOTSTRAP)
+    version = "0.1.0.dev3" if mode == "new" else initial["version"]
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n', encoding="utf-8")
+    monkeypatch.setattr(publisher, "ROOT", tmp_path)
+    monkeypatch.setattr(publisher, "checked_trigger", lambda: {"head_sha": sha, "id": 42, "run_attempt": 1})
+    calls: list[dict[str, str]] = []
+    monkeypatch.setattr(publisher, "outputs", lambda **values: calls.append(values))
+
+    def api(endpoint: str) -> Any:
+        if endpoint.endswith("git/ref/heads/main"):
+            return {"object": {"sha": "c" * 40 if mode == "stale" else sha}}
+        if "/pulls?" in endpoint:
+            return [{"merged_at": "now", "merge_commit_sha": sha, "base": {"ref": "main"}}]
+        if "/artifacts?" in endpoint:
+            return {
+                "artifacts": [
+                    {
+                        "name": f"pmp-software-{sha}-1",
+                        "expired": False,
+                        "digest": "sha256:" + "d" * 64,
+                    }
+                ]
+            }
+        raise AssertionError(endpoint)
+
+    monkeypatch.setattr(publisher, "api", api)
+    monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
+    release = (
+        None
+        if mode in {"new", "stale"}
+        else {
+            "id": initial["release_id"],
+            "draft": mode != "skip",
+            "immutable": mode == "skip",
+            "prerelease": True,
+            "target_commitish": initial["candidate_sha"],
+        }
+    )
+    monkeypatch.setattr(publisher, "release_for_tag", lambda _: release)
+    ref = {"type": "commit", "sha": initial["candidate_sha"]} if mode == "skip" else None
+    monkeypatch.setattr(publisher, "exact_tag", lambda _: ref)
+    publisher.select()
+    assert len(calls) == 1
+    assert calls[0]["mode"] == ("skip" if mode == "stale" else mode)
+    if mode == "bootstrap":
+        assert calls[0]["candidate_sha"] == initial["candidate_sha"]
+        assert calls[0]["acceptance_sha256"] == initial["acceptance_sha256"]
+    elif mode == "new":
+        assert calls[0]["candidate_sha"] == sha
+        assert calls[0]["artifact_sha256"] == "d" * 64

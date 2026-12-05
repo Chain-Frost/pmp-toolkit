@@ -14,22 +14,22 @@ The WA transition must be assessed using the exact admitted vector feature, incl
 
 ## Separate data selections
 
-Keep the public.3 GTSMR/vector selection and a separately verified GSAM/vector selection in separate existing project configurations. The accepted WA control used the authorised-local `0.1.0-local.gsam.1` selection; the independently reviewed public.4 supplement requires its own exact-wheel pairing receipt before use (see [data availability](DATAPACK.md#gsam-supplement)). Do not combine them in one RegistrySet. Each alternative runs with its own immutable manifest pins, and the composed result retains both sets of pins, case-specific resources, decisions and calculation traces. The WA vector payload and feature must agree across the two contexts. The GSAM boundary uncertainty must not be smaller than the independently reviewed tropical uncertainty. See the [Datapack preparation ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md).
+Keep the public.3 GTSMR/vector selection and a separately verified GSAM/vector selection in separate existing project configurations. The accepted WA control used the authorised-local `0.1.0-local.gsam.1` selection. The separate public.4 supplement has passed [exact dev3 compatibility](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) for ordinary GSAM; use its [separate published data selection](DATAPACK.md#gsam-supplement). This pairing does not establish a WA Inland GSAM numerical domain. Do not combine them in one RegistrySet. Each alternative runs with its own immutable manifest pins, and the composed result retains both sets of pins, case-specific resources, decisions and calculation traces. The WA vector payload and feature must agree across the two contexts. The GSAM boundary uncertainty must not be smaller than the independently reviewed tropical uncertainty. See the [Datapack preparation ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md).
 
-For GSAM supply a separately independently reviewed qualification sidecar using the existing qualification document structure, bound to the exact local vectors manifest and payload digest. Its external_domains must contain a specifically reviewed record with role `wa-transition`, season `annual`, explicit durations_s, min_area_km2, max_area_km2 and evidence. The reviewed domain must apply to the WA transition feature; ordinary GSAM role-wide domains, workbook coverage, or an evidence string alone are insufficient. Do not use this full-feature record for evidence covering only a smaller subregion or a single site. Use separately qualified spatial rules for such cases. The sidecar's independently supplied SHA-256 must match the bytes. A digest proves identity, not scientific qualification. No real WA GSAM qualification sidecar is shipped.
+For GSAM supply a separately independently reviewed qualification sidecar using the existing qualification document structure, bound to the exact selected vectors manifest and payload digest. Its external_domains must contain a specifically reviewed record with role `wa-transition`, season `annual`, explicit durations_s, min_area_km2, max_area_km2 and evidence. The reviewed domain must apply to the WA transition feature; ordinary GSAM role-wide domains, workbook coverage, or an evidence string alone are insufficient. Do not use this full-feature record for evidence covering only a smaller subregion or a single site. Use separately qualified spatial rules for such cases. The sidecar's independently supplied SHA-256 must match the bytes. A digest proves identity, not scientific qualification. No real WA GSAM qualification sidecar is shipped.
 
 ## Practical use
 
 Eligibility and preliminary assessment can use the existing commands with the explicit WA flag:
 
 ```sh
-pmp-toolkit assess-polygon catchment.gpkg --wa-transition --config public3-project.json --area-evidence "Surveyed catchment area" --duration-s 86400 --result-json wa.json --report-docx wa.docx
+pmp-toolkit assess-polygon catchment.gpkg --wa-transition --config project.json --area-evidence "Surveyed catchment area" --duration-s 86400 --result-json wa.json --report-docx wa.docx
 ```
 
-Without a separately qualified GSAM context, GSAM remains blocked; the eligible GTSMR alternative is retained. The duration in this example is a requested assessment duration, not an assertion of WA GSAM eligibility. If the relevant WA domain has been independently established, additionally supply:
+Without a separately qualified GSAM context, GSAM remains blocked; the eligible GTSMR alternative is retained. The duration in this example is a requested assessment duration, not an assertion of WA GSAM eligibility. No WA qualification is supplied. If a relevant WA domain is independently established in future, additionally supply the verified GSAM configuration and qualification (the following illustrates syntax, not currently qualified use):
 
 ```text
---gsam-config local-gsam-project.json
+--gsam-config gsam-public4-project.json
 --gsam-qualification WA-reviewed.json
 --gsam-qualification-sha256 REVIEWED_SHA256
 --gsam-interpolation log-area

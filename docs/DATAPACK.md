@@ -40,66 +40,50 @@ QGIS companion, a reviewed inventory and SHA256SUMS.txt. The [independent
 release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) pins the seven index digests below
 after draft re-download/rehash. The digests match the published asset metadata.
 Trust the reviewed receipt, not a checksum computed from an untrusted download.
-The published Toolkit dev1 wheel was verified with these exact profiles on
-Windows Python 3.11.16 and 3.14.6. The immutable published dev2 wheel also
-passed [automated Windows 3.11/3.14 acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7434344203)
-with all seven profiles and 20 resources. Dev3 uses the same pinned
-public.3 acceptance procedure; confirm its own publication receipt.
+The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms the published dev3 wheel passed
+Windows Python 3.11/3.14 acceptance with all seven profiles and 20 resources.
+Earlier dev1 and dev2 installed acceptance remains historical evidence.
 
-Download all seven ZIP/index pairs to a project directory using the release
-page (about 210 MB total); omit the optional QGIS companion unless needed.
-The following Python 3.11+ example installs the downloaded pairs into a local
-`datapacks` directory and writes the project configuration used by the CLI.
-Run it from the directory containing the release files, in the environment
-where the verified Toolkit is installed. The installer validates the archive,
-manifest, notice and resource identities against each trusted index.
-It does not require network access or any original data.
+After [installing dev3](RELEASE.md#install-the-published-preview), stay in
+the project directory. The unchanged example configuration at the immutable
+dev3 tag supplies the seven trusted index pins and relative paths.
+PowerShell downloads the exact ZIP/index pairs (about 210 MB total) and
+invokes the existing installer; the optional QGIS companion is not needed.
 
-```python
-import hashlib
-import json
-import subprocess
-from pathlib import Path
-
-version = "0.1.0-public.3"
-pins = {
-    "gsdm": "1e0016cd95ecad75c0a00821befbdd6aec954c36d078d2d5d197fac401c6f6ac",
-    "gtsmr": "d64e60c518b0b1b88fee59289a55fde6a92151cd72fe10c7e5e778a68a8d9219",
-    "spatial": "8682f417b8fd9e8d7808257409d5614ecf81f7026d7b7f6639b7688207baebe1",
-    "vectors": "5ba6c4a914f464afb0d332ae9867724b84a2b6f414e840e5c26984236affdabe",
-    "climate-rate": "7004e3fd2d46c7569fd2a096c382c72959614406ea44b81c0ddcdfa394e3c7ec",
-    "climate-projection": "ee6667d10be6cc362116759c141b57ac402208cc6ef751a4edebf7d3067822a1",
-    "gsdm-seasonal": "b29a4d820ef6fad9251dd94bb101b7c70da46d35758bfdbaba6c989ca069f322",
+```powershell
+$ErrorActionPreference = "Stop"
+$example = "https://raw.githubusercontent.com/Chain-Frost/pmp-toolkit/v0.1.0.dev3/examples/public3-project.json"
+Invoke-WebRequest -Uri $example -OutFile project.json
+New-Item -ItemType Directory -Force downloads | Out-Null
+$release = "https://github.com/Chain-Frost/pmp-datapack/releases/download/v0.1.0-public.3"
+$config = Get-Content project.json -Raw | ConvertFrom-Json
+foreach ($index in $config.indices) {
+    $archive = $index.path -replace '\.index\.json$', '.zip'
+    foreach ($path in @($index.path, $archive)) {
+        Invoke-WebRequest -Uri "$release/$(Split-Path $path -Leaf)" -OutFile $path
+    }
+    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
+    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
 }
-
-indices = []
-for profile, digest in pins.items():
-    stem = f"pmp-datapack-{version}-{profile}"
-    index = Path(f"{stem}.index.json")
-    with index.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-            raise ValueError(f"Untrusted index: {index}")
-    subprocess.run(
-        ["pmp-toolkit", "data", "install", f"{stem}.zip", "--data-root", "datapacks", "--index", str(index), digest],
-        check=True,
-    )
-    indices.append({"path": str(index), "sha256": digest})
-
-with Path("project.json").open("x", encoding="utf-8") as stream:
-    json.dump(
-        {"schema_version": 1, "data_root": "datapacks", "indices": indices},
-        stream,
-        indent=2,
-    )
+foreach ($operation in @("verify", "status", "sources")) {
+    pmp-toolkit data $operation --config project.json
+    if ($LASTEXITCODE -ne 0) { throw "Data $operation failed" }
+}
 ```
 
-Then run:
+Expect `verified`, seven profiles and 20 distinct resources. To inspect
+the source records and delivered notices for the rule resource:
 
-```sh
-pmp-toolkit data verify --config project.json
-pmp-toolkit data sources --config project.json
+```powershell
 pmp-toolkit data sources --config project.json --resource bom.pmp.applicability-rules
 ```
+
+The installer verifies the downloaded index against the pinned hash before
+checking the archive, embedded manifest, notices and resource identities.
+For offline setup, obtain the same ZIP/index pairs and configuration on
+another machine and copy them into the indicated directory layout; omit
+only the download steps. Keep the configuration and both data selections
+at the project root, not inside `downloads/`.
 
 Keep the detached indices and the configuration with the assessment.
 The vectors profile contains both native vector resources and the admitted
@@ -112,67 +96,78 @@ or engineering adoption.
 
 ## GSAM supplement
 
-Public.3 does not contain all ordinary GSAM resources. The separately
-qualified `0.1.0-local.gsam.1` GSAM and vectors profiles remain usable
-in their authorised custody with the previously accepted exact GSAM wheel.
-[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16), integrated at
-`d1d13e047577b34b5daa844518942746e1d55348`, records the owner-confirmed broader-use disposition
-and the staged `0.1.0-public.4` supplement, not a replacement for public.3.
-The owner-local [staged inventory](https://github.com/Chain-Frost/pmp-datapack/pull/16#issuecomment-7434283295) contains two profiles
-(seven GSAM resources and three vectors resources).
-[Independent package readback](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140) passed for all
-21 manifest-listed files, all ten resource identities and delivered notices;
-inventory SHA-256
+Public.3 does not contain all ordinary GSAM resources. Public.4 is a
+**supplement, not a replacement** for public.3. The separate GSAM and vectors
+profiles contain seven and three resources respectively. Use one pack
+version per registry selection; the same project can hold both configurations
+and data roots, but never combine public.3, public.4 or local.gsam.1 indices
+in one `RegistrySet`.
+
+[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) was integrated at
+`d1d13e047577b34b5daa844518942746e1d55348` with the owner-confirmed
+resource-specific broader-use disposition. The [independent package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
+passed for 21 manifest-listed files, all ten resource identities and
+delivered notices. The reviewed inventory SHA-256 is
 `cf5acda090fcddd22ad0e8eee19d03cda0e2c868922dff48b5765cd85a2fcfc7`.
-The accepted archives are still in owner custody at this software candidate's
-selection; separate owner-authorised data publication is required. Check the
-[Datapack releases page](https://github.com/Chain-Frost/pmp-datapack/releases)
-and [programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for the actual publication and exact
-Toolkit compatibility receipts before obtaining or using the supplement.
-Do not treat package admission or software publication as data availability.
+The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) confirms the published dev3 wheel with both public.4
+profiles on Windows Python 3.11.16, including the 590 mm preliminary inland
+Victoria annual 24 h replay and missing-eligibility refusal (exit 2).
 
-The staged public.4 package acceptance used the GSAM-capable Toolkit
-`0c388460ecba593a82e8d4e572b4062c52e27bbd` wheel
-(`0.1.0.dev2`, SHA-256 `abeb151041f41cfe516e37e562e20c12c57762945f3da5b4219e9997e8cab8d9`)
-on Windows CPython 3.11.16. This was an inventory/installation acceptance,
-not a new scientific replay. It is **not** the published dev2 wheel.
-For dev3, require a separate exact-wheel pairing receipt under #1.
+**Published:** [Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) is an immutable prerelease
+(release ID `470579868`, tag at `d1d13e047577b34b5daa844518942746e1d55348`).
+The [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260) confirms all six public downloads matched the
+independently reviewed inventory and signed release statement. The seven GSAM
+and three vector resources are available using the permanent links below.
+The older local.gsam.1 pairing remains a separate historical qualified
+selection; its dev2-labelled wheel is not the published dev2 wheel.
 
-The independently reviewed pins below identify the accepted package, not a
-claim of publication. For routine engineering use require the selected
-wheel/profile pairing receipt as well as authorised access.
-For authorised local installation, obtain both ZIPs and both detached
-indices from the custodian; for public installation obtain them from the
-verified immutable release if published. Run the [public.3 installation
-example](#install-public3) in a separate directory, replacing only its
-version, pins, data root and output config as follows:
+### Install public.4
 
-```python
-version = "0.1.0-public.4"
-pins = {
-    "gsam": "c83985074ba2a3c78b90d83936d5c984e59de6e3bb90d1601723fa7ce145ccaa",
-    "vectors": "de39490b1c9cd21f7a7ec3e8e608784934b5c21931c9dc48c74d6f76d42e847b",
+Save the unmodified [gsam-public4-project.json](../examples/gsam-public4-project.json)
+(use the Raw view) beside `project.json`, not inside `downloads/`. It pins
+the two independently reviewed indices and uses `datapacks-public4`.
+With dev3 installed, run in PowerShell from this project directory.
+
+Download the two ZIP/index pairs from the immutable release using the
+following commands. For an offline setup, copy the same verified ZIPs and
+indices to `downloads/` instead and skip this download block.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$config = Get-Content gsam-public4-project.json -Raw | ConvertFrom-Json
+New-Item -ItemType Directory -Force downloads | Out-Null
+$release = "https://github.com/Chain-Frost/pmp-datapack/releases/download/v0.1.0-public.4"
+foreach ($index in $config.indices) {
+    $archive = $index.path -replace '\.index\.json$', '.zip'
+    foreach ($path in @($index.path, $archive)) {
+        Invoke-WebRequest -Uri "$release/$(Split-Path $path -Leaf)" -OutFile $path
+    }
 }
 ```
 
-Replace both occurrences of the data root `datapacks` with
-`datapacks-public4`, and the output filename `project.json` with
-`gsam-public4.json`. The filenames follow the same stem convention.
-The installer verifies archive and manifest identities from the pinned
-indices. Keep the resulting configuration separate from public.3 and
-local.gsam.1: never combine pack versions in one registry selection.
+Install and verify the two exact profiles without changing either project
+configuration:
 
-```sh
-pmp-toolkit data verify --config gsam-public4.json
-pmp-toolkit data status --config gsam-public4.json
-pmp-toolkit data sources --config gsam-public4.json
+```powershell
+$config = Get-Content gsam-public4-project.json -Raw | ConvertFrom-Json
+foreach ($index in $config.indices) {
+    $archive = $index.path -replace '\.index\.json$', '.zip'
+    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
+    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
+}
+foreach ($operation in @("verify", "status", "sources")) {
+    pmp-toolkit data $operation --config gsam-public4-project.json
+    if ($LASTEXITCODE -ne 0) { throw "Data $operation failed" }
+}
 ```
 
-Expect two profiles and ten resources. Confirm the installed hashes against
-the accepted package and pairing receipts. For an eligible ordinary
-preliminary calculation, follow [GSAM qualification](GSAM_QUALIFICATION.md)
-and [the explicit workflow](PRACTICAL_WORKFLOW.md). Supply independently
-reviewed duration-specific eligibility evidence and the chosen
+Expect `verified`, two profiles and ten distinct resources. The installer
+checks the index pins, archive, manifest, notices and payloads; the exact
+archive/index/manifest identities are recorded in the installed receipt
+linked above. Keep `project.json` for public.3 and `gsam-public4-project.json`
+for ordinary GSAM. Follow the [practical examples](PRACTICAL_WORKFLOW.md#gsam-ordinary-preliminary-extension-19)
+and [GSAM qualification](GSAM_QUALIFICATION.md). Supply independently
+established duration-specific eligibility evidence and the appropriate
 interpolation policy; installation alone is not scientific qualification.
 
 ## Release and source gates

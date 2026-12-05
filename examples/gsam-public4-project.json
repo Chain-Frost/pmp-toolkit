@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "data_root": "datapacks-public4",
+  "indices": [
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.4-gsam.index.json",
+      "sha256": "c83985074ba2a3c78b90d83936d5c984e59de6e3bb90d1601723fa7ce145ccaa"
+    },
+    {
+      "path": "downloads/pmp-datapack-0.1.0-public.4-vectors.index.json",
+      "sha256": "de39490b1c9cd21f7a7ec3e8e608784934b5c21931c9dc48c74d6f76d42e847b"
+    }
+  ]
+}

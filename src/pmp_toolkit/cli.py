@@ -4,7 +4,7 @@ import json
 import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 from importlib.metadata import version
 from math import isfinite
@@ -16,10 +16,13 @@ from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
     CalculationStatus,
+    Diagnostic,
     Method,
     PackReference,
     Season,
     SeasonKind,
+    Severity,
+    VectorCatchment,
 )
 from pmp_toolkit.data.config import ProjectConfig, data_root, pack_reference, read_project_config
 from pmp_toolkit.data.contract import (
@@ -104,6 +107,10 @@ class _Arguments(Namespace):
     factor_policy: str
     gsam_eligibility_reference: str | None
     gsam_interpolation: str
+    wa_transition: bool
+    gsam_config: Path | None
+    gsam_qualification: Path | None
+    gsam_qualification_sha256: str | None
     gsdm_request: Path | None
     no_gsdm_reason: str | None
     case_reference: str
@@ -347,6 +354,68 @@ def _emit_assessment(
     return 0 if applicable and complete else 8
 
 
+def _wa_transition_requested(args: _Arguments) -> bool:
+    if not args.wa_transition and (
+        args.gsam_config is not None
+        or args.gsam_qualification is not None
+        or args.gsam_qualification_sha256 is not None
+        or args.gsam_interpolation != AreaInterpolation.EXACT.value
+    ):
+        raise ValueError("Separate GSAM selection requires --wa-transition")
+    return args.wa_transition
+
+
+def _assess_wa_transition(
+    args: _Arguments, request: AssessmentRequest, options: CandidateOptions | None, *, base: Path
+) -> int:
+    try:
+        from pmp_toolkit.gis.bom_rules import assess_wa_transition
+    except ImportError as error:
+        raise PackError("Install pmp-toolkit[gis] to assess WA transition applicability") from error
+
+    southeast: RegistrySet | None = None
+    qualification: bytes | None = None
+    gsam_input_error: str | None = None
+    try:
+        if args.gsam_config is not None:
+            southeast = read_project_config(args.gsam_config).open_registries(allow_synthetic=args.allow_synthetic)
+        if args.gsam_qualification is not None:
+            qualification = _input_bytes(args.gsam_qualification)
+    except (ValueError, OSError) as error:
+        # Optional GSAM inputs must not discard an independent tropical result.
+        # Explicit request pack pins are still checked by assess_wa_transition.
+        gsam_input_error = str(error)
+        qualification = None
+    run = assess_wa_transition(
+        request,
+        _open_registries(args),
+        southeast,
+        qualification_bytes=_qualification_bytes(args),
+        expected_sha256=args.qualification_sha256,
+        gsam_qualification_bytes=qualification,
+        gsam_expected_sha256=args.gsam_qualification_sha256,
+        default_options=options,
+        base=base,
+    )
+    if gsam_input_error is not None:
+        diagnostic = Diagnostic("wa_gsam_input_unavailable", Severity.WARNING, gsam_input_error)
+        cases = tuple(
+            replace(case, diagnostics=(*case.diagnostics, diagnostic)) if case.method is Method.GSAM else case
+            for case in run.result.cases
+        )
+        run = replace(run, result=replace(run.result, cases=cases))
+    status = _emit_assessment(
+        run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
+    )
+    # A transition assessment can return a useful alternative while another
+    # remains unqualified. Emit every result but signal the incomplete request.
+    if any(case.applicability is not Applicability.APPLICABLE for case in run.result.cases) or any(
+        decision.applicability is not Applicability.APPLICABLE for decision in run.decisions
+    ):
+        return 8
+    return status
+
+
 def _assess(args: _Arguments) -> int:
     try:
         from pmp_toolkit.gis.bom_rules import assess_australian
@@ -355,11 +424,17 @@ def _assess(args: _Arguments) -> int:
 
     path = args.request.expanduser().absolute()
     request = _read_request(path)
-    qualification = _qualification_bytes(args)
     route, evidence = args.assessment_route, args.assessment_area_evidence
     if (route is None) != (evidence is None):
         raise ValueError("Supply both a factor route and area evidence, or neither for eligibility only")
     options = CandidateOptions(FactorRoute(route), evidence) if route is not None and evidence is not None else None
+    if _wa_transition_requested(args):
+        if route is not None and evidence is not None:
+            options = CandidateOptions(
+                FactorRoute(route), evidence, gsam_interpolation=AreaInterpolation(args.gsam_interpolation)
+            )
+        return _assess_wa_transition(args, request, options, base=path.parent)
+    qualification = _qualification_bytes(args)
     run = assess_australian(
         request,
         _open_registries(args, request.packs),
@@ -374,6 +449,36 @@ def _assess(args: _Arguments) -> int:
 
 
 def _assess_polygon(args: _Arguments) -> int:
+    if _wa_transition_requested(args):
+        if any(
+            value is not None
+            for value in (
+                args.mean_elevation_m,
+                args.eaf,
+                args.smooth_fraction,
+                args.rough_fraction,
+                args.input_evidence,
+            )
+        ):
+            raise ValueError("WA transition does not use GSDM terrain inputs")
+        request = AssessmentRequest(
+            VectorCatchment(
+                str(args.polygon.expanduser().absolute()), args.layer, args.id_field, tuple(args.feature_ids or ())
+            ),
+            methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
+            seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
+            durations_s=tuple(args.selected_durations or ()) or None,
+        )
+        options = (
+            None
+            if args.assessment_area_evidence is None
+            else CandidateOptions(
+                FactorRoute.NATIVE,
+                args.assessment_area_evidence,
+                gsam_interpolation=AreaInterpolation(args.gsam_interpolation),
+            )
+        )
+        return _assess_wa_transition(args, request, options, base=Path("."))
     qualification = _qualification_bytes(args)
     run = assess_polygon(
         args.polygon.expanduser().absolute(),
@@ -607,6 +712,18 @@ def _rule_options(parser: ArgumentParser) -> None:
     parser.add_argument("--result-json", type=Path, help="optional new canonical result for scenario replay")
 
 
+def _wa_transition_options(parser: ArgumentParser) -> None:
+    parser.add_argument("--wa-transition", action="store_true", help="assess only the WA transition alternatives")
+    parser.add_argument("--gsam-config", type=Path, help="separately pinned GSAM project configuration")
+    parser.add_argument("--gsam-qualification", type=Path, help="independently reviewed WA GSAM vector-bound sidecar")
+    parser.add_argument("--gsam-qualification-sha256", help="independently reviewed WA GSAM sidecar digest")
+    parser.add_argument(
+        "--gsam-interpolation",
+        choices=[policy.value for policy in AreaInterpolation],
+        default=AreaInterpolation.EXACT.value,
+    )
+
+
 def _parser() -> ArgumentParser:
     parser = ArgumentParser(
         prog="pmp-toolkit",
@@ -635,6 +752,7 @@ def _parser() -> ArgumentParser:
     assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
     assess.add_argument("request", type=Path)
     _rule_options(assess)
+    _wa_transition_options(assess)
     assess.add_argument(
         "--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value]
     )
@@ -642,6 +760,7 @@ def _parser() -> ArgumentParser:
     polygon = commands.add_parser("assess-polygon", help="assess a polygon file without a request JSON")
     polygon.add_argument("polygon", type=Path, help="GeoPackage, Shapefile or GeoJSON catchment")
     _rule_options(polygon)
+    _wa_transition_options(polygon)
     mode = polygon.add_mutually_exclusive_group(required=True)
     mode.add_argument("--area-evidence", dest="assessment_area_evidence", help="calculate with native polygon factors")
     mode.add_argument("--eligibility-only", action="store_true", help="assess applicability without calculating depths")

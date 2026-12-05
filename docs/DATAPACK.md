@@ -115,12 +115,17 @@ or engineering adoption.
 Public.3 does not contain all ordinary GSAM resources. The separately
 qualified `0.1.0-local.gsam.1` GSAM and vectors profiles remain usable
 in their authorised custody with the previously accepted exact GSAM wheel.
-[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) records the owner-confirmed broader-use disposition
+[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16), integrated at
+`d1d13e047577b34b5daa844518942746e1d55348`, records the owner-confirmed broader-use disposition
 and the staged `0.1.0-public.4` supplement, not a replacement for public.3.
 The owner-local [staged inventory](https://github.com/Chain-Frost/pmp-datapack/pull/16#issuecomment-7434283295) contains two profiles
-(seven GSAM resources and three vectors resources). At staging these
-archives are not publicly downloadable; independent package review and
-owner-authorised publication are separate. Check the
+(seven GSAM resources and three vectors resources).
+[Independent package readback](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140) passed for all
+21 manifest-listed files, all ten resource identities and delivered notices;
+inventory SHA-256
+`cf5acda090fcddd22ad0e8eee19d03cda0e2c868922dff48b5765cd85a2fcfc7`.
+The accepted archives are still in owner custody at this software candidate's
+selection; separate owner-authorised data publication is required. Check the
 [Datapack releases page](https://github.com/Chain-Frost/pmp-datapack/releases)
 and [programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for the actual publication and exact
 Toolkit compatibility receipts before obtaining or using the supplement.
@@ -133,9 +138,9 @@ on Windows CPython 3.11.16. This was an inventory/installation acceptance,
 not a new scientific replay. It is **not** the published dev2 wheel.
 For dev3, require a separate exact-wheel pairing receipt under #1.
 
-The staged pins below identify the candidate, not a claim of publication.
-Only use them after the independent package disposition confirms the
-identities and the selected wheel/profile combination is verified.
+The independently reviewed pins below identify the accepted package, not a
+claim of publication. For routine engineering use require the selected
+wheel/profile pairing receipt as well as authorised access.
 For authorised local installation, obtain both ZIPs and both detached
 indices from the custodian; for public installation obtain them from the
 verified immutable release if published. Run the [public.3 installation

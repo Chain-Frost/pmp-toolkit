@@ -460,5 +460,8 @@ Use `--gsam-interpolation log-area` only when the reviewed source
 interpretation permits interpolation between adjacent available nodes;
 the default is exact. Calculation remains preliminary, not adopted PMP.
 The public.3 national rules do not qualify automatic ordinary GSAM
-or WA Inland transition calculation. See the qualification record
+or WA Inland transition calculation. For the explicit WA route, see
+[WA transition assessment](WA_TRANSITION.md): retain supported Coastal
+GTSMR and blocked Inland GSAM with separate pinned contexts, rather than
+inferring WA eligibility from ordinary rules. See the qualification record
 for the conditional envelope and design pattern routes.

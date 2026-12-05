@@ -48,9 +48,20 @@ admit data, publish a package or establish engineering fitness.
   selects a new build through the existing protected-main publication
   workflow; its commit, wheel and sdist hashes are established by that
   workflow, not inferred from the earlier GSAM build.
-  WA transition PR [#76](https://github.com/Chain-Frost/pmp-toolkit/pull/76)
-  is not included in this proposed scope. If integrated before release
-  selection, reconcile scope and review the resulting candidate first.
+  Includes [WA transition #76](https://github.com/Chain-Frost/pmp-toolkit/pull/76)
+  integrated at `3c21dd69bbfad1f1cd1b94f49947a631d912a6d7`, tree
+  `06ae63ff29d2f3dd5b156033507278358db0cb92`. The [independent exact-head disposition](https://github.com/Chain-Frost/pmp-toolkit/pull/76#pullrequestreview-6203481851)
+  and [owner-local installed receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7439157984)
+  accept the bounded WA refusal and supported Coastal GTSMR calculation:
+  1,327 mm raw, 612.7799893974006 mm adjusted, 610 mm preliminary at 24 h
+  on the retained 100 km² control. Both GSAM-present/unqualified and
+  GSAM-omitted variants return incomplete status 8, empty GSAM depths and
+  no adopted depth. National ordinary GSAM coverage excludes the WA
+  transition, including partial overlaps (uncertain, not eligible).
+  Neither retained BoM guide supplies a real WA Inland GSAM numerical
+  domain. The explicit route preserves separate pinned method contexts;
+  no broader paired GSAM qualification or final engineering adoption.
+  See [WA transition use](WA_TRANSITION.md).
 
   Ordinary GSAM is an explicit preliminary assessment within the reviewed
   regional area and duration bands, with independent eligibility evidence
@@ -58,8 +69,9 @@ admit data, publish a package or establish engineering fitness.
   automatic GSAM, final envelopes, 12-hour alternatives or engineering
   adoption. The automated seven-profile public.3 release acceptance covers
   the existing public baseline, not GSAM. The staged public.4 GSAM and
-  vectors supplement has a separate [package acceptance record](https://github.com/Chain-Frost/pmp-datapack/pull/16#issuecomment-7434283295);
-  exact dev3 wheel compatibility and public availability are separate gates.
+  vectors supplement passed [independent byte-level package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
+  and its admission record was integrated at Datapack `d1d13e047577b34b5daa844518942746e1d55348`.
+  Exact dev3 wheel compatibility and public availability are separate gates.
   See [GSAM supplement](DATAPACK.md#gsam-supplement).
 
 ## Install the published preview

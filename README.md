@@ -26,8 +26,13 @@ accepted evidence and remaining scientific limits.
   modified-TAF spatial distribution and gross exports have bounded acceptance
   with the authorised-local profiles ([qualification and limits](docs/GSAM_QUALIFICATION.md)).
   Independent case eligibility and compatible, verified GSAM data are required.
-  Automatic national GSAM, transitions, final envelopes and 12-hour alternatives
-  remain unqualified or conditional. WCTas and automated
+  Automatic national GSAM calculation, other transitions, final envelopes and
+  12-hour alternatives remain unqualified or conditional.
+- [WA transition assessment](docs/WA_TRANSITION.md) retains supported Coastal
+  GTSMR preliminary alternatives and blocks Inland GSAM where WA-specific
+  eligibility is not established. Ordinary national GSAM rules withhold
+  eligibility in the WA transition, including partial overlaps. No real WA
+  Inland GSAM domain or adopted depth is supplied. WCTas and automated
   DEM terrain/elevation processing are deferred.
 
 Coordinate plus area is a screening approximation, not a surveyed catchment.

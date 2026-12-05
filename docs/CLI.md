@@ -254,7 +254,10 @@ applicability. For GSAM, supply independently qualified scoped rules and
 explicit GSAM options. Conditional durations without a native preliminary
 route remain blocked or partial; other applicable ordinary results are
 retained. The national `assess` and `assess-polygon` routes do not enable
-automatic GSAM calculation. Existing candidate, envelope and storm
+automatic GSAM calculation. The explicit `--wa-transition` route preserves
+eligible Coastal GTSMR while withholding Inland GSAM without separate
+WA-specific qualification. See [WA transition assessment](WA_TRANSITION.md);
+inspect incomplete status 8 and per-method diagnostics. Existing candidate, envelope and storm
 receipt contracts retain separate depth stages.
 
 ## Public profile assessment

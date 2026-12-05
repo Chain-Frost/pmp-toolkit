@@ -1,0 +1,89 @@
+name: Publish verified PMP prereleases
+
+on:
+  workflow_run:
+    workflows: [PMP CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: pmp-automatic-publication
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.selection.outputs.mode }}
+      version: ${{ steps.selection.outputs.version }}
+      candidate_sha: ${{ steps.selection.outputs.candidate_sha }}
+      build_run_id: ${{ steps.selection.outputs.build_run_id }}
+      artifact_sha256: ${{ steps.selection.outputs.artifact_sha256 }}
+      acceptance_run_id: ${{ steps.selection.outputs.acceptance_run_id }}
+      acceptance_name: ${{ steps.selection.outputs.acceptance_name }}
+      acceptance_sha256: ${{ steps.selection.outputs.acceptance_sha256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Select an unused reviewed version or the accepted dev2 draft
+        id: selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_publish.py select
+
+  acceptance:
+    needs: select
+    if: needs.select.outputs.mode == 'new'
+    uses: ./.github/workflows/release-acceptance.yml
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    with:
+      candidate_sha: ${{ needs.select.outputs.candidate_sha }}
+      build_run_id: ${{ needs.select.outputs.build_run_id }}
+      artifact_sha256: ${{ needs.select.outputs.artifact_sha256 }}
+      prepare_draft: true
+
+  publish:
+    needs: [select, acceptance]
+    if: >-
+      always() && needs.select.result == 'success' &&
+      ((needs.select.outputs.mode == 'bootstrap' && needs.acceptance.result == 'skipped') ||
+       (needs.select.outputs.mode == 'new' && needs.acceptance.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Verify and publish the exact accepted draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.select.outputs.version }}
+          CANDIDATE_SHA: ${{ needs.select.outputs.candidate_sha }}
+          BUILD_RUN_ID: ${{ needs.select.outputs.build_run_id }}
+          ARTIFACT_SHA256: ${{ needs.select.outputs.artifact_sha256 }}
+          ACCEPTANCE_RUN_ID: ${{ needs.select.outputs.acceptance_run_id || github.run_id }}
+          ACCEPTANCE_ARTIFACT_NAME: ${{ needs.select.outputs.acceptance_name || needs.acceptance.outputs.artifact_name }}
+          ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.select.outputs.acceptance_sha256 || needs.acceptance.outputs.artifact_digest }}
+        run: python3 .github/scripts/release_publish.py publish

@@ -141,16 +141,17 @@ Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
 The development candidate is `0.1.0.dev2`; the existing immutable dev1
-preview remains unchanged. Publication of any new version requires owner approval.
+preview remains unchanged. The reviewed Toolkit automatic publisher may
+publish new development versions after successful main CI and release
+acceptance. PyPI and Datapack publication remain separate owner decisions.
 
-Check repository rulesets and immutable-release settings through an
-authorised administration path. Both repositories have active main and tag rulesets (Toolkit 28281478,
-28392532, 28392533; Datapack 28281882, 28281885, 28281884). The owner
-previously enabled immutable releases in both repositories. Re-read the
-actual settings and tag safeguards before any new publication. Require
-owner-only version-tag creation and immutable tags with no update/deletion
-or bypass. Do not
-bypass branch or tag protections.
+Keep the existing main and tag immutability rulesets (Toolkit 28281478,
+28392533; Datapack 28281882, 28281885, 28281884) and immutable releases.
+For Toolkit automation, disable the separate owner-only tag-creation
+ruleset 28392532 once through an authorised administration path. Confirm
+immutable releases remain enabled in repository settings. Do not remove
+or bypass tag immutability or branch protections. Datapack governance
+is unchanged.
 
 The authorised release custodian prepares a draft release for the exact
 admitted revision, attaches only the verified assets and independent
@@ -193,31 +194,38 @@ rounding, applicable/computed/review-required state and missing-input refusal.
 The existing scientific and real-project evidence carries forward; no
 historical private test inputs, new scientific qualification or adoption.
 
-The narrowly path-filtered PR trigger validates changes to the release
-automation on the exact base-main build with read-only permissions. After
-reconciliation, this can be a newer, separately checked main build; that PR
-regression does not change the selected release candidate. It never stages
-a release. The main dispatch inputs, not the current package version or
-latest main artifact, select the release candidate. For the original dev2
-draft, after reviewed integration and the applicable checks pass, run:
+The narrowly path-filtered PR trigger validates changes to release
+acceptance against the exact base-main build, with read-only permissions.
+It never stages or publishes a release. The existing manual main
+dispatch remains available for a specifically pinned acceptance or draft
+staging run; it does not publish.
 
-```sh
-gh workflow run release-acceptance.yml --repo Chain-Frost/pmp-toolkit --ref main \
-  -f candidate_sha=35d67062505a41cfa4f380337b2399f9ab689dce \
-  -f build_run_id=47105159021 \
-  -f artifact_sha256=ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7 \
-  -f prepare_draft=true
-```
+## Automatic Toolkit publication (#77)
 
-Draft preparation is an explicit opt-in; a dispatch with the default false
-records acceptance without creating a release. A successful main dispatch
-retains the four exact staged
-files, per-interpreter receipts and data/build identities for 90 days.
-When requested, the separate main-dispatch draft job creates only a draft
-development prerelease, downloads the attachments again and verifies their
-identities. It refuses to replace an existing release or tag. It cannot
-publish, change tag protections or upload to PyPI. The owner must still
-review the receipts, immutable-release settings and protected-tag target
-before publication. The main-dispatch job records the passing acceptance and,
-when requested, verified unpublished draft under #1 automatically.
-Site-specific private acceptance remains separate.
+The [automatic publication workflow](../.github/workflows/auto-publish.yml)
+runs after successful main-push PMP CI for a merged PR. It ignores PR
+runs, superseded main CI and already published versions. It does not
+rebuild software or request another manual release dispatch.
+
+The first publication reuses the existing accepted dev2 draft and the
+exact historical acceptance artifact pinned in the
+[bootstrap record](../.github/release-bootstrap.json). That candidate
+remains the original source commit, not the newer automation merge.
+Subsequent unused development version metadata in `pyproject.toml`
+selects the exact successful main build, runs the existing release-only
+Windows 3.11/3.14 acceptance and stages its draft automatically.
+Same-version merges do not replace published artifacts. Use a new
+package version when releasing changed distribution bytes.
+
+The write job verifies the acceptance artifact digest, matching
+candidate and installed receipts, exact staged assets and tag target.
+It publishes the existing draft, verifies the resulting immutable
+prerelease and exact tag, re-downloads all four assets and records their
+identities under #1. Keep repository immutable releases enabled; the
+workflow cannot change repository settings. A failed publication must
+be investigated and retried for the same accepted candidate, never
+substituted with a later same-version build. The existing dev1 and
+public.3 releases remain unchanged.
+
+No PyPI publishing, data publication or private evidence access is
+introduced. Site-specific engineering adoption remains separate.

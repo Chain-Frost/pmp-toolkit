@@ -1,6 +1,25 @@
 name: PMP release acceptance
 
 on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        required: true
+        type: string
+      build_run_id:
+        required: true
+        type: string
+      artifact_sha256:
+        required: true
+        type: string
+      prepare_draft:
+        required: true
+        type: boolean
+    outputs:
+      artifact_name:
+        value: ${{ jobs.acceptance.outputs.artifact_name }}
+      artifact_digest:
+        value: ${{ jobs.acceptance.outputs.artifact_digest }}
   workflow_dispatch:
     inputs:
       candidate_sha:
@@ -39,9 +58,13 @@ jobs:
     name: Public.3 installed release acceptance (Windows 3.11 and 3.14)
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      artifact_name: ${{ steps.artifact_name.outputs.name }}
+      artifact_digest: ${{ steps.retained.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -60,11 +83,17 @@ jobs:
           python-version: "3.14"
       - name: Isolated Windows Python 3.14 acceptance
         run: python .github/scripts/release_acceptance.py replay release-work 3.14
+      - name: Identify acceptance artifact
+        id: artifact_name
+        if: always()
+        shell: pwsh
+        run: '"name=pmp-release-acceptance-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
       - name: Retain release assets and acceptance receipts
+        id: retained
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pmp-release-acceptance-${{ github.run_attempt }}
+          name: ${{ steps.artifact_name.outputs.name }}
           path: |
             release-work/stage/*
             release-work/receipts/**
@@ -72,7 +101,10 @@ jobs:
           retention-days: 90
 
   draft:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && inputs.prepare_draft))
     needs: acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -83,6 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - name: Record acceptance and optionally stage an unpublished draft
         env:
@@ -91,4 +124,6 @@ jobs:
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
           PREPARE_DRAFT: ${{ inputs.prepare_draft }}
+          ACCEPTANCE_ARTIFACT_NAME: ${{ needs.acceptance.outputs.artifact_name }}
+          ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.acceptance.outputs.artifact_digest }}
         run: python .github/scripts/release_acceptance.py draft release-work

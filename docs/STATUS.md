@@ -12,7 +12,7 @@ installation/rule loading on Windows Python 3.11.16 and 3.14.6. #3, #20,
 PyPI is not published.
 
 The [PMP2 bounded integration receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7379215100)
-pins the separate dev2 GSDM/GTSMR candidate at
+pins the [published dev2 GSDM/GTSMR preview](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2) at
 `35d67062505a41cfa4f380337b2399f9ab689dce`.
 The [PMP3 GSAM integration receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
 pins Toolkit `0c388460ecba593a82e8d4e572b4062c52e27bbd`
@@ -21,8 +21,12 @@ and Datapack `6cfd9b77afa994aaf8951bb5d8732b84b89b579a`
 ([CI](https://github.com/Chain-Frost/pmp-datapack/actions/runs/47160909923),
 244 pytest and three GIS tests). Both merged trees match the reviewed candidates;
 the GSAM main wheel and sdist match the previously accepted GSAM distribution
-bytes. These are separate checked builds, not new releases. The GSAM dev2-labelled
-wheel is not the pinned bounded dev2 release candidate. Python 3.11–3.14 remains
+bytes. The historical GSAM dev2-labelled wheel is not the published bounded
+dev2 wheel. The distinct dev3 software candidate uses the protected-main
+publication procedure; verify its own release and exact-wheel receipts.
+The [public.4 GSAM supplement](DATAPACK.md#gsam-supplement) was staged
+separately; its public availability and dev3 pairing must be confirmed
+independently of software publication. Python 3.11–3.14 remains
 supported subject to dependency compatibility; routine CI is Windows 3.11.
 See [release preparation](RELEASE.md).
 
@@ -39,7 +43,7 @@ See [release preparation](RELEASE.md).
 | Model exports | Gross rainfall STM and TUFLOW BC data CSV via optional PyRORB; independent parent-volume check for design route | Current main uses canonical `pyrorb` (bare dependency, runtime >=26.11.30.1); old dev1 wheel predates namespace correction. Caller verifies model order/geometry; no losses, ARF, runoff or PMF |
 | Reports | Editable A4 DOCX, 25 mm horizontal margins, named styles/distinct captions, typed plot data and GIS outputs; Word acceptance (31 pages) and canonical output checks | Corporate template optional (#21); no HTML/PDF/LibreOffice dependency; site-specific review |
 | Data preparation | Public.3 seven profiles; four lossless native Float64 grids, EPSG:4283 assignment only; six relocated QGIS layers and separate rule binding verified | Keep source notices, attribution, transformation records and immutable profile pins; no source conversion at runtime |
-| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); installed acceptance with two authorised-local profiles | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional; no new public/commercial admission (#19) |
+| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); installed acceptance with two authorised-local profiles | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional; public.4 owner-confirmed resource permission, separate package review, exact-wheel pairing and publication (#19, Datapack #16) |
 | WCTas | Applicability/external-method representation only | Long-term deferred (#70); no unsupported calculation |
 | DEM and rare AEP | Explicit user-supplied elevation or elevation factor and terrain fractions | Entire DEM scope long-term deferred (#9/#33); ARR rare-to-extreme rainfall interpolation deferred (#62); alternative probabilistic PMP-depth estimation excluded |
 

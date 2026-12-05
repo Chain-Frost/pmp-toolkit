@@ -41,7 +41,10 @@ release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomm
 after draft re-download/rehash. The digests match the published asset metadata.
 Trust the reviewed receipt, not a checksum computed from an untrusted download.
 The published Toolkit dev1 wheel was verified with these exact profiles on
-Windows Python 3.11.16 and 3.14.6.
+Windows Python 3.11.16 and 3.14.6. The immutable published dev2 wheel also
+passed [automated Windows 3.11/3.14 acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7434344203)
+with all seven profiles and 20 resources. Dev3 uses the same pinned
+public.3 acceptance procedure; confirm its own publication receipt.
 
 Download all seven ZIP/index pairs to a project directory using the release
 page (about 210 MB total); omit the optional QGIS companion unless needed.
@@ -106,6 +109,66 @@ the adopted EPSG:4283 metadata or resample the original grids.
 See [CLI assessment](CLI.md#public-profile-assessment).
 A verified data installation is not proof of site-specific applicability
 or engineering adoption.
+
+## GSAM supplement
+
+Public.3 does not contain all ordinary GSAM resources. The separately
+qualified `0.1.0-local.gsam.1` GSAM and vectors profiles remain usable
+in their authorised custody with the previously accepted exact GSAM wheel.
+[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) records the owner-confirmed broader-use disposition
+and the staged `0.1.0-public.4` supplement, not a replacement for public.3.
+The owner-local [staged inventory](https://github.com/Chain-Frost/pmp-datapack/pull/16#issuecomment-7434283295) contains two profiles
+(seven GSAM resources and three vectors resources). At staging these
+archives are not publicly downloadable; independent package review and
+owner-authorised publication are separate. Check the
+[Datapack releases page](https://github.com/Chain-Frost/pmp-datapack/releases)
+and [programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for the actual publication and exact
+Toolkit compatibility receipts before obtaining or using the supplement.
+Do not treat package admission or software publication as data availability.
+
+The staged public.4 package acceptance used the GSAM-capable Toolkit
+`0c388460ecba593a82e8d4e572b4062c52e27bbd` wheel
+(`0.1.0.dev2`, SHA-256 `abeb151041f41cfe516e37e562e20c12c57762945f3da5b4219e9997e8cab8d9`)
+on Windows CPython 3.11.16. This was an inventory/installation acceptance,
+not a new scientific replay. It is **not** the published dev2 wheel.
+For dev3, require a separate exact-wheel pairing receipt under #1.
+
+The staged pins below identify the candidate, not a claim of publication.
+Only use them after the independent package disposition confirms the
+identities and the selected wheel/profile combination is verified.
+For authorised local installation, obtain both ZIPs and both detached
+indices from the custodian; for public installation obtain them from the
+verified immutable release if published. Run the [public.3 installation
+example](#install-public3) in a separate directory, replacing only its
+version, pins, data root and output config as follows:
+
+```python
+version = "0.1.0-public.4"
+pins = {
+    "gsam": "c83985074ba2a3c78b90d83936d5c984e59de6e3bb90d1601723fa7ce145ccaa",
+    "vectors": "de39490b1c9cd21f7a7ec3e8e608784934b5c21931c9dc48c74d6f76d42e847b",
+}
+```
+
+Replace both occurrences of the data root `datapacks` with
+`datapacks-public4`, and the output filename `project.json` with
+`gsam-public4.json`. The filenames follow the same stem convention.
+The installer verifies archive and manifest identities from the pinned
+indices. Keep the resulting configuration separate from public.3 and
+local.gsam.1: never combine pack versions in one registry selection.
+
+```sh
+pmp-toolkit data verify --config gsam-public4.json
+pmp-toolkit data status --config gsam-public4.json
+pmp-toolkit data sources --config gsam-public4.json
+```
+
+Expect two profiles and ten resources. Confirm the installed hashes against
+the accepted package and pairing receipts. For an eligible ordinary
+preliminary calculation, follow [GSAM qualification](GSAM_QUALIFICATION.md)
+and [the explicit workflow](PRACTICAL_WORKFLOW.md). Supply independently
+reviewed duration-specific eligibility evidence and the chosen
+interpolation policy; installation alone is not scientific qualification.
 
 ## Release and source gates
 

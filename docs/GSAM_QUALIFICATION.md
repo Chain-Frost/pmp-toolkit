@@ -29,10 +29,17 @@ preliminary durations through 72 h, and Inland/Coastal NSW cases through
 The 1–40,000 km² range is an outer bound, not a universal eligibility rule.
 WA and other transition/overlap cases, final envelopes, GSDM anchors and
 12 h alternatives remain conditional; national automatic GSAM calculation
-is not qualified. No new commercial use or onward redistribution of the
-six additional GSAM resources has been admitted. Use the exact
-`0.1.0-local.gsam.1` profiles identified in the [Datapack ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md).
-These are separate from the public.3 data and pinned bounded dev2 release.
+is not qualified. The [4 December owner confirmation](https://github.com/Chain-Frost/pmp-toolkit/issues/3#issuecomment-7397083620)
+covers commercial use, adaptation and onward redistribution of the six
+exact additional prepared resources. This supersedes the prior rights
+hold without establishing a blanket publisher licence. The
+[Datapack ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
+pins the previously qualified `0.1.0-local.gsam.1` profiles.
+The staged public.4 supplement has separate manifests/indices; use
+[GSAM data availability and installation](DATAPACK.md#gsam-supplement)
+to establish reviewed package access and the exact compatible wheel.
+Neither public.3 alone nor the published bounded dev2 wheel provides
+ordinary GSAM.
 
 ## Operational interpretation
 
@@ -66,7 +73,9 @@ as the independent printed control.
 
 ## Running a local candidate
 
-Select an installed and pinned authorised-local profile. The
+Select the two installed and pinned GSAM/vectors profiles of one
+verified pack version, with authorised access and exact-wheel compatibility
+([data guide](DATAPACK.md#gsam-supplement)). The
 `calculate_candidate` API accepts an explicit annual GSAM request with
 a coastal or inland zone, standard durations and a
 `CandidateOptions.gsam_eligibility_reference` that identifies the

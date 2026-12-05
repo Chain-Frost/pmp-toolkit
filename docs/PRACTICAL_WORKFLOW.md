@@ -15,8 +15,8 @@ with `gis,reports` (and `models` for exports). Follow the
 [public.3 download/install/verify commands](DATAPACK.md#install-public3)
 to obtain `project.json`, `downloads/` and `datapacks/` in a clean project
 directory. Ordinary GSAM instead uses the separate
-[public.4 supplement](DATAPACK.md#gsam-supplement) when authorised assets
-are available. No source checkout or original reference files are needed.
+published [public.4 supplement](DATAPACK.md#gsam-supplement). No source
+checkout or original reference files are needed.
 
 The same configuration is used for every CLI command and Python call
 within its selected pack version. Its relative paths are resolved relative
@@ -493,9 +493,8 @@ Python compositions of those stages rather than a second monolithic CLI.
 The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is available
 in published dev3 with the separately reviewed public.4 profile pair.
 Complete the [separate public.4 installation](DATAPACK.md#gsam-supplement)
-using authorised assets before running these examples. The data publication
-gate is independent of exact-wheel compatibility. Do not change public.3
-pins or mix pack versions in one registry.
+using the published assets before running these examples. Do not change
+public.3 pins or mix pack versions in one registry.
 
 ### Ordinary GSAM candidate: source-area arithmetic control
 

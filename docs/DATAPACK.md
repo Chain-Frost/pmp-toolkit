@@ -113,15 +113,13 @@ The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issu
 profiles on Windows Python 3.11.16, including the 590 mm preliminary inland
 Victoria annual 24 h replay and missing-eligibility refusal (exit 2).
 
-**Public download gate:** package review and exact-wheel compatibility are
-complete; the accepted bytes are in owner custody pending separate authorised
-publication. Do not attempt public acquisition until the
-[Datapack releases page](https://github.com/Chain-Frost/pmp-datapack/releases)
-and [programme tracker](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
-confirm publication of the reviewed public.4 assets. Authorised users
-may instead obtain the exact accepted ZIPs and detached indices from the
-custodian. The older local.gsam.1 pairing remains a separate historical
-qualified selection; its dev2-labelled wheel is not the published dev2 wheel.
+**Published:** [Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) is an immutable prerelease
+(release ID `470579868`, tag at `d1d13e047577b34b5daa844518942746e1d55348`).
+The [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260) confirms all six public downloads matched the
+independently reviewed inventory and signed release statement. The seven GSAM
+and three vector resources are available using the permanent links below.
+The older local.gsam.1 pairing remains a separate historical qualified
+selection; its dev2-labelled wheel is not the published dev2 wheel.
 
 ### Install public.4
 
@@ -130,11 +128,9 @@ Save the unmodified [gsam-public4-project.json](../examples/gsam-public4-project
 the two independently reviewed indices and uses `datapacks-public4`.
 With dev3 installed, run in PowerShell from this project directory.
 
-Once the coordinator confirms the immutable public.4 release and matching
-inventory, run the following download commands. The versioned URL is
-conditional on that confirmation; it does not assert that the assets are
-already public. If using owner-supplied accepted assets, copy the two ZIPs
-and two indices to `downloads/` instead and skip this download block.
+Download the two ZIP/index pairs from the immutable release using the
+following commands. For an offline setup, copy the same verified ZIPs and
+indices to `downloads/` instead and skip this download block.
 
 ```powershell
 $ErrorActionPreference = "Stop"

@@ -15,9 +15,9 @@ acceptance with all seven public.3 profiles and 20 resources, and signed
 release verification. The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) records the separate public.4
 GSAM/vectors pairing on Windows Python 3.11.16: two profiles, ten resources,
 590 mm preliminary for the retained inland Victoria 24 h control, and
-missing-eligibility refusal (exit 2, no result). Public.4 availability
-requires separate authorised Datapack publication; consult the
-[data guide](DATAPACK.md#gsam-supplement). Neither release nor a completed
+missing-eligibility refusal (exit 2, no result). The separate
+[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) supplement is now an immutable public prerelease;
+see the [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260) and [data guide](DATAPACK.md#gsam-supplement). Neither release nor a completed
 calculation establishes engineering adoption.
 
 ## Historical baseline and scientific integration receipts
@@ -85,8 +85,8 @@ calculation establishes engineering adoption.
   the existing public baseline, not GSAM. The staged public.4 GSAM and
   vectors supplement passed [independent byte-level package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
   and its admission record was integrated at Datapack `d1d13e047577b34b5daa844518942746e1d55348`.
-  Exact dev3 wheel compatibility subsequently passed; public availability
-  remains a separate gate.
+  Exact dev3 wheel compatibility and separately authorised public
+  distribution subsequently passed.
   See [GSAM supplement](DATAPACK.md#gsam-supplement).
 
 ## Install the published preview
@@ -142,8 +142,8 @@ identical to the historical acceptance environment.
 
 Continue in the same project directory with
 [public.3 prepared profiles](DATAPACK.md#install-public3) and, for ordinary
-GSAM, the separate [public.4 selection](DATAPACK.md#gsam-supplement) when
-authorised assets are available. Neither original BoM data nor source
+GSAM, the separate published [public.4 selection](DATAPACK.md#gsam-supplement).
+Neither original BoM data nor source
 repositories are required by calculations. Software publication does not
 publish data.
 

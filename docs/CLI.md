@@ -12,7 +12,7 @@ PMP. See [status](STATUS.md) for the bounded scientific domain.
 Use the [public.3 installation procedure](DATAPACK.md#install-public3) for the
 actual seven published ZIP/index pairs and independently reviewed SHA-256 pins.
 Ordinary GSAM uses the separate [public.4 supplement](DATAPACK.md#gsam-supplement)
-with exact dev3 compatibility and authorised access; do not mix selections.
+with exact dev3 compatibility and a verified immutable release; do not mix selections.
 The generic syntax below uses placeholders for other explicitly reviewed profiles;
 do not derive trust from the downloaded index itself.
 

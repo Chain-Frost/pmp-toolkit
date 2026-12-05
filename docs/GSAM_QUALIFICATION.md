@@ -42,7 +42,7 @@ pins the previously qualified `0.1.0-local.gsam.1` profiles.
 The independently reviewed public.4 supplement has separate manifests/indices.
 The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) confirms compatibility with the published dev3 wheel.
 Use [GSAM data availability and installation](DATAPACK.md#gsam-supplement)
-for the separate publication/access gate and configuration.
+for the published supplement and separate pinned configuration.
 Neither public.3 alone nor the published bounded dev2 wheel provides
 ordinary GSAM.
 

@@ -7,8 +7,9 @@ the separate authorised-local profiles; see [#19](https://github.com/Chain-Frost
 and the [post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064).
 The [dev3/public.4 installed receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962)
 subsequently verifies the exact published wheel with the independently
-reviewed supplement. Public availability remains a separate data release
-gate; see [data guide](DATAPACK.md#gsam-supplement).
+reviewed supplement. Its separately authorised public release has passed
+[publication verification](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260);
+see [data guide](DATAPACK.md#gsam-supplement).
 Retain the original comparison criteria and discrepancies; the owner
 cancelled dedicated minor precision investigations. Conditional transition,
 envelope, anchor and 12-hour routes are outside this acceptance.

@@ -6,10 +6,11 @@ Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python AP
 is the immutable GSAM-capable software release. Follow the [verified wheel installation](docs/RELEASE.md#install-the-published-preview).
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
 supplies 20 accepted resources in seven profiles plus a QGIS companion for
-the bounded GSDM/GTSMR workflows. The separate public.4 GSAM supplement
-(two profiles, ten resources) has passed independent package review and
-exact dev3 wheel compatibility checks; public download availability is a
-separate gate. See [GSAM supplement availability and installation](docs/DATAPACK.md#gsam-supplement).
+the bounded GSDM/GTSMR workflows. The separately published
+[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) GSAM supplement
+(two profiles, ten resources) has passed independent package review, exact
+dev3 wheel compatibility and verified public distribution. See
+[GSAM supplement installation](docs/DATAPACK.md#gsam-supplement).
 No PyPI release. This independent project is not endorsed by the Bureau
 of Meteorology (BoM). Site-specific engineering review and adoption are required.
 

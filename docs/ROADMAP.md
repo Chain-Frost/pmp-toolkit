@@ -25,7 +25,7 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 | 14 | #16 | API, CLI and batch | 02–12 as relevant | Complete — bounded workflow; practical extension |
 | 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods | Complete — reporting |
 | 16 | #18 | Rainfall model exports | 10–12, 14 | Complete — consumer integration |
-| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Ordinary preliminary GSAM complete; public.4 package and dev3 pairing accepted; publication separate; conditional scientific extensions remain |
+| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Ordinary preliminary GSAM complete; public.4 published and dev3 pairing accepted; conditional scientific extensions remain |
 | 18 | #20 | Independent verification and release | Relevant admitted WPs | Complete — bounded acceptance and prereleases |
 | Future | #21 | Deferred backlog | Explicit promotion | Deferred |
 | Local | #22 | Settings and private source custody | Owner/local access | Complete — custody/admin |
@@ -37,7 +37,8 @@ data distribution are delivered. [Toolkit dev3](https://github.com/Chain-Frost/p
 is the current immutable software prerelease; the [public.3 data release](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
 remains unchanged. The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms public.3 installed acceptance
 and the separately qualified public.4 GSAM pairing. Public.4 data publication
-is a separate owner-authorised operation; see [data availability](DATAPACK.md#gsam-supplement).
+has separately completed; see [installation](DATAPACK.md#gsam-supplement)
+and the [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260).
 Future software candidates must preserve the accepted limits and identify
 exact source, distribution and compatible profiles. Do not hold them for
 separately qualified extensions or site-specific adoption. Follow the
@@ -79,8 +80,7 @@ The [owner-confirmed resource-specific broader-use disposition](https://github.c
 supersedes the prior authorised-local-only GSAM resource hold. Datapack #16
 integrated the independently reviewed public.4 GSAM/vectors package record.
 The published dev3 wheel and exact public.4 pairing passed acceptance
-(see [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962)). Public data publication remains separate from those
-completed gates. PMP5-A coordinates publication; PMP5-B documents the
+(see [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962)). PMP5-A completed the separate public data publication. PMP5-B documents the
 verified public.3 and separate public.4 installation and practical examples.
 No further scientific qualification is implied by this delivery.
 

@@ -25,8 +25,9 @@ not a blanket publisher licence or permission to distribute original media.
 [Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) records
 the separately reviewed public.4 supplement; its exact dev3 pairing passed
 [installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962).
-Public availability is a separate authorised release gate; see
-[installation and availability](DATAPACK.md#gsam-supplement). Private original
+The separately authorised public release has passed
+[publication verification](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260);
+see [installation](DATAPACK.md#gsam-supplement). Private original
 media and restricted evidence remain in authorised custody.
 
 ## Historical initial source register (bibliographic pointers, not data copies)

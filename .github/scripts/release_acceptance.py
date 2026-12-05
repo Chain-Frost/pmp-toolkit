@@ -582,8 +582,7 @@ def draft(root: Path) -> None:
     if event == "workflow_run":
         source = trusted_main_ci()
         require(
-            source["head_sha"] == os.environ["CANDIDATE_SHA"]
-            and str(source["id"]) == os.environ["BUILD_RUN_ID"],
+            source["head_sha"] == os.environ["CANDIDATE_SHA"] and str(source["id"]) == os.environ["BUILD_RUN_ID"],
             "Draft must use the triggering CI build",
         )
     else:
@@ -639,6 +638,9 @@ def draft(root: Path) -> None:
         not any(release["tag_name"] == tag for release in api(f"repos/{REPO}/releases?per_page=100")),
         "A release already exists for this tag; refuse to replace it",
     )
+    if event == "workflow_run" and api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"] != build["source_commit"]:
+        print("Superseded main CI; no draft.")
+        return
     notes = (
         f"Development preview for exact reviewed commit {build['source_commit']}.\n\n"
         f"Checked build: https://github.com/{REPO}/actions/runs/{build['build_run_id']}\n\n"

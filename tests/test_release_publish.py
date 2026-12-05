@@ -127,6 +127,45 @@ def test_missing_tag_immutability_fails_closed(publisher: Any, monkeypatch: pyte
         publisher.check_tag_policy()
 
 
+def test_main_advancing_during_acceptance_prevents_publication(
+    publisher: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = "a" * 40
+    version = "0.1.0.dev3"
+    for key, value in {
+        "RELEASE_VERSION": version,
+        "CANDIDATE_SHA": sha,
+        "BUILD_RUN_ID": "42",
+        "ARTIFACT_SHA256": "b" * 64,
+        "ACCEPTANCE_RUN_ID": "43",
+        "ACCEPTANCE_ARTIFACT_NAME": "pmp-release-acceptance-1",
+        "ACCEPTANCE_ARTIFACT_SHA256": "c" * 64,
+        "GITHUB_RUN_ID": "43",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(publisher, "checked_trigger", lambda: {"head_sha": sha, "id": 42})
+    monkeypatch.setattr(publisher, "read_acceptance", lambda *_: ({"version": version}, []))
+    monkeypatch.setattr(publisher, "release_for_tag", lambda _: {"draft": True})
+    monkeypatch.setattr(publisher, "verify_release", lambda *_: None)
+    monkeypatch.setattr(publisher, "download_and_verify", lambda *_: None)
+    monkeypatch.setattr(publisher, "exact_tag", lambda _: None)
+    monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
+
+    def api(endpoint: str) -> dict[str, Any]:
+        if endpoint.endswith(f"compare/{sha}...main"):
+            return {"status": "ahead"}
+        assert endpoint.endswith("git/ref/heads/main")
+        return {"object": {"sha": "d" * 40}}
+
+    def unexpected_mutation(*_: Any, **__: Any) -> None:
+        pytest.fail("Superseded run attempted to publish")
+
+    monkeypatch.setattr(publisher, "api", api)
+    monkeypatch.setattr(publisher.subprocess, "run", unexpected_mutation)
+    publisher.publish()
+    assert "Superseded main CI; no release." in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("mode", ["bootstrap", "new", "skip", "stale"])
 def test_select_only_verified_main_version(
     publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str

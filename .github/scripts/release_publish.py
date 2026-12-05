@@ -210,6 +210,9 @@ def publish() -> None:
         )
         require(build["version"] == version, "Accepted version differs")
         release = release_for_tag(tag)
+        if release is None and api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"] != source["head_sha"]:
+            print("Superseded main CI; no release.")
+            return
         require(release is not None, "No accepted draft")
         assert release is not None
         if version == bootstrap["version"]:
@@ -224,6 +227,9 @@ def publish() -> None:
             require(ref["type"] == "commit" and ref["sha"] == sha, "Existing tag points elsewhere")
         if release["draft"]:
             check_tag_policy()
+            if api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"] != source["head_sha"]:
+                print("Superseded main CI; no release.")
+                return
             # Publishing the existing draft creates its tag at target_commitish if absent.
             subprocess.run(
                 ["gh", "api", "--method", "PATCH", f"repos/{REPO}/releases/{release['id']}", "-F", "draft=false"],

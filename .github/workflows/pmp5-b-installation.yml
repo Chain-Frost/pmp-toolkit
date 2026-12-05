@@ -1,0 +1,148 @@
+name: PMP5-B exact-release installation examples
+
+on:
+  push:
+    branches: [validation/pmp5-b-dev3-install]
+    paths: ['.github/workflows/pmp5-b-installation.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.11"
+      - name: Extract exact documentation snippets into a fresh project
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import shutil
+          from pathlib import Path
+
+          project = Path(os.environ["RUNNER_TEMP"]) / "pmp5-b-project"
+          project.mkdir(exist_ok=False)
+
+          def extract(path, heading, language, names):
+              document = Path(path).read_text(encoding="utf-8")
+              level = len(heading.split(" ", 1)[0])
+              _, separator, tail = document.partition(heading + "\n")
+              if not separator:
+                  raise ValueError(f'Missing heading: {heading}')
+              end = re.search(r"^#{1," + str(level) + r"} ", tail, re.M)
+              section = tail if end is None else tail[:end.start()]
+              blocks = re.findall(r"^```" + language + r"\n(.*?)^```[ \t]*$", section, re.M | re.S)
+              if len(blocks) != len(names):
+                  raise ValueError(f'{heading}: expected {len(names)} {language} blocks, got {len(blocks)}')
+              for name, block in zip(names, blocks, strict=True):
+                  (project / name).write_text(block, encoding="utf-8")
+
+          extract("docs/RELEASE.md", "## Install the published preview", "powershell", ["wheel.ps1"])
+          extract("docs/DATAPACK.md", "## Install public.3", "powershell", ["public3.ps1", "source.ps1"])
+          extract("docs/PRACTICAL_WORKFLOW.md", "### Run a constructed GSDM polygon control", "python", ["make-control.py"])
+          extract("docs/PRACTICAL_WORKFLOW.md", "### Run a constructed GSDM polygon control", "powershell", ["gsdm.ps1", "gsdm-blocked.ps1"])
+          extract("docs/DATAPACK.md", "### Install public.4", "powershell", ["public4-download.ps1", "public4-install.ps1"])
+          extract("docs/PRACTICAL_WORKFLOW.md", "### Ordinary GSAM candidate: source-area arithmetic control", "python", ["make-gsam-request.py", "gsam-values.py"])
+          extract("docs/PRACTICAL_WORKFLOW.md", "### Ordinary GSAM candidate: source-area arithmetic control", "powershell", ["gsam.ps1", "gsam-blocked.ps1"])
+          shutil.copyfile("examples/gsam-public4-project.json", project / "gsam-public4-project.json")
+          shutil.copyfile("examples/public3-project.json", project / "expected-public3.json")
+          PY
+      - name: Execute the documented installation and public.3 controls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          Set-Location "$env:RUNNER_TEMP/pmp5-b-project"
+          . .\wheel.ps1
+          python -I -c "from importlib.metadata import version; assert version('pmp-toolkit') == '0.1.0.dev3'; print(version('pmp-toolkit'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed wheel identity check failed' }
+          . .\public3.ps1 | Out-File -Encoding utf8 public3-install.log
+          if ((Get-FileHash project.json).Hash -ne (Get-FileHash expected-public3.json).Hash) { throw 'Unexpected public.3 configuration' }
+          . .\source.ps1 | Out-File -Encoding utf8 public3-source.json
+          if ($LASTEXITCODE -ne 0) { throw 'Rule source lookup failed' }
+          function Check-Selection($config, $profileCount, $resourceCount, $output) {
+              pmp-toolkit data verify --config $config | Set-Content -Encoding utf8 $output
+              if ($LASTEXITCODE -ne 0) { throw 'Verification failed' }
+              $v = Get-Content $output -Raw | ConvertFrom-Json
+              $resources = @($v.profiles | ForEach-Object { $_.resources })
+              if ($v.status -ne 'verified' -or @($v.profiles).Count -ne $profileCount -or $resources.Count -ne $resourceCount) {
+                  throw 'Unexpected verified inventory'
+              }
+              Write-Host "Verified $profileCount profiles and $resourceCount resources"
+          }
+          Check-Selection project.json 7 20 public3-verified.json
+          python make-control.py
+          if ($LASTEXITCODE -ne 0) { throw 'Control generation failed' }
+          . .\gsdm.ps1 | Set-Content -Encoding utf8 gsdm-stdout.json
+          $result = Get-Content control-result.json -Raw | ConvertFrom-Json
+          $case = $result.payload.cases[0]
+          if ($case.applicability -ne 'applicable' -or $case.calculation -ne 'computed' -or $case.depths[0].preliminary_rounded_mm -ne 250 -or $null -ne $case.depths[0].adopted_mm) {
+              throw 'Unexpected GSDM control status or preliminary depth'
+          }
+          . .\gsdm-blocked.ps1 | Set-Content -Encoding utf8 gsdm-blocked.json
+          $blocked = (Get-Content gsdm-blocked.json -Raw | ConvertFrom-Json).run.result.cases[0]
+          if ($blocked.calculation -ne 'blocked' -or @($blocked.depths).Count -ne 0) { throw 'Missing input was not retained' }
+          python -I -c "from docx import Document; assert len(Document('control.docx').tables) > 0"
+          if ($LASTEXITCODE -ne 0) { throw 'DOCX readback failed' }
+          Write-Host 'Public.3 exact-release documentation controls passed'
+
+          # Public.4 publication is independent. Do not attempt an unconfirmed release download.
+          try {
+              $release4 = Invoke-RestMethod -Uri 'https://api.github.com/repos/Chain-Frost/pmp-datapack/releases/tags/v0.1.0-public.4'
+          } catch {
+              if ($_.Exception.Response.StatusCode -eq 404) {
+                  'public.4 publication not available; public.3 completed' | Set-Content public4-status.txt
+                  Write-Host 'Public.4 publication gate remains open'
+                  exit 0
+              }
+              throw
+          }
+          if ($release4.draft -or -not $release4.immutable) { throw 'Public.4 release is not immutable and published' }
+          $pins = @{
+              'pmp-datapack-0.1.0-public.4-gsam.index.json' = 'c83985074ba2a3c78b90d83936d5c984e59de6e3bb90d1601723fa7ce145ccaa'
+              'pmp-datapack-0.1.0-public.4-vectors.index.json' = 'de39490b1c9cd21f7a7ec3e8e608784934b5c21931c9dc48c74d6f76d42e847b'
+              'pmp-datapack-0.1.0-public.4-gsam.zip' = 'abc7c7f8b50e5a2099a0d87d81e814ead669eace7f162772b499d84586cd8292'
+              'pmp-datapack-0.1.0-public.4-vectors.zip' = 'e4cd272a5adde26326a347cedb27f025bd5c9c36c590ee245f05d07cce89f65c'
+              'reviewed-inventory.json' = 'cf5acda090fcddd22ad0e8eee19d03cda0e2c868922dff48b5765cd85a2fcfc7'
+          }
+          foreach ($name in $pins.Keys) {
+              $asset = @($release4.assets | Where-Object name -eq $name)
+              if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$($pins[$name])") { throw "Unexpected public.4 asset identity: $name" }
+          }
+          . .\public4-download.ps1
+          . .\public4-install.ps1 | Out-File -Encoding utf8 public4-install.log
+          Check-Selection gsam-public4-project.json 2 10 public4-verified.json
+          python make-gsam-request.py
+          if ($LASTEXITCODE -ne 0) { throw 'GSAM request creation failed' }
+          . .\gsam.ps1 | Set-Content -Encoding utf8 gsam-stdout.json
+          # The documented refusal is an expected nonzero native command.
+          . .\gsam-blocked.ps1 2>&1 | Out-File -Encoding utf8 gsam-blocked.log
+          python gsam-values.py | Set-Content -Encoding utf8 gsam-values.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Typed GSAM values failed' }
+          python -I -c "from docx import Document; assert len(Document('gsam-control.docx').tables) > 0"
+          if ($LASTEXITCODE -ne 0) { throw 'GSAM DOCX readback failed' }
+          'Public.4 exact-release documentation commands completed' | Set-Content public4-status.txt
+      - name: Retain constructed-control receipts only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pmp5-b-installation-receipts
+          path: |
+            ${{ runner.temp }}/pmp5-b-project/*-stdout.json
+            ${{ runner.temp }}/pmp5-b-project/*-verified.json
+            ${{ runner.temp }}/pmp5-b-project/*-blocked.*
+            ${{ runner.temp }}/pmp5-b-project/*-install.log
+            ${{ runner.temp }}/pmp5-b-project/*-status.txt
+            ${{ runner.temp }}/pmp5-b-project/gsam-values.txt
+            ${{ runner.temp }}/pmp5-b-project/control-result.json
+            ${{ runner.temp }}/pmp5-b-project/*control.docx
+          if-no-files-found: warn
+          retention-days: 30

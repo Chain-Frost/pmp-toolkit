@@ -11,6 +11,8 @@ PMP. See [status](STATUS.md) for the bounded scientific domain.
 
 Use the [public.3 installation procedure](DATAPACK.md#install-public3) for the
 actual seven published ZIP/index pairs and independently reviewed SHA-256 pins.
+Ordinary GSAM uses the separate [public.4 supplement](DATAPACK.md#gsam-supplement)
+with exact dev3 compatibility and a verified immutable release; do not mix selections.
 The generic syntax below uses placeholders for other explicitly reviewed profiles;
 do not derive trust from the downloaded index itself.
 
@@ -321,4 +323,4 @@ a partial or blocked case is not a silently substituted depth.
 Continue with explicitly selected envelopes, temporal/spatial rainfall,
 reports and [checked gross model exports](MODEL_EXPORTS.md). No automatic
 governing depth or site adoption. See the [practical integrated workflow](PRACTICAL_WORKFLOW.md)
-for the direct polygon API/CLI and separate authorised-local GSAM route.
+for the direct polygon API/CLI and separate evidence-bound GSAM route.

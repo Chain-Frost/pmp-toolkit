@@ -69,6 +69,10 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
         "samples": [1, 2, 3, 4],
         "signal": [2, 4, 6, 8],
     }
+    with registry.file_resource(DATASET, "synthetic.signal-v1", "json") as (path, item):
+        assert path == directory / "resources/signal.json"
+        assert item["format"] == "json"
+        assert read_json(path.read_bytes()) == {"samples": [1, 2, 3, 4], "signal": [2, 4, 6, 8]}
     reference = registry.reference(DATASET)
     metadata = registry.metadata(DATASET)
     metadata["source_ids"].clear()
@@ -113,8 +117,14 @@ def test_installed_parquet_resource(tmp_path: Path) -> None:
         assert resource_path == directory / item["path"]
         assert metadata["format"] == "parquet"
         assert "crs" not in metadata
+        assert "layer" not in metadata
+        metadata["source_ids"].clear()
         restored = pq.read_table(resource_path)  # pyright: ignore[reportUnknownMemberType]
-        assert restored.equals(table)
+        assert restored.equals(table, check_metadata=True)
+    assert registry.metadata(DATASET)["source_ids"] == ["synthetic.samples"]
+    with pytest.raises(MissingResource, match="Missing resource"):
+        with registry.file_resource("unknown", "synthetic.patterns-v1", "parquet"):
+            pytest.fail("A missing resource must not be yielded")
     with pytest.raises(IncompatibleResource):
         with registry.file_resource(DATASET, "unknown-v1", "parquet"):
             pytest.fail("An incompatible schema must not yield a resource")
@@ -125,6 +135,24 @@ def test_installed_parquet_resource(tmp_path: Path) -> None:
         with registry.file_resource(DATASET, "synthetic.patterns-v1", "parquet") as (resource_path, _):
             resource_path.write_bytes(b"tampered")
     assert (directory / item["path"]).read_bytes() == b"tampered"
+    with pytest.raises(PackError):
+        with registry.file_resource(DATASET, "synthetic.patterns-v1", "parquet"):
+            pytest.fail("A previously tampered resource must not be yielded")
+
+    item["path"] = "resources/patterns.json"
+    with pytest.raises(PackError, match="does not match the resource format"):
+        parse_manifest(json_bytes(manifest))
+    item["path"] = "resources/patterns.parquet"
+    item["layer"] = "invented"
+    with pytest.raises(PackError, match="Only a GeoPackage"):
+        parse_manifest(json_bytes(manifest))
+    del item["layer"]
+    item["format"] = "csv"
+    with pytest.raises(PackError, match="manifest v1"):
+        parse_manifest(json_bytes(manifest))
+    item.update(path="resources/patterns.tif", format="geotiff")
+    with pytest.raises(PackError, match="Missing CRS"):
+        parse_manifest(json_bytes(manifest))
 
 
 def test_schema_reuse_preserves_validation(
@@ -284,7 +312,11 @@ def test_selection(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     assert selected.packs == (first.pack, second.pack)
     with pytest.raises(AmbiguousResource, match="explicit profile"):
         selected.resolve(DATASET)
+    with pytest.raises(MissingResource, match="No selected profile"):
+        selected.resolve("unknown")
     assert selected.resolve(DATASET, pack=first.pack).pack == first.pack
+    with selected.resolve(DATASET, pack=first.pack).file_resource(DATASET, "synthetic.signal-v1", "json") as (path, _):
+        assert path == root / first.pack.pack_version / first.pack.profile / "resources/signal.json"
     explicit = RegistrySet.open_selected(
         root, trusted, requested=(second.pack,), configured=(first.pack,), allow_synthetic=True
     )

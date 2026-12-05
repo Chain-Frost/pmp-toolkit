@@ -25,21 +25,25 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 | 14 | #16 | API, CLI and batch | 02–12 as relevant | Complete — bounded workflow; practical extension |
 | 15 | #17 | Audit reports and GIS outputs | 12, 14 and relevant methods | Complete — reporting |
 | 16 | #18 | Rainfall model exports | 10–12, 14 | Complete — consumer integration |
-| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Ordinary preliminary GSAM complete — authorised-local; conditional transitions/envelopes and further admission remain |
+| 17 | #19 | GSAM qualification (extended coverage) | 01–05 | Ordinary preliminary GSAM complete; public.4 published and dev3 pairing accepted; conditional scientific extensions remain |
 | 18 | #20 | Independent verification and release | Relevant admitted WPs | Complete — bounded acceptance and prereleases |
 | Future | #21 | Deferred backlog | Explicit promotion | Deferred |
 | Local | #22 | Settings and private source custody | Owner/local access | Complete — custody/admin |
 
 ## Release boundaries
 
-The initial bounded GSDM/GTSMR implementation, scientific acceptance and
-public data distribution are delivered. [Toolkit dev1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev1)
-and [Datapack public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) are immutable prereleases;
-see [status](STATUS.md) and [release preparation](RELEASE.md).
-The next software candidate must preserve the accepted limits and identify
-its exact source, distribution and compatible profiles. Do not hold it for
-the separately qualified scientific extensions or for site-specific adoption.
-No version, tag, asset or PyPI publication without explicit owner approval.
+The bounded GSDM/GTSMR implementation, scientific acceptance and public.3
+data distribution are delivered. [Toolkit dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
+is the current immutable software prerelease; the [public.3 data release](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
+remains unchanged. The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms public.3 installed acceptance
+and the separately qualified public.4 GSAM pairing. Public.4 data publication
+has separately completed; see [installation](DATAPACK.md#gsam-supplement)
+and the [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260).
+Future software candidates must preserve the accepted limits and identify
+exact source, distribution and compatible profiles. Do not hold them for
+separately qualified extensions or site-specific adoption. Follow the
+owner-approved protected-main publication process in [RELEASE.md](RELEASE.md);
+PyPI and Datapack publication require separate owner approval.
 
 ## Next development tranche — PMP2
 
@@ -63,12 +67,22 @@ branches, PRs and dependencies rather than a second acceptance register.
 The [bounded integration and acceptance receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064)
 records merged Toolkit #68 and Datapack #15, final CI and distribution identity.
 PMP3-B/C/D are complete for ordinary evidence-bound preliminary GSAM.
-Retain #19 for conditional WA GSAM–GTSMR and other dual-method applications,
-final-envelope/anchor/12-hour routes and separate source-specific admission.
-The owner-cancelled minor precision investigations are not deferred work.
-The six new prepared GSAM resources remain authorised-local; no new
-commercial or onward-distribution admission is implied. The separately pinned
-GSDM/GTSMR dev2 candidate remains independent of this integration.
+Retain #19 for unresolved WA Inland GSAM numerical eligibility and other
+dual-method applications, final-envelope/anchor/12-hour routes and any
+new source-specific admission. The owner-cancelled minor precision
+investigations are not deferred work. The WA transition implementation
+(#76) preserves supported Coastal GTSMR and withholds Inland GSAM; no
+automatic national GSAM or unsupported final adoption.
+
+## PMP4/PMP5 delivery
+
+The [owner-confirmed resource-specific broader-use disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/3#issuecomment-7397083620)
+supersedes the prior authorised-local-only GSAM resource hold. Datapack #16
+integrated the independently reviewed public.4 GSAM/vectors package record.
+The published dev3 wheel and exact public.4 pairing passed acceptance
+(see [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962)). PMP5-A completed the separate public data publication. PMP5-B documents the
+verified public.3 and separate public.4 installation and practical examples.
+No further scientific qualification is implied by this delivery.
 
 ## Cross-repository ownership
 

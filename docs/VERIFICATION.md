@@ -2,9 +2,14 @@
 
 Bounded GSDM/GTSMR scientific and installed-wheel acceptance is complete for the published baseline; see [current capability status](STATUS.md) and the [#20 disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277935764). It does not establish site-specific engineering adoption. Retain prior evidence and independently qualify affected changes; do not repeat completed historical campaigns without a material reason. An independent reviewer must review exact commit, input domain, sources, code and reproducible evidence. Do not substitute agreement with the implementation for an independent reference.
 
-Ordinary evidence-bound preliminary GSAM is independently accepted for
+Ordinary evidence-bound preliminary GSAM was independently accepted for
 the separate authorised-local profiles; see [#19](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373)
 and the [post-merge receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7387629064).
+The [dev3/public.4 installed receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962)
+subsequently verifies the exact published wheel with the independently
+reviewed supplement. Its separately authorised public release has passed
+[publication verification](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260);
+see [data guide](DATAPACK.md#gsam-supplement).
 Retain the original comparison criteria and discrepancies; the owner
 cancelled dedicated minor precision investigations. Conditional transition,
 envelope, anchor and 12-hour routes are outside this acceptance.

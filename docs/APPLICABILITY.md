@@ -30,7 +30,10 @@ before a national assessment can be qualified. The bounded public.3 rule is now 
   Coastal and GSAM Inland. Use that later operational interpretation when
   the held vector edition and review establish its applicability; do not
   choose one by feature order. The NSW coastal transition combines GTSMR
-  Coastal and GSAM Coastal.
+  Coastal and GSAM Coastal. Ordinary GSAM qualification does not cover the
+  WA transition, including overlapping ordinary features. Interior and partial
+  WA overlaps remain uncertain under national GSAM rules. See the separate
+  [WA transition disposition](WA_TRANSITION.md).
 - September 2005 guidebook, Table 1.1 (p. 2) and Figure 1.2 (p. 3):
   ordinary GSAM annual domains span 1–40,000 km² with area-band, state and
   special-request restrictions; 12 h is an interpolation for areas below

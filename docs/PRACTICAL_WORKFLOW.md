@@ -439,10 +439,11 @@ Python compositions of those stages rather than a second monolithic CLI.
 ## GSAM ordinary preliminary extension (#19)
 
 The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is integrated
-in main for authorised-local use and remains separate from the bounded
-GSDM/GTSMR public.3 workflow.
-Use the authorised-local prepared GSAM profiles and their exact reviewed
-indices. Do not replace the existing public.3 index pins or infer resource
+in main and remains separate from the bounded GSDM/GTSMR public.3 workflow.
+Use a verified GSAM-capable wheel and the two reviewed prepared profiles
+of a single pack version, with authorised access and an accepted pairing.
+See [GSAM data availability](DATAPACK.md#gsam-supplement).
+Do not replace the existing public.3 index pins or infer resource
 compatibility from software version numbers.
 
 For a preliminary replay use the common assessment request with method
@@ -459,5 +460,8 @@ Use `--gsam-interpolation log-area` only when the reviewed source
 interpretation permits interpolation between adjacent available nodes;
 the default is exact. Calculation remains preliminary, not adopted PMP.
 The public.3 national rules do not qualify automatic ordinary GSAM
-or WA Inland transition calculation. See the qualification record
+or WA Inland transition calculation. For the explicit WA route, see
+[WA transition assessment](WA_TRANSITION.md): retain supported Coastal
+GTSMR and blocked Inland GSAM with separate pinned contexts, rather than
+inferring WA eligibility from ordinary rules. See the qualification record
 for the conditional envelope and design pattern routes.

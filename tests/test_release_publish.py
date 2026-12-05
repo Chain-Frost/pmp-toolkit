@@ -50,7 +50,9 @@ def test_verified_assets(publisher: Any, accepted: tuple[dict[str, Any], dict[st
     publisher.verify_release(release, build)
 
 
-@pytest.mark.parametrize("defect", ["wrong_target", "wrong_tag", "stable", "extra", "missing", "digest", "size", "state"])
+@pytest.mark.parametrize(
+    "defect", ["wrong_target", "wrong_tag", "stable", "extra", "missing", "digest", "size", "state"]
+)
 def test_refuse_changed_draft(publisher: Any, accepted: tuple[dict[str, Any], dict[str, Any]], defect: str) -> None:
     release, build = accepted
     if defect == "wrong_target":
@@ -123,7 +125,6 @@ def test_missing_tag_immutability_fails_closed(publisher: Any, monkeypatch: pyte
     monkeypatch.setattr(publisher, "api", api)
     with pytest.raises(RuntimeError, match="immutability"):
         publisher.check_tag_policy()
-
 
 
 @pytest.mark.parametrize("mode", ["bootstrap", "new", "skip", "stale"])

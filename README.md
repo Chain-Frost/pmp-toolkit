@@ -23,8 +23,8 @@ accepted evidence and remaining scientific limits.
 - ARR climate scenarios, auditable outputs, editable Word reports, GIS exports and gross rainfall model exports for PyRORB/RORB and TUFLOW.
 - Ordinary GSAM preliminary depths, explicit scoped applicability, annual design AVM,
   modified-TAF spatial distribution and gross exports have bounded acceptance
-  with the authorised-local profiles ([qualification and limits](docs/GSAM_QUALIFICATION.md)).
-  Independent case eligibility and compatible, verified GSAM data are required.
+  with the independently reviewed GSAM profiles ([qualification and limits](docs/GSAM_QUALIFICATION.md)).
+  Independent case eligibility and compatible, verified GSAM data with authorised access are required.
   Automatic national GSAM calculation, other transitions, final envelopes and
   12-hour alternatives remain unqualified or conditional.
 - [WA transition assessment](docs/WA_TRANSITION.md) retains supported Coastal

@@ -179,7 +179,18 @@ for identifier, (elevation, smooth, rough) in terrain.items():
 
 For long-duration tropical calculations use the native GTSMR route; GSDM
 terrain inputs are not required for this method. The rule mapping determines
-the candidate zone, not the user's desired zone.
+the candidate zone, not the user's desired zone. For an independently
+reviewed annual GTSMR polygon, the direct CLI is:
+
+```powershell
+pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --feature-id A --method gtsmr --season annual --duration-s 86400 --area-evidence "Project GIS revision 1" --result-json gtsmr-result.json --report-docx gtsmr.docx
+```
+
+Replace the example input paths, feature selection and evidence with your
+actual project records. Inspect the eligibility, calculation status and
+diagnostics; do not assume an arbitrary polygon is eligible. Exit 8 can
+retain a supported alternative alongside blocked cases. For the typed
+multi-duration API:
 
 ```python
 long_run = assess_polygon(

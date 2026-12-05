@@ -9,17 +9,25 @@ The [owner source-condition confirmation](https://github.com/Chain-Frost/pmp-too
 and [Datapack release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) supersede the initial prepared-resource
 holdbacks below for this exact selection. Source notices, original links and
 transformation records are distributed with the profiles. No general permission
-to redistribute original archives, new GSAM/DEM resources or other third-party
-material is implied. Consult the applicable notice for each resource and intended use.
+to redistribute original archives, unadmitted GSAM/DEM resources or other
+third-party material is implied. Consult the applicable notice for each resource and intended use.
 
 The separately integrated GSAM extension uses the unchanged sealed
 `0.1.0-local.gsam.1` GSAM and vectors profiles. The [Datapack admission ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
 and [independent disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373)
-record six newly prepared resources admitted for authorised-local verification
-and four reused public.3 resource records. Onward redistribution and commercial
-use of the six new resources are not established. The private original media,
-notices, examples and prepared profiles remain in authorised custody. No public
-GSAM data release is implied by the software merge.
+record the historical admission of six new prepared resources for
+authorised-local verification and four reused public.3 resources. The
+[4 December owner confirmation](https://github.com/Chain-Frost/pmp-toolkit/issues/3#issuecomment-7397083620)
+supersedes the earlier local-only rights hold for those six exact prepared
+resources, including commercial use, adaptation and onward redistribution
+subject to the applicable source conditions and delivered notices. This is
+not a blanket publisher licence or permission to distribute original media.
+[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) records
+the separately reviewed public.4 supplement; its exact dev3 pairing passed
+[installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962).
+Public availability is a separate authorised release gate; see
+[installation and availability](DATAPACK.md#gsam-supplement). Private original
+media and restricted evidence remain in authorised custody.
 
 ## Historical initial source register (bibliographic pointers, not data copies)
 | Source | Intended use | Initial disposition |

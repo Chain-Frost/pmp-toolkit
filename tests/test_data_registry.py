@@ -99,7 +99,7 @@ def test_installed_parquet_resource(tmp_path: Path) -> None:
     (staged / previous).unlink()
     item.update(path="resources/patterns.parquet", format="parquet", schema="synthetic.patterns-v1")
     path = staged / item["path"]
-    table = pa.table({"duration_minutes": [10], "increments_percent": [[40.0, 60.0]]})
+    table = pa.table({"duration_minutes": [10], "increments_percent": [[40.0, 60.0]]})  # pyright: ignore[reportUnknownMemberType]
     pq.write_table(table, path, compression="zstd")  # pyright: ignore[reportUnknownMemberType]
     manifest["files"][item["path"]] = file_digest(path)
     manifest_path.write_bytes(json_bytes(manifest))

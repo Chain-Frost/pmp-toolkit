@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / ".github" / "scripts"
 
 @pytest.fixture
 def publisher(monkeypatch: pytest.MonkeyPatch) -> Any:
-    monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.setattr(sys, "path", [str(SCRIPTS), *sys.path])
     return importlib.import_module("release_publish")
 
 
@@ -104,14 +105,22 @@ def test_trusted_event(publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path
 
 def test_exact_tag_ignores_prefix_matches(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     target = {"type": "commit", "sha": "a" * 40}
-    monkeypatch.setattr(publisher, "api", lambda _: [{"ref": "refs/tags/v0.1.0.dev20", "object": target}])
+    ref = {"ref": "refs/tags/v0.1.0.dev20", "object": target}
+
+    def api(_: str) -> list[dict[str, Any]]:
+        return [ref]
+
+    monkeypatch.setattr(publisher, "api", api)
     assert publisher.exact_tag("v0.1.0.dev2") is None
-    monkeypatch.setattr(publisher, "api", lambda _: [{"ref": "refs/tags/v0.1.0.dev2", "object": target}])
+    ref["ref"] = "refs/tags/v0.1.0.dev2"
     assert publisher.exact_tag("v0.1.0.dev2") == target
 
 
 def test_creation_restriction_fails_closed(publisher: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(publisher, "api", lambda _: [{"id": 28392532, "enforcement": "active"}])
+    def api(_: str) -> list[dict[str, str | int]]:
+        return [{"id": 28392532, "enforcement": "active"}]
+
+    monkeypatch.setattr(publisher, "api", api)
     with pytest.raises(RuntimeError, match="owner-only tag creation"):
         publisher.check_tag_policy()
 
@@ -143,12 +152,22 @@ def test_main_advancing_during_acceptance_prevents_publication(
         "GITHUB_RUN_ID": "43",
     }.items():
         monkeypatch.setenv(key, value)
+
+    def read_acceptance(*_: Any) -> tuple[dict[str, str], list[dict[str, Any]]]:
+        return {"version": version}, []
+
+    def release_for_tag(_: str) -> dict[str, bool]:
+        return {"draft": True}
+
+    def no_op(*_: Any) -> None:
+        pass
+
     monkeypatch.setattr(publisher, "checked_trigger", lambda: {"head_sha": sha, "id": 42})
-    monkeypatch.setattr(publisher, "read_acceptance", lambda *_: ({"version": version}, []))
-    monkeypatch.setattr(publisher, "release_for_tag", lambda _: {"draft": True})
-    monkeypatch.setattr(publisher, "verify_release", lambda *_: None)
-    monkeypatch.setattr(publisher, "download_and_verify", lambda *_: None)
-    monkeypatch.setattr(publisher, "exact_tag", lambda _: None)
+    monkeypatch.setattr(publisher, "read_acceptance", read_acceptance)
+    monkeypatch.setattr(publisher, "release_for_tag", release_for_tag)
+    monkeypatch.setattr(publisher, "verify_release", no_op)
+    monkeypatch.setattr(publisher, "download_and_verify", no_op)
+    monkeypatch.setattr(publisher, "exact_tag", no_op)
     monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
 
     def api(endpoint: str) -> dict[str, Any]:
@@ -177,7 +196,11 @@ def test_select_only_verified_main_version(
     monkeypatch.setattr(publisher, "ROOT", tmp_path)
     monkeypatch.setattr(publisher, "checked_trigger", lambda: {"head_sha": sha, "id": 42, "run_attempt": 1})
     calls: list[dict[str, str]] = []
-    monkeypatch.setattr(publisher, "outputs", lambda **values: calls.append(values))
+
+    def outputs(**values: str) -> None:
+        calls.append(values)
+
+    monkeypatch.setattr(publisher, "outputs", outputs)
 
     def api(endpoint: str) -> Any:
         if endpoint.endswith("git/ref/heads/main"):
@@ -209,9 +232,16 @@ def test_select_only_verified_main_version(
             "target_commitish": initial["candidate_sha"],
         }
     )
-    monkeypatch.setattr(publisher, "release_for_tag", lambda _: release)
     ref = {"type": "commit", "sha": initial["candidate_sha"]} if mode == "skip" else None
-    monkeypatch.setattr(publisher, "exact_tag", lambda _: ref)
+
+    def release_for_tag(_: str) -> dict[str, Any] | None:
+        return release
+
+    def exact_tag(_: str) -> dict[str, Any] | None:
+        return ref
+
+    monkeypatch.setattr(publisher, "release_for_tag", release_for_tag)
+    monkeypatch.setattr(publisher, "exact_tag", exact_tag)
     publisher.select()
     assert len(calls) == 1
     assert calls[0]["mode"] == ("skip" if mode == "stale" else mode)

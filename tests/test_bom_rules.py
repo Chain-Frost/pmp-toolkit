@@ -374,7 +374,8 @@ def test_partial_external_qualification(
     (unknown,) = evaluate_applicability(inland, Method.GSAM, ANNUAL, 259_200, rules.rules)
     assert unknown.applicability is Applicability.UNCERTAIN
     assert unknown.reason == "incomplete_source_coverage"
-    coastal_site = resolve_catchment(_site(142.3, -31.3, 0.5))
+    # Keep this ordinary-area exclusion control clear of the WA boundary at 142.8 E.
+    coastal_site = resolve_catchment(_site(142.25, -31.3, 0.5))
     assert coastal_site.area_km2 > 1000
     (excluded,) = evaluate_applicability(coastal_site, Method.GSAM, ANNUAL, 259_200, rules.rules)
     assert excluded.applicability is Applicability.NOT_APPLICABLE

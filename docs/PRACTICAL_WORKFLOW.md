@@ -45,9 +45,7 @@ ring = [
 polygon = {
     "type": "FeatureCollection",
     "crs": {"type": "name", "properties": {"name": "EPSG:4283"}},
-    "features": [
-        {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}
-    ],
+    "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}],
 }
 with Path("control.geojson").open("x", encoding="utf-8") as stream:
     json.dump(polygon, stream)

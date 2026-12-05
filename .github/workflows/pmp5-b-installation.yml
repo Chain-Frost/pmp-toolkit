@@ -65,7 +65,8 @@ jobs:
           python -I -c "from importlib.metadata import version; assert version('pmp-toolkit') == '0.1.0.dev3'; print(version('pmp-toolkit'))"
           if ($LASTEXITCODE -ne 0) { throw 'Installed wheel identity check failed' }
           . .\public3.ps1 | Out-File -Encoding utf8 public3-install.log
-          if ((Get-FileHash project.json).Hash -ne (Get-FileHash expected-public3.json).Hash) { throw 'Unexpected public.3 configuration' }
+          python -I -c "import json; from pathlib import Path; assert json.loads(Path('project.json').read_text(encoding='utf-8')) == json.loads(Path('expected-public3.json').read_text(encoding='utf-8'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected public.3 configuration' }
           . .\source.ps1 | Out-File -Encoding utf8 public3-source.json
           if ($LASTEXITCODE -ne 0) { throw 'Rule source lookup failed' }
           function Check-Selection($config, $profileCount, $resourceCount, $output) {

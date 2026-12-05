@@ -6,6 +6,8 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from pmp_toolkit.core.models import PackReference
@@ -84,6 +86,45 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
     (directory / "resources/signal.json").write_text("{}", encoding="utf-8")
     with pytest.raises(PackError):
         registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value)
+
+
+def test_installed_parquet_resource(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1", profile="temporal-patterns")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    previous = item["path"]
+    del manifest["files"][previous]
+    (staged / previous).unlink()
+    item.update(path="resources/patterns.parquet", format="parquet", schema="synthetic.patterns-v1")
+    path = staged / item["path"]
+    table = pa.table({"duration_minutes": [10], "increments_percent": [[40.0, 60.0]]})
+    pq.write_table(table, path, compression="zstd")  # pyright: ignore[reportUnknownMemberType]
+    manifest["files"][item["path"]] = file_digest(path)
+    manifest_path.write_bytes(json_bytes(manifest))
+    index, bundle = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    directory = install_pack(trusted, bundle, root)
+    registry = Registry(root, trusted, allow_synthetic=True)
+
+    with registry.file_resource(DATASET, "synthetic.patterns-v1", "parquet") as (resource_path, metadata):
+        assert resource_path == directory / item["path"]
+        assert metadata["format"] == "parquet"
+        assert "crs" not in metadata
+        restored = pq.read_table(resource_path)  # pyright: ignore[reportUnknownMemberType]
+        assert restored.equals(table)
+    with pytest.raises(IncompatibleResource):
+        with registry.file_resource(DATASET, "unknown-v1", "parquet"):
+            pytest.fail("An incompatible schema must not yield a resource")
+    with pytest.raises(IncompatibleResource):
+        with registry.file_resource(DATASET, "synthetic.patterns-v1", "json"):
+            pytest.fail("An incompatible format must not yield a resource")
+    with pytest.raises(PackError):
+        with registry.file_resource(DATASET, "synthetic.patterns-v1", "parquet") as (resource_path, _):
+            resource_path.write_bytes(b"tampered")
+    assert (directory / item["path"]).read_bytes() == b"tampered"
 
 
 def test_schema_reuse_preserves_validation(

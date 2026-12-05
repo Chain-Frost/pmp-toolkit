@@ -32,6 +32,31 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
+## Parquet resource transport
+
+The v1 transport additionally accepts `format: parquet` for prepared
+tabular resources. Such resources use `.parquet` paths and do not require a
+spatial CRS or GeoPackage layer. Existing JSON, GeoPackage and GeoTIFF
+profiles are unchanged. Older installers that predate this format reject
+Parquet profiles explicitly; select a compatible installer for those profiles.
+
+Consumers use the existing verified registry and an explicit payload schema:
+
+```python
+import pyarrow.parquet as pq
+
+with registry.file_resource(resource_id, schema_id, "parquet") as (path, metadata):
+    table = pq.read_table(path)
+```
+
+The context verifies the selected pack before and after access. PyArrow is
+the normal library for reading these tables and is used in the synthetic
+transport test. Transport itself does not decode the table or establish
+its scientific interpretation. An ARR temporal-pattern consumer must
+qualify its own grouping, event identity, selection and source-value
+semantics against the prepared profile. No new PMP rainfall calculation
+or implicit data lookup is introduced.
+
 ## Install public.3
 
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with

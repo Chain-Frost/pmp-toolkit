@@ -125,6 +125,28 @@ def write_checksums(stage: Path) -> None:
     (stage / "SHA256SUMS.txt").write_bytes("".join(lines).encode("ascii"))
 
 
+def trusted_main_ci() -> dict[str, Any]:
+    """Accept only a successful main-push CI event from this repository."""
+    require(
+        os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+        and os.environ.get("GITHUB_REPOSITORY") == REPO
+        and os.environ.get("GITHUB_REF") == "refs/heads/main",
+        "Automatic release requires a main workflow_run",
+    )
+    source = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))["workflow_run"]
+    require(
+        source["path"] == ".github/workflows/ci.yml"
+        and source["event"] == "push"
+        and source["head_branch"] == "main"
+        and source["head_repository"]["full_name"] == REPO
+        and source["status"] == "completed"
+        and source["conclusion"] == "success"
+        and bool(re.fullmatch(r"[0-9a-f]{40}", source["head_sha"])),
+        "Untrusted release trigger",
+    )
+    return source
+
+
 def prepare(root: Path) -> None:
     require(os.environ["GITHUB_REPOSITORY"] == REPO, "Wrong repository")
     sha = os.environ["CANDIDATE_SHA"]
@@ -145,6 +167,12 @@ def prepare(root: Path) -> None:
             and bool(re.fullmatch(r"[0-9]+", run_id))
             and bool(re.fullmatch(r"[0-9a-f]{64}", expected)),
             "Dispatch requires main, a run ID and a reviewed artifact digest",
+        )
+    if os.environ["GITHUB_EVENT_NAME"] == "workflow_run":
+        trigger = trusted_main_ci()
+        require(
+            trigger["head_sha"] == sha and str(trigger["id"]) == run_id,
+            "Automatic acceptance must use the triggering CI build",
         )
     source = api(f"repos/{REPO}/actions/runs/{run_id}")
     require(
@@ -482,27 +510,31 @@ def check(root: Path, minor: str) -> None:
     print(f"PASS Windows {platform.python_version()}: seven profiles, 20 resources, GSDM and blocked case")
 
 
-def draft(root: Path) -> None:
-    require(
-        os.environ["GITHUB_REPOSITORY"] == REPO
-        and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-        and os.environ["GITHUB_REF"] == "refs/heads/main",
-        "Draft creation requires explicit main dispatch",
-    )
+def read_acceptance(
+    root: Path,
+    run_id: str,
+    artifact_name: str,
+    candidate_sha: str,
+    build_run_id: str,
+    artifact_sha256: str,
+    acceptance_digest: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     root.mkdir()
-    run_id = os.environ["GITHUB_RUN_ID"]
-    attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     archive_path = root / "acceptance.zip"
-    artifact(run_id, f"pmp-release-acceptance-{attempt}", archive_path)
+    expected = acceptance_digest.removeprefix("sha256:")
+    require(bool(re.fullmatch(r"[0-9a-f]{64}", expected)), "Missing acceptance digest")
+    artifact(run_id, artifact_name, archive_path, expected)
     # Only read known, flat release files and the three acceptance receipts from the same successful job.
     with zipfile.ZipFile(archive_path) as archive:
         build = json.loads(archive.read("receipts/build.json"))
         require(
-            build["source_commit"] == os.environ["CANDIDATE_SHA"]
-            and str(build["build_run_id"]) == os.environ["BUILD_RUN_ID"]
-            and build["artifact_sha256"] == os.environ["ARTIFACT_SHA256"],
+            build["source_commit"] == candidate_sha
+            and str(build["build_run_id"]) == build_run_id
+            and build["artifact_sha256"] == artifact_sha256,
             "Acceptance does not match requested release",
         )
+        data = json.loads(archive.read("receipts/datapack.json"))
+        require(data["version"] == PACK and data["tag_commit"] == PACK_COMMIT, "Wrong accepted Datapack")
         accepted = []
         for minor in ("3.11", "3.14"):
             receipt = json.loads(archive.read(f"receipts/{minor}/acceptance.json"))
@@ -517,6 +549,17 @@ def draft(root: Path) -> None:
             accepted.append(receipt)
         stage = root / "stage"
         stage.mkdir()
+        version = build["version"]
+        names = {
+            "build-receipt.json",
+            "SHA256SUMS.txt",
+            f"pmp_toolkit-{version}-py3-none-any.whl",
+            f"pmp_toolkit-{version}.tar.gz",
+        }
+        require(
+            len(build["release_files"]) == 4 and {item["filename"] for item in build["release_files"]} == names,
+            "Unexpected release inventory",
+        )
         for record in build["release_files"]:
             name = record["filename"]
             require(
@@ -527,6 +570,35 @@ def draft(root: Path) -> None:
             (stage / name).write_bytes(archive.read(f"stage/{name}"))
             verify_file(stage / name, record["bytes"], record["sha256"])
     require(len(list(stage.iterdir())) == 4, "Expected four release files")
+    return build, accepted
+
+
+def draft(root: Path) -> None:
+    require(
+        os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main",
+        "Draft creation requires main",
+    )
+    event = os.environ["GITHUB_EVENT_NAME"]
+    if event == "workflow_run":
+        source = trusted_main_ci()
+        require(
+            source["head_sha"] == os.environ["CANDIDATE_SHA"]
+            and str(source["id"]) == os.environ["BUILD_RUN_ID"],
+            "Draft must use the triggering CI build",
+        )
+    else:
+        require(event == "workflow_dispatch", "Draft requires main dispatch or verified main CI")
+    run_id = os.environ["GITHUB_RUN_ID"]
+    build, accepted = read_acceptance(
+        root,
+        run_id,
+        os.environ["ACCEPTANCE_ARTIFACT_NAME"],
+        os.environ["CANDIDATE_SHA"],
+        os.environ["BUILD_RUN_ID"],
+        os.environ["ARTIFACT_SHA256"],
+        os.environ["ACCEPTANCE_ARTIFACT_SHA256"],
+    )
+    stage = root / "stage"
     report = [
         f"## Automated release acceptance — {build['version']}",
         "",
@@ -549,7 +621,7 @@ def draft(root: Path) -> None:
         )
     report.extend(["", "Verified release files (SHA-256):"])
     report.extend(f"- {item['filename']}: {item['sha256']}" for item in build["release_files"])
-    report.extend(["", "Publication remains an owner decision."])
+    report.extend(["", "Publication is separate from installed acceptance."])
     # Record the passing acceptance even if the optional draft step later fails.
     comment = json.loads(
         subprocess.check_output(

@@ -32,6 +32,41 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
+## Parquet resource transport
+
+**Post-dev3 development capability:** the immutable published Toolkit
+`v0.1.0.dev3` wheel does not support Parquet profiles. A compatible wheel
+built from the reviewed transport change is required; no new software or
+ARR data release is implied by this section.
+
+The v1 transport additionally accepts `format: parquet` for prepared
+tabular resources. Such resources use `.parquet` paths and do not require a
+spatial CRS or GeoPackage layer. Existing JSON, GeoPackage and GeoTIFF
+profiles are unchanged. Older installers that predate this format reject
+Parquet profiles explicitly; select a compatible installer for those profiles.
+
+Consumers use the existing verified registry and an explicit payload schema:
+
+```python
+import pyarrow.parquet as pq
+
+with registry.file_resource(resource_id, schema_id, "parquet") as (path, metadata):
+    table = pq.read_table(path)
+```
+
+Select the exact trusted profile first. With multiple selected profiles,
+use `RegistrySet.resolve(resource_id, pack=pack_reference)` where needed;
+missing resources raise `MissingResource`, duplicate matches raise
+`AmbiguousResource`, and a mismatched format or schema raises
+`IncompatibleResource`. Integrity failures raise `PackError`. The context
+verifies the selected pack before and after access. PyArrow is
+the normal library for reading these tables and is used in the synthetic
+transport test. Transport itself does not decode the table or establish
+its scientific interpretation. An ARR temporal-pattern consumer must
+qualify its own grouping, event identity, selection and source-value
+semantics against the prepared profile. No new PMP rainfall calculation
+or implicit data lookup is introduced.
+
 ## Install public.3
 
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with

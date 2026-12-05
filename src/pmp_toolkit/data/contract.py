@@ -298,10 +298,10 @@ def parse_manifest(data: bytes) -> Manifest:
         used_sources.update(sources)
 
         path, format_name = resource["path"], resource["format"]
-        suffix = {"json": ".json", "gpkg": ".gpkg", "geotiff": ".tif"}[format_name]
+        suffix = {"json": ".json", "gpkg": ".gpkg", "geotiff": ".tif", "parquet": ".parquet"}[format_name]
         if not path.startswith("resources/") or not path.endswith(suffix):
             raise PackError(f"Prepared file path does not match the resource format: {path}")
-        if format_name != "json" and "crs" not in resource:
+        if format_name in {"gpkg", "geotiff"} and "crs" not in resource:
             raise PackError(f"Missing CRS for {resource_id}")
         if (format_name == "gpkg") != ("layer" in resource):
             raise PackError(f"Only a GeoPackage resource must specify a layer: {resource_id}")

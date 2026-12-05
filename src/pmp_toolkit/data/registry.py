@@ -124,18 +124,29 @@ class Registry:
         return validate(read_json(self._read(item["path"])))
 
     @contextmanager
-    def spatial_resource(
+    def file_resource(
         self, resource_id: str, schema: str, format_name: str
     ) -> Generator[tuple[Path, Resource], None, None]:
-        """Yield a verified local file with checks before and after use."""
+        """Yield an explicitly selected, verified local resource file."""
         item = self._resource(resource_id)
         if item["format"] != format_name or item["schema"] != schema:
-            raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
+            raise IncompatibleResource(f"Incompatible file resource: {resource_id}")
         self.verify()
         try:
             yield self._directory / item["path"], deepcopy(item)
         finally:
             self.verify()
+
+    @contextmanager
+    def spatial_resource(
+        self, resource_id: str, schema: str, format_name: str
+    ) -> Generator[tuple[Path, Resource], None, None]:
+        """Yield a verified spatial file; retain the existing spatial API."""
+        item = self._resource(resource_id)
+        if item["format"] != format_name or item["schema"] != schema:
+            raise IncompatibleResource(f"Incompatible spatial resource: {resource_id}")
+        with self.file_resource(resource_id, schema, format_name) as selected:
+            yield selected
 
 
 class RegistrySet:

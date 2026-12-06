@@ -1,3 +1,3 @@
-[submodule "vendor/pmp-datapack"]
-	path = vendor/pmp-datapack
-	url = https://github.com/Chain-Frost/pmp-datapack.git
+[submodule "vendor/hydrology-datapack"]
+	path = vendor/hydrology-datapack
+	url = https://github.com/Chain-Frost/hydrology-datapack.git

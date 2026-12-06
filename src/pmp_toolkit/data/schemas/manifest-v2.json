@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Chain-Frost/pmp-datapack/main/schemas/manifest-v1.json",
-  "title": "PMP Datapack manifest v1",
+  "$id": "https://raw.githubusercontent.com/Chain-Frost/hydrology-datapack/main/schemas/manifest-v2.json",
+  "title": "Hydrology Datapack manifest v2",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "pack_version": {
       "type": "string",
@@ -203,7 +203,8 @@
             "enum": [
               "json",
               "gpkg",
-              "geotiff"
+              "geotiff",
+              "parquet"
             ]
           },
           "layer": {

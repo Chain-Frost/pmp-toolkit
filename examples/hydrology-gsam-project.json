@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "data_root": "datapacks-cutover.gsam.1",
+  "indices": [
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.gsam.1-gsam.index.json",
+      "sha256": "a8da3242bebc41b3eeb65a4ad22f05934c889d0f0564bdf46a206c057f4cc235"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.gsam.1-vectors.index.json",
+      "sha256": "eb384fd63ef7c8e6e9cd1bcbb7214c12c12ca662341cb4297c98076c9cceab9f"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 """Runtime validation adapted from PMP Datapack (modified for Toolkit)."""
 
-# Sustainable Use License 1.0; upstream Chain-Frost/pmp-datapack
+# Sustainable Use License 1.0; upstream Chain-Frost/hydrology-datapack
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
@@ -189,7 +189,7 @@ def _validated_schema(data: bytes) -> dict[str, object]:
 
 def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     value = read_json(data)
-    schema = _validated_schema((SCHEMAS / f"{kind}-v1.json").read_bytes())
+    schema = _validated_schema((SCHEMAS / f"{kind}-v2.json").read_bytes())
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     # The jsonschema stubs incompletely type these two runtime interfaces.
     # Preserve jsonschema.validate's diagnostic selection.
@@ -203,12 +203,12 @@ def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     )
     error = select_error(iter_errors(value))
     if error is not None:
-        raise PackError(f"{kind} v1 at {error.json_path}: {error.message}") from error
+        raise PackError(f"{kind} v2 at {error.json_path}: {error.message}") from error
     return value
 
 
 def asset_name(version: str, profile: str) -> str:
-    return f"pmp-datapack-{version}-{profile}.zip"
+    return f"hydrology-datapack-{version}-{profile}.zip"
 
 
 def _check_profile(profile: str) -> None:
@@ -298,10 +298,10 @@ def parse_manifest(data: bytes) -> Manifest:
         used_sources.update(sources)
 
         path, format_name = resource["path"], resource["format"]
-        suffix = {"json": ".json", "gpkg": ".gpkg", "geotiff": ".tif"}[format_name]
+        suffix = {"json": ".json", "gpkg": ".gpkg", "geotiff": ".tif", "parquet": ".parquet"}[format_name]
         if not path.startswith("resources/") or not path.endswith(suffix):
             raise PackError(f"Prepared file path does not match the resource format: {path}")
-        if format_name != "json" and "crs" not in resource:
+        if format_name in {"gpkg", "geotiff"} and "crs" not in resource:
             raise PackError(f"Missing CRS for {resource_id}")
         if (format_name == "gpkg") != ("layer" in resource):
             raise PackError(f"Only a GeoPackage resource must specify a layer: {resource_id}")

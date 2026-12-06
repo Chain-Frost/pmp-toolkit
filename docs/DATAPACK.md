@@ -1,24 +1,24 @@
 # Prepared data distribution
 
-[Chain-Frost/pmp-datapack](https://github.com/Chain-Frost/pmp-datapack) is the canonical repository for prepared Australian PMP reference resources. Datapack versions are independent of Toolkit versions. Datapack owns canonical preparation, verification and release packaging. Toolkit owns the registry, installer and public API/CLI under [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) and [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16).
+[Chain-Frost/hydrology-datapack](https://github.com/Chain-Frost/hydrology-datapack) is the canonical repository for prepared Australian hydrological reference data, including BoM PMP, ARR and qualified GIS resources. Datapack versions are independent of Toolkit versions. Datapack owns canonical preparation, verification and release packaging. Toolkit owns the registry, installer and public API/CLI under [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) and [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16).
 
 Small admitted tables and compact GIS assets live in ordinary Git in Datapack. Large prepared rasters and versioned profile bundles use GitHub Releases. A small resource bundled with Toolkit must come from one pinned Datapack version with reproducible hash verification. Keep original BoM PDFs, workbooks, grids, shapefiles and archives in authorised reference storage, unchanged. A user needs the installed library and the appropriate prepared resources. Calculations use prepared resources offline.
 
 ## Optional development submodule
 
-`vendor/pmp-datapack` is a Git submodule pointing to a reviewed Datapack commit, not a vendored snapshot, install location or Python dependency. Initialize it on demand:
+`vendor/hydrology-datapack` is a Git submodule pointing to a reviewed Datapack commit, not a vendored snapshot, install location or Python dependency. Initialize it on demand:
 
 ```sh
-git submodule update --init vendor/pmp-datapack
+git submodule update --init vendor/hydrology-datapack
 ```
 
-For a new clone, use `git clone --recurse-submodules https://github.com/Chain-Frost/pmp-toolkit.git` if both source repositories are wanted. Existing developers can browse both repositories in VS Code after initialization. Datapack changes are committed and pushed in that repository, not to the Toolkit parent; the parent records only the gitlink. The initial pin is the accepted Datapack main commit `11eff8525f2a8155e0a1ddb9735c280598dd0d1e` (through PR #8), not any draft conversion or distribution branch. Future Datapack merges do not move this pin automatically. To deliberately advance the pin after the relevant Datapack review, fetch the child repository, check out the exact intended commit, and stage `vendor/pmp-datapack` in Toolkit. Do not use an automatically moving branch as a calculation input.
+For a new clone, use `git clone --recurse-submodules https://github.com/Chain-Frost/pmp-toolkit.git` if both source repositories are wanted. Existing developers can browse both repositories in VS Code after initialization. Datapack changes are committed and pushed in that repository, not to the Toolkit parent; the parent records only the gitlink. The initial pin is the accepted Datapack main commit `11eff8525f2a8155e0a1ddb9735c280598dd0d1e` (through PR #8), not any draft conversion or distribution branch. Future Datapack merges do not move this pin automatically. To deliberately advance the pin after the relevant Datapack review, fetch the child repository, check out the exact intended commit, and stage `vendor/hydrology-datapack` in Toolkit. Do not use an automatically moving branch as a calculation input.
 
 The optional checkout is development-only. Normal Toolkit CI need not initialize it, and Ruff excludes its contents from parent-repository discovery. Pyright and pytest retain their existing Toolkit paths; wheel and sdist use explicit allowlists. The submodule is not consulted by calculations or the runtime installer. Prepared raster release assets are not fetched by Git submodule initialization and remain separately installed using pinned manifest/index hashes. Keep all original and unadmitted source files outside the public repositories, including any locally ignored Datapack working directories.
 
 ## Installation and replay
 
-A v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
+A v2 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
 
 Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) implements
 explicit install from an exact version-pinned prepared artifact, verification
@@ -32,12 +32,73 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
+## Install the Hydrology Datapack v2 candidates
+
+The cutover candidates use separate selections for the
+[seven-profile PMP baseline](../examples/hydrology-baseline-project.json)
+and the [GSAM supplement](../examples/hydrology-gsam-project.json).
+Use one configuration at a time. These configs pin the locally staged
+`0.1.0-cutover.1` and `0.1.0-cutover.gsam.1` ZIP/index pairs respectively.
+See [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20)
+for the cutover receipt and release status.
+
+With the v2 Toolkit wheel installed, save the selected configuration as
+`project.json`. Copy the matching `hydrology-datapack-*.zip` and
+`hydrology-datapack-*.index.json` files into `downloads/` beside it.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$config = Get-Content project.json -Raw | ConvertFrom-Json
+foreach ($index in $config.indices) {
+    $archive = $index.path -replace '\.index\.json$', '.zip'
+    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
+    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
+}
+pmp-toolkit data verify --config project.json
+if ($LASTEXITCODE -ne 0) { throw "Datapack verification failed" }
+```
+
+## Parquet resource transport
+
+**Post-dev3 development capability:** the immutable published Toolkit
+`v0.1.0.dev3` wheel does not support Parquet profiles. A compatible wheel
+built from the reviewed transport change is required; no new software or
+ARR data release is implied by this section.
+
+The v2 transport accepts `format: parquet` for prepared
+tabular resources. Such resources use `.parquet` paths and do not require a
+spatial CRS or GeoPackage layer. Existing JSON, GeoPackage and GeoTIFF
+profiles are unchanged. Older installers that predate this format reject
+Parquet profiles explicitly; select a compatible installer for those profiles.
+
+Consumers use the existing verified registry and an explicit payload schema:
+
+```python
+import pyarrow.parquet as pq
+
+with registry.file_resource(resource_id, schema_id, "parquet") as (path, metadata):
+    table = pq.read_table(path)
+```
+
+Select the exact trusted profile first. With multiple selected profiles,
+use `RegistrySet.resolve(resource_id, pack=pack_reference)` where needed;
+missing resources raise `MissingResource`, duplicate matches raise
+`AmbiguousResource`, and a mismatched format or schema raises
+`IncompatibleResource`. Integrity failures raise `PackError`. The context
+verifies the selected pack before and after access. PyArrow is
+the normal library for reading these tables and is used in the synthetic
+transport test. Transport itself does not decode the table or establish
+its scientific interpretation. An ARR temporal-pattern consumer must
+qualify its own grouping, event identity, selection and source-value
+semantics against the prepared profile. No new PMP rainfall calculation
+or implicit data lookup is introduced.
+
 ## Install public.3
 
-[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
+[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
 20 admitted resources across seven profiles. It also contains a separate
 QGIS companion, a reviewed inventory and SHA256SUMS.txt. The [independent
-release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) pins the seven index digests below
+release receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/11#issuecomment-7296341904) pins the seven index digests below
 after draft re-download/rehash. The digests match the published asset metadata.
 Trust the reviewed receipt, not a checksum computed from an untrusted download.
 The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms the published dev3 wheel passed
@@ -55,7 +116,7 @@ $ErrorActionPreference = "Stop"
 $example = "https://raw.githubusercontent.com/Chain-Frost/pmp-toolkit/v0.1.0.dev3/examples/public3-project.json"
 Invoke-WebRequest -Uri $example -OutFile project.json
 New-Item -ItemType Directory -Force downloads | Out-Null
-$release = "https://github.com/Chain-Frost/pmp-datapack/releases/download/v0.1.0-public.3"
+$release = "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v0.1.0-public.3"
 $config = Get-Content project.json -Raw | ConvertFrom-Json
 foreach ($index in $config.indices) {
     $archive = $index.path -replace '\.index\.json$', '.zip'
@@ -103,9 +164,9 @@ version per registry selection; the same project can hold both configurations
 and data roots, but never combine public.3, public.4 or local.gsam.1 indices
 in one `RegistrySet`.
 
-[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) was integrated at
+[Datapack #16](https://github.com/Chain-Frost/hydrology-datapack/pull/16) was integrated at
 `d1d13e047577b34b5daa844518942746e1d55348` with the owner-confirmed
-resource-specific broader-use disposition. The [independent package review](https://github.com/Chain-Frost/pmp-datapack/pull/16#pullrequestreview-6203205140)
+resource-specific broader-use disposition. The [independent package review](https://github.com/Chain-Frost/hydrology-datapack/pull/16#pullrequestreview-6203205140)
 passed for 21 manifest-listed files, all ten resource identities and
 delivered notices. The reviewed inventory SHA-256 is
 `cf5acda090fcddd22ad0e8eee19d03cda0e2c868922dff48b5765cd85a2fcfc7`.
@@ -113,7 +174,7 @@ The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issu
 profiles on Windows Python 3.11.16, including the 590 mm preliminary inland
 Victoria annual 24 h replay and missing-eligibility refusal (exit 2).
 
-**Published:** [Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) is an immutable prerelease
+**Published:** [Datapack v0.1.0-public.4](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.4) is an immutable prerelease
 (release ID `470579868`, tag at `d1d13e047577b34b5daa844518942746e1d55348`).
 The [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260) confirms all six public downloads matched the
 independently reviewed inventory and signed release statement. The seven GSAM
@@ -136,7 +197,7 @@ indices to `downloads/` instead and skip this download block.
 $ErrorActionPreference = "Stop"
 $config = Get-Content gsam-public4-project.json -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force downloads | Out-Null
-$release = "https://github.com/Chain-Frost/pmp-datapack/releases/download/v0.1.0-public.4"
+$release = "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v0.1.0-public.4"
 foreach ($index in $config.indices) {
     $archive = $index.path -replace '\.index\.json$', '.zip'
     foreach ($path in @($index.path, $archive)) {
@@ -176,7 +237,7 @@ Public.3 completes the item-specific admission and distribution scope
 ([#3](https://github.com/Chain-Frost/pmp-toolkit/issues/3),
 [#20](https://github.com/Chain-Frost/pmp-toolkit/issues/20),
 [#28](https://github.com/Chain-Frost/pmp-toolkit/issues/28),
-[Datapack #11](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904)). Preserve each profile's original copyright,
+[Datapack #11](https://github.com/Chain-Frost/hydrology-datapack/issues/11#issuecomment-7296341904)). Preserve each profile's original copyright,
 permission, licence, disclaimer, official source link and transformation
 record. Do not treat the software licence or the completed selection as a
 blanket grant for new data. New releases require separate review and explicit

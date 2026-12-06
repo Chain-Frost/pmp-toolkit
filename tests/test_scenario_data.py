@@ -191,6 +191,8 @@ def test_scenario_cli_projection_and_manual_replay(
     path = tmp_path / "historical.json"
     document = result_to_json(historical).encode()
     path.write_bytes(document)
+    (index_path,) = tmp_path.glob("*.index.json")
+    index_name = index_path.name
     config = tmp_path / "project.json"
     config.write_bytes(
         json_bytes(
@@ -199,7 +201,7 @@ def test_scenario_cli_projection_and_manual_replay(
                 "data_root": "installed",
                 "indices": [
                     {
-                        "path": "pack.index.json",
+                        "path": index_name,
                         "sha256": scenario_registry.trusted_index_sha256,
                     }
                 ],

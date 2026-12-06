@@ -4,10 +4,10 @@ Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python AP
 
 **Published development preview:** [Toolkit v0.1.0.dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
 is the immutable GSAM-capable software release. Follow the [verified wheel installation](docs/RELEASE.md#install-the-published-preview).
-[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
+[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3)
 supplies 20 accepted resources in seven profiles plus a QGIS companion for
 the bounded GSDM/GTSMR workflows. The separately published
-[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) GSAM supplement
+[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.4) GSAM supplement
 (two profiles, ten resources) has passed independent package review, exact
 dev3 wheel compatibility and verified public distribution. See
 [GSAM supplement installation](docs/DATAPACK.md#gsam-supplement).
@@ -91,4 +91,4 @@ Use prepared JSON, GeoPackage and lossless GeoTIFF resources offline; preserve
 original source bytes separately in authorised storage. No Git LFS or duplicate
 canonical dataset without approval. See [source admission](docs/SOURCES.md) and
 [resource specification](docs/DATA_RESOURCES.md). The optional development-only
-submodule at `vendor/pmp-datapack` is not a runtime dependency.
+submodule at `vendor/hydrology-datapack` is not a runtime dependency.

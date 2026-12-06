@@ -20,3 +20,20 @@ def test_public_example_configurations() -> None:
     assert gsam.sha256 == "c83985074ba2a3c78b90d83936d5c984e59de6e3bb90d1601723fa7ce145ccaa"
     assert vectors.path == examples / "downloads/pmp-datapack-0.1.0-public.4-vectors.index.json"
     assert vectors.sha256 == "de39490b1c9cd21f7a7ec3e8e608784934b5c21931c9dc48c74d6f76d42e847b"
+
+
+def test_v2_example_configurations() -> None:
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    selections = {
+        "hydrology-baseline-project.json": (
+            "0.1.0-cutover.1",
+            {"climate-projection", "climate-rate", "gsdm-seasonal", "gsdm", "gtsmr", "spatial", "vectors"},
+        ),
+        "hydrology-gsam-project.json": ("0.1.0-cutover.gsam.1", {"gsam", "vectors"}),
+    }
+    for example, (pack, profiles) in selections.items():
+        config = read_project_config(examples / example)
+        assert config.root == examples / f"datapacks-{pack.removeprefix('0.1.0-')}"
+        assert {pin.path for pin in config.indices} == {
+            examples / "downloads" / f"hydrology-datapack-{pack}-{profile}.index.json" for profile in profiles
+        }

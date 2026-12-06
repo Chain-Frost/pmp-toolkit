@@ -1,6 +1,6 @@
 """Pinned offline installation, adapted from the Datapack reference harness (modified)."""
 
-# Sustainable Use License 1.0; upstream Chain-Frost/pmp-datapack
+# Sustainable Use License 1.0; upstream Chain-Frost/hydrology-datapack
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib

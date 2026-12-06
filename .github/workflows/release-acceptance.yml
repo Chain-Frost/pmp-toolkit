@@ -38,11 +38,6 @@ on:
         description: Stage an unpublished GitHub prerelease draft after acceptance
         type: boolean
         default: false
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/release-acceptance.yml
-      - .github/scripts/release_acceptance.py
 
 permissions:
   contents: read
@@ -54,8 +49,8 @@ concurrency:
 
 jobs:
   acceptance:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
-    name: Public.3 installed release acceptance (Windows 3.11 and 3.14)
+    if: github.ref == 'refs/heads/main'
+    name: Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)
     runs-on: windows-latest
     timeout-minutes: 20
     outputs:
@@ -72,7 +67,7 @@ jobs:
       - name: Retrieve exact checked software and immutable data
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.event.pull_request.base.sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
         run: python .github/scripts/release_acceptance.py prepare release-work

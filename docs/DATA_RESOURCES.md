@@ -7,7 +7,7 @@ Status: design only. Owner decision: convert ALL required BoM reference inputs o
 The separate datapack project (#28) is the canonical data authority. The following is a proposed repository and artifact layout, subject to the shared schema/provider contract in #4/#6.
 
 ```text
-pmp-datapack/
+hydrology-datapack/
   manifest.json
   THIRD_PARTY_NOTICES.md
   notices/

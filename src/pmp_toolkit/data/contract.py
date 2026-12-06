@@ -1,6 +1,6 @@
 """Runtime validation adapted from PMP Datapack (modified for Toolkit)."""
 
-# Sustainable Use License 1.0; upstream Chain-Frost/pmp-datapack
+# Sustainable Use License 1.0; upstream Chain-Frost/hydrology-datapack
 # pinned at 4de631314ec515c3733cfed66097c3d85192378a.
 
 import hashlib
@@ -179,7 +179,7 @@ def read_limited(path: Path, limit: int) -> bytes:
     return data
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=2)
 def _validated_schema(data: bytes) -> dict[str, object]:
     """Reuse only the parsed, meta-validated bundled schema, not pack validation."""
     schema = cast(dict[str, object], read_json(data))
@@ -189,12 +189,7 @@ def _validated_schema(data: bytes) -> dict[str, object]:
 
 def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     value = read_json(data)
-    if not isinstance(value, dict):
-        raise PackError(f"Expected a JSON object for {kind}")
-    generation = cast(dict[str, object], value).get("schema_version")
-    if type(generation) is not int or generation not in (1, 2):
-        raise PackError("Unsupported schema_version: expected integer 1 or 2")
-    schema = _validated_schema((SCHEMAS / f"{kind}-v{generation}.json").read_bytes())
+    schema = _validated_schema((SCHEMAS / f"{kind}-v2.json").read_bytes())
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     # The jsonschema stubs incompletely type these two runtime interfaces.
     # Preserve jsonschema.validate's diagnostic selection.
@@ -208,16 +203,12 @@ def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
     )
     error = select_error(iter_errors(value))
     if error is not None:
-        raise PackError(f"{kind} v{generation} at {error.json_path}: {error.message}") from error
+        raise PackError(f"{kind} v2 at {error.json_path}: {error.message}") from error
     return value
 
 
-def asset_name(version: str, profile: str, *, schema_version: int = 1) -> str:
-    """Return the exact archive name for the selected transport generation."""
-    if type(schema_version) is not int or schema_version not in (1, 2):
-        raise PackError("Unsupported schema_version: expected integer 1 or 2")
-    prefix = "pmp-datapack" if schema_version == 1 else "hydrology-datapack"
-    return f"{prefix}-{version}-{profile}.zip"
+def asset_name(version: str, profile: str) -> str:
+    return f"hydrology-datapack-{version}-{profile}.zip"
 
 
 def _check_profile(profile: str) -> None:
@@ -238,9 +229,7 @@ def parse_index(data: bytes) -> Index:
     _check_integer(index["asset"]["bytes"], "archive byte count")
     if not 0 < index["asset"]["bytes"] <= MAX_ASSET:
         raise PackError("Invalid pinned archive size")
-    if index["asset"]["name"] != asset_name(
-        index["pack_version"], index["profile"], schema_version=index["schema_version"]
-    ):
+    if index["asset"]["name"] != asset_name(index["pack_version"], index["profile"]):
         raise PackError("Asset name does not match the pinned version and profile")
     return index
 

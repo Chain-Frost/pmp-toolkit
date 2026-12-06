@@ -57,8 +57,6 @@ PACKAGE_FILES = {
     "data/config.py",
     "data/vector.py",
     "data/raster.py",
-    "data/schemas/index-v1.json",
-    "data/schemas/manifest-v1.json",
     "data/schemas/index-v2.json",
     "data/schemas/manifest-v2.json",
 }
@@ -137,8 +135,6 @@ def main() -> None:
                 "(gsdm_spatial_report_data, gsdm_grid_report_data, gsdm_spatial_figure)); "
                 "from pmp_toolkit.data.contract import SCHEMAS, read_json; "
                 "from pmp_toolkit.data.registry import RegistrySet; "
-                "assert read_json((SCHEMAS / 'index-v1.json').read_bytes()); "
-                "assert read_json((SCHEMAS / 'manifest-v1.json').read_bytes()); "
                 "assert read_json((SCHEMAS / 'index-v2.json').read_bytes()); "
                 "assert read_json((SCHEMAS / 'manifest-v2.json').read_bytes()); "
                 "from pmp_toolkit.methods.gsdm.engine import Elevation; "

@@ -107,8 +107,6 @@ only-include = [
     "src/pmp_toolkit/data/config.py",
     "src/pmp_toolkit/data/vector.py",
     "src/pmp_toolkit/data/raster.py",
-    "src/pmp_toolkit/data/schemas/index-v1.json",
-    "src/pmp_toolkit/data/schemas/manifest-v1.json",
     "src/pmp_toolkit/data/schemas/index-v2.json",
     "src/pmp_toolkit/data/schemas/manifest-v2.json",
 ]
@@ -161,8 +159,6 @@ only-include = [
     "src/pmp_toolkit/data/config.py",
     "src/pmp_toolkit/data/vector.py",
     "src/pmp_toolkit/data/raster.py",
-    "src/pmp_toolkit/data/schemas/index-v1.json",
-    "src/pmp_toolkit/data/schemas/manifest-v1.json",
     "src/pmp_toolkit/data/schemas/index-v2.json",
     "src/pmp_toolkit/data/schemas/manifest-v2.json",
 ]

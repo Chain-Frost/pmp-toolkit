@@ -92,13 +92,11 @@ def test_install_registry(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> No
         registry.json_lookup(DATASET, "synthetic.signal-v1", lambda value: value)
 
 
-@pytest.mark.parametrize("generation", [1, 2])
-def test_installed_parquet_resource(tmp_path: Path, generation: int) -> None:
+def test_installed_parquet_resource(tmp_path: Path) -> None:
     staged = tmp_path / "staged"
     stage_synthetic(staged, "0.1.0-synthetic.1", profile="temporal-patterns")
     manifest_path = staged / "manifest.json"
     manifest = parse_manifest(manifest_path.read_bytes())
-    manifest["schema_version"] = generation
     item = manifest["resources"][0]
     previous = item["path"]
     del manifest["files"][previous]
@@ -116,15 +114,7 @@ def test_installed_parquet_resource(tmp_path: Path, generation: int) -> None:
     manifest["files"][item["path"]] = file_digest(path)
     manifest_path.write_bytes(json_bytes(manifest))
     index, bundle = make_pack(staged, tmp_path)
-    prefix = "pmp-datapack" if generation == 1 else "hydrology-datapack"
-    assert bundle.name == f"{prefix}-0.1.0-synthetic.1-temporal-patterns.zip"
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
-    _, envelope = trusted.read()
-    assert envelope["schema_version"] == generation
-    wrong_prefix = "hydrology-datapack" if generation == 1 else "pmp-datapack"
-    wrong_name = {**envelope, "asset": {**envelope["asset"], "name": bundle.name.replace(prefix, wrong_prefix)}}
-    with pytest.raises(PackError):
-        contract.parse_index(json_bytes(wrong_name))
     root = tmp_path / "installed"
     directory = install_pack(trusted, bundle, root)
     registry = Registry(root, trusted, allow_synthetic=True)
@@ -164,11 +154,39 @@ def test_installed_parquet_resource(tmp_path: Path, generation: int) -> None:
         parse_manifest(json_bytes(manifest))
     del item["layer"]
     item["format"] = "csv"
-    with pytest.raises(PackError, match=f"manifest v{generation}"):
+    with pytest.raises(PackError, match="manifest v2"):
         parse_manifest(json_bytes(manifest))
     item.update(path="resources/patterns.tif", format="geotiff")
     with pytest.raises(PackError, match="Missing CRS"):
         parse_manifest(json_bytes(manifest))
+
+
+def test_v2_pack_asset_names(pack: tuple[TrustedIndex, Path]) -> None:
+    trusted, bundle = pack
+    _, index = trusted.read()
+    assert index["schema_version"] == 2
+    assert bundle.name == "hydrology-datapack-0.1.0-synthetic.1-core.zip"
+    assert trusted.path.name == "hydrology-datapack-0.1.0-synthetic.1-core.index.json"
+
+    index["asset"]["name"] = bundle.name.replace("hydrology-datapack-", "pmp-datapack-")
+    with pytest.raises(PackError, match="name"):
+        contract.parse_index(json_bytes(index))
+    index["asset"]["name"] = bundle.name.replace("-core.zip", "-wrong.zip")
+    with pytest.raises(PackError, match="pinned version and profile"):
+        contract.parse_index(json_bytes(index))
+
+
+@pytest.mark.parametrize("generation", [0, 1, 3, 1.0, 2.0, True, "2", None])
+def test_v2_rejects_unsupported_schema_version(
+    tmp_path: Path, pack: tuple[TrustedIndex, Path], generation: object
+) -> None:
+    trusted, _ = pack
+    _, envelope = trusted.read()
+    with pytest.raises(PackError, match="schema.version"):
+        contract.parse_index(json_bytes({**envelope, "schema_version": generation}))
+    manifest = parse_manifest((tmp_path / "staged/manifest.json").read_bytes())
+    with pytest.raises(PackError, match="schema.version"):
+        parse_manifest(json_bytes({**manifest, "schema_version": generation}))
 
 
 def test_schema_reuse_preserves_validation(
@@ -176,22 +194,22 @@ def test_schema_reuse_preserves_validation(
 ) -> None:
     trusted, _ = pack
     document, index = trusted.read()
-    schema = (contract.SCHEMAS / "index-v1.json").read_bytes()
-    schema_path = tmp_path / "index-v1.json"
+    schema = (contract.SCHEMAS / "index-v2.json").read_bytes()
+    schema_path = tmp_path / "index-v2.json"
     schema_path.write_bytes(schema)
     monkeypatch.setattr(contract, "SCHEMAS", tmp_path)
 
     assert contract.parse_index(document) == index
     assert contract.parse_index(document) == index
-    invalid = {**index, "schema_version": 3}
-    with pytest.raises(PackError, match="schema_version"):
+    invalid = {**index, "schema_version": 1}
+    with pytest.raises(PackError, match="index v2"):
         contract.parse_index(json_bytes(invalid))
 
     # Cache keys are exact schema bytes, not the schema kind or path.
-    changed = schema.replace(b'"const": 1', b'"const": 2')
+    changed = schema.replace(b'"const": 2', b'"const": 1')
     assert changed != schema
     schema_path.write_bytes(changed)
-    with pytest.raises(PackError, match="index v1"):
+    with pytest.raises(PackError, match="index v2"):
         contract.parse_index(document)
 
     schema_path.write_bytes(schema)
@@ -386,10 +404,10 @@ def test_immutable_version_conflict(tmp_path: Path, pack: tuple[TrustedIndex, Pa
 
 def test_manifest_and_installed_tree_refusals(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
     manifest = parse_manifest((tmp_path / "staged/manifest.json").read_bytes())
-    manifest["schema_version"] = 3
-    with pytest.raises(PackError, match="schema_version"):
-        parse_manifest(json_bytes(manifest))
     manifest["schema_version"] = 1
+    with pytest.raises(PackError, match="manifest v2"):
+        parse_manifest(json_bytes(manifest))
+    manifest["schema_version"] = 2
     manifest["files"]["../escape"] = {"bytes": 0, "sha256": "0" * 64}
     with pytest.raises(PackError, match="Unsafe"):
         parse_manifest(json_bytes(manifest))
@@ -399,30 +417,3 @@ def test_manifest_and_installed_tree_refusals(tmp_path: Path, pack: tuple[Truste
     (installed / "resources/extra").mkdir()
     with pytest.raises(PackError, match="unexpected directory"):
         Registry(root, trusted, allow_synthetic=True)
-
-
-@pytest.mark.parametrize("generation", [0, 3, 1.0, 2.0, True, "2", None])
-def test_invalid_transport_generation(tmp_path: Path, generation: object) -> None:
-    staged = tmp_path / "staged"
-    stage_synthetic(staged, "0.1.0-synthetic.1")
-    index, _ = make_pack(staged, tmp_path)
-    _, envelope = TrustedIndex(index, file_digest(index)["sha256"]).read()
-    with pytest.raises(PackError, match="schema_version"):
-        contract.parse_index(json_bytes({**envelope, "schema_version": generation}))
-    manifest = parse_manifest((staged / "manifest.json").read_bytes())
-    with pytest.raises(PackError, match="schema_version"):
-        parse_manifest(json_bytes({**manifest, "schema_version": generation}))
-
-
-def test_mixed_transport_generations_refused(tmp_path: Path, pack: tuple[TrustedIndex, Path]) -> None:
-    trusted, bundle = pack
-    _, envelope = trusted.read()
-    # Preserve the pinned manifest and archive bytes but give them a valid v2 index/name.
-    renamed = bundle.with_name(bundle.name.replace("pmp-datapack", "hydrology-datapack"))
-    bundle.rename(renamed)
-    envelope["schema_version"] = 2
-    envelope["asset"]["name"] = renamed.name
-    index = tmp_path / "mixed.index.json"
-    index.write_bytes(json_bytes(envelope))
-    with pytest.raises(PackError, match="pinned schema_version"):
-        install_pack(TrustedIndex(index, file_digest(index)["sha256"]), renamed, tmp_path / "data")

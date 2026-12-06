@@ -19,11 +19,10 @@ from typing import Any
 
 REPO = "Chain-Frost/pmp-toolkit"
 DATAPACK = "Chain-Frost/hydrology-datapack"
-PACK = "0.1.0-public.3"
-PACK_COMMIT = "ef694013d6a346d6a424ed25d23b796a9a6060d6"
+PACK = "0.1.0-cutover.1"
 PROFILES = {"climate-projection", "climate-rate", "gsdm-seasonal", "gsdm", "gtsmr", "spatial", "vectors"}
 HERE = Path(__file__).resolve()
-CONFIG = HERE.parents[2] / "examples" / "public3-project.json"
+CONFIG = HERE.parents[2] / "examples" / "hydrology-baseline-project.json"
 
 
 def require(condition: bool, message: str) -> None:
@@ -153,21 +152,12 @@ def prepare(root: Path) -> None:
     run_id = os.environ.get("BUILD_RUN_ID", "")
     expected = os.environ.get("ARTIFACT_SHA256", "")
     require(bool(re.fullmatch(r"[0-9a-f]{40}", sha)), "Exact candidate SHA required")
-    if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
-        require(not run_id and not expected, "PR acceptance must select its exact base build")
-        runs = api(
-            f"repos/{REPO}/actions/workflows/ci.yml/runs"
-            f"?branch=main&event=push&status=success&head_sha={sha}&per_page=1"
-        )["workflow_runs"]
-        require(bool(runs), "No successful main build for the exact PR base")
-        run_id = str(runs[0]["id"])
-    else:
-        require(
-            os.environ["GITHUB_REF"] == "refs/heads/main"
-            and bool(re.fullmatch(r"[0-9]+", run_id))
-            and bool(re.fullmatch(r"[0-9a-f]{64}", expected)),
-            "Dispatch requires main, a run ID and a reviewed artifact digest",
-        )
+    require(
+        os.environ["GITHUB_REF"] == "refs/heads/main"
+        and bool(re.fullmatch(r"[0-9]+", run_id))
+        and bool(re.fullmatch(r"[0-9a-f]{64}", expected)),
+        "Release acceptance requires main, a run ID and a reviewed artifact digest",
+    )
     if os.environ["GITHUB_EVENT_NAME"] == "workflow_run":
         trigger = trusted_main_ci()
         require(
@@ -189,7 +179,7 @@ def prepare(root: Path) -> None:
     stage_software(root, source, item)
 
     # The workflow's reviewed configuration must match the candidate's pinned config.
-    config = base64.b64decode(api(f"repos/{REPO}/contents/examples/public3-project.json?ref={sha}")["content"])
+    config = base64.b64decode(api(f"repos/{REPO}/contents/examples/{CONFIG.name}?ref={sha}")["content"])
     require(json.loads(config) == read_json(CONFIG), "Candidate data pins differ from reviewed release config")
     (root / "project.json").write_bytes(config)
     entries = read_json(root / "project.json")["indices"]
@@ -200,8 +190,8 @@ def prepare(root: Path) -> None:
         release["immutable"] is True
         and release["draft"] is False
         and tag["type"] == "commit"
-        and tag["sha"] == PACK_COMMIT,
-        "Unexpected public.3 release identity",
+        and bool(re.fullmatch(r"[0-9a-f]{40}", tag["sha"])),
+        "Expected the immutable Hydrology Datapack baseline release",
     )
     assets = {asset["name"]: asset for asset in release["assets"]}
     downloads = root / "downloads"
@@ -226,9 +216,16 @@ def prepare(root: Path) -> None:
         require(digest(index_path) == entry["sha256"], "Index pin differs")
         index = read_json(index_path)
         profile = index["profile"]
-        require(index["pack_version"] == PACK and profile in PROFILES and profile not in seen, "Wrong profile")
+        require(
+            index["schema_version"] == 2
+            and index["pack_version"] == PACK
+            and profile in PROFILES
+            and profile not in seen,
+            "Wrong transport, pack version or profile",
+        )
         seen.add(profile)
-        archive_name = f"pmp-datapack-{PACK}-{profile}.zip"
+        archive_name = f"hydrology-datapack-{PACK}-{profile}.zip"
+        require(name == archive_name.removesuffix(".zip") + ".index.json", "Unexpected index name")
         require(index["asset"]["name"] == archive_name, "Unexpected archive name")
         archive = download(archive_name)
         verify_file(archive, index["asset"]["bytes"], index["asset"]["sha256"])
@@ -237,7 +234,7 @@ def prepare(root: Path) -> None:
         root / "receipts" / "datapack.json",
         {
             "release_id": release["id"],
-            "tag_commit": PACK_COMMIT,
+            "tag_commit": tag["sha"],
             "version": PACK,
             "project_config_sha256": digest(root / "project.json"),
             "downloads": [identity(path) for path in sorted(downloads.iterdir())],
@@ -534,7 +531,17 @@ def read_acceptance(
             "Acceptance does not match requested release",
         )
         data = json.loads(archive.read("receipts/datapack.json"))
-        require(data["version"] == PACK and data["tag_commit"] == PACK_COMMIT, "Wrong accepted Datapack")
+        release = api(f"repos/{DATAPACK}/releases/tags/v{PACK}")
+        tag = api(f"repos/{DATAPACK}/git/ref/tags/v{PACK}")["object"]
+        require(
+            release["immutable"] is True
+            and release["draft"] is False
+            and data["version"] == PACK
+            and data["release_id"] == release["id"]
+            and tag["type"] == "commit"
+            and data["tag_commit"] == tag["sha"],
+            "Wrong accepted Datapack release",
+        )
         accepted = []
         for minor in ("3.11", "3.14"):
             receipt = json.loads(archive.read(f"receipts/{minor}/acceptance.json"))
@@ -606,7 +613,7 @@ def draft(root: Path) -> None:
         f"Acceptance and retained environment/command receipts: https://github.com/{REPO}/actions/runs/{run_id}",
         f"Outer build ZIP SHA-256: {build['artifact_sha256']}",
         "",
-        "All seven public.3 profiles and 20 resources verified on both interpreters.",
+        "All seven Hydrology Datapack v2 baseline profiles and 20 resources verified on both interpreters.",
         "Independent invented GSDM polygon and blocked missing-input control passed; no engineering adoption.",
         "",
         "| Python | Platform | Adjusted depth (mm) | Preliminary rounded (mm) |",
@@ -644,8 +651,8 @@ def draft(root: Path) -> None:
     notes = (
         f"Development preview for exact reviewed commit {build['source_commit']}.\n\n"
         f"Checked build: https://github.com/{REPO}/actions/runs/{build['build_run_id']}\n\n"
-        f"Windows 3.11/3.14 installed public.3 acceptance: https://github.com/{REPO}/actions/runs/{run_id}\n\n"
-        "Compatible with the unchanged seven public.3 profiles (20 resources). "
+        f"Windows 3.11/3.14 installed Hydrology Datapack v2 acceptance: https://github.com/{REPO}/actions/runs/{run_id}\n\n"
+        "Compatible with seven Hydrology Datapack v2 baseline profiles (20 resources). "
         "Installed regression is not new scientific qualification or site-specific engineering adoption. "
         "Review the release disposition under issue #1 before publication."
     )

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "data_root": "datapacks-cutover.1",
+  "indices": [
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-climate-projection.index.json",
+      "sha256": "4fbec8217cd83634cb9ed107c490fe357923cf1b5ab82b85c643781da66dac57"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-climate-rate.index.json",
+      "sha256": "2abf01ad011981b5864b4ca3f4d18f9b3ecebca0f2444554216d038cb1be933d"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-gsdm-seasonal.index.json",
+      "sha256": "2751fbca1666c1f064f465f78239a70536e00c92b16b6eb8bc4799e1ae70a4d9"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-gsdm.index.json",
+      "sha256": "6d244dee3da0b6f9c22eb3977a3634559a8af0d2fabd0236b4a1a7c195d0da95"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-gtsmr.index.json",
+      "sha256": "812aa655b9dfc1cc23060568893b62dcce216bf67dd1d70ebb0064fe95eb6c2b"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-spatial.index.json",
+      "sha256": "b945a4a3f0a3a5040a1c44cd6b411a42b7f99115c778d8d0e1d6f4125bbbde38"
+    },
+    {
+      "path": "downloads/hydrology-datapack-0.1.0-cutover.1-vectors.index.json",
+      "sha256": "e43c16e03c825ed1e2c28a9436636d7b44ccd55587f46d0c568548995bb5d3ba"
+    }
+  ]
+}

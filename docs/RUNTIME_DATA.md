@@ -1,12 +1,9 @@
 # Runtime data providers (WP04)
 
-This implementation consumes the Datapack v1 envelope; it does not read original BoM archives, XLS,
-ASCII grids, PDFs or shapefiles as calculation resources. The shipped schema files are byte copies of
-the canonical Datapack v1 schemas from commit `4de631314ec515c3733cfed66097c3d85192378a`.
-They are distribution schemas, not dataset-specific scientific payload schemas. The modified
-validator/installer and fictional fixture derive from the corresponding Datapack reference code under
-the unchanged Sustainable Use License 1.0. Coordinate any schema change with Datapack #1 and Toolkit
-#4/#6. No network access or mutable latest lookup is implemented.
+The Toolkit installs prepared profiles using the paired Hydrology Datapack v2 index and manifest schemas.
+The wheel ships the same transport schemas as the canonical Datapack builder. Each scientific resource
+retains its own payload schema. The validator, installer and synthetic fixture derive from the Datapack
+reference code under the Sustainable Use License 1.0. Installation uses local files and a reviewed index hash.
 
 ## Selection, trust and installation
 
@@ -18,7 +15,7 @@ portable paths, source notices, verification and rights records, and payload byt
 a unique directory on the destination filesystem and publishes by rename. Existing verified identical
 installations may be reused; conflicting identities are refused. Exact index bytes are retained as
 `installed-index.json`. The externally trusted index digest is required again at replay; the retained
-index may be used with that digest. The manifest's legacy `toolkit_versions` list records tested
+index may be used with that digest. The manifest's `toolkit_versions` list records tested
 software versions; the running distribution need not be listed. Resource access still requires the
 supported payload schema, format and method decoder. Choose current software/data releases
 independently, then retain exact input identities for replay. The owner-controlled root must not be writable by untrusted
@@ -33,8 +30,8 @@ from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 
 root = data_root(Path("/explicit/project/datapacks"))
-trusted = TrustedIndex(Path("reviewed.index.json"), trusted_index_sha256)
-install_pack(trusted, Path("pmp-datapack-1.0.0-core.zip"), root)
+trusted = TrustedIndex(Path("hydrology-datapack-1.0.0-core.index.json"), trusted_index_sha256)
+install_pack(trusted, Path("hydrology-datapack-1.0.0-core.zip"), root)
 registry = Registry(root, trusted)
 selection = RegistrySet.open_selected(root, (trusted,), requested=(registry.pack,))
 ```

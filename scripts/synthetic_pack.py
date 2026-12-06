@@ -78,7 +78,7 @@ def stage_synthetic(staged: Path, pack_version: str, *, profile: str = "core") -
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "pack_version": pack_version,
         "profile": profile,
         "distribution": "synthetic",
@@ -86,11 +86,11 @@ def stage_synthetic(staged: Path, pack_version: str, *, profile: str = "core") -
         "files": {name: file_digest(staged / name) for name in files},
         "sources": {
             "synthetic.samples": {
-                "publisher": "PMP Datapack contributors",
-                "rightsholder": "PMP Datapack contributors",
+                "publisher": "Hydrology Datapack contributors",
+                "rightsholder": "Hydrology Datapack contributors",
                 "title": "Synthetic signal samples",
                 "edition": "fixture 1",
-                "official_url": "https://github.com/Chain-Frost/pmp-datapack",
+                "official_url": "https://github.com/Chain-Frost/hydrology-datapack",
                 "acquisition_id": "synthetic fixture in Git",
                 "original_name": source_path.name,
                 "sha256": file_digest(source_path)["sha256"],
@@ -295,20 +295,18 @@ def stage_scenario(staged: Path, pack_version: str) -> None:
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
-    bundle = output / asset_name(
-        manifest["pack_version"], manifest["profile"], schema_version=manifest["schema_version"]
-    )
+    bundle = output / asset_name(manifest["pack_version"], manifest["profile"])
     with ZipFile(bundle, "x") as archive:
         for name in sorted(["manifest.json", *manifest["files"]]):
             info = ZipInfo(name)
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | 0o644) << 16
             archive.writestr(info, (staged / name).read_bytes())
-    index = output / "pack.index.json"
+    index = bundle.with_suffix(".index.json")
     index.write_bytes(
         json_bytes(
             {
-                "schema_version": manifest["schema_version"],
+                "schema_version": 2,
                 "pack_version": manifest["pack_version"],
                 "profile": manifest["profile"],
                 "asset": {"name": bundle.name, **file_digest(bundle)},
@@ -324,7 +322,7 @@ def main() -> None:
         work = Path(directory)
         staged = work / "staged"
         stage_synthetic(staged, "0.1.0-synthetic.1")
-        # Exercise an unchanged v1 manifest from an earlier software version.
+        # Check that Toolkit version metadata remains informational.
         manifest_path = staged / "manifest.json"
         manifest = parse_manifest(manifest_path.read_bytes())
         manifest["toolkit_versions"] = ["0.1.0.dev1"]

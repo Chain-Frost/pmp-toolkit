@@ -1,6 +1,6 @@
 # Prepared data distribution
 
-[Chain-Frost/pmp-datapack](https://github.com/Chain-Frost/hydrology-datapack) is the canonical repository for prepared Australian PMP reference resources. Datapack versions are independent of Toolkit versions. Datapack owns canonical preparation, verification and release packaging. Toolkit owns the registry, installer and public API/CLI under [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) and [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16).
+[Chain-Frost/hydrology-datapack](https://github.com/Chain-Frost/hydrology-datapack) is the canonical repository for prepared Australian hydrological reference data, including BoM PMP, ARR and qualified GIS resources. Datapack versions are independent of Toolkit versions. Datapack owns canonical preparation, verification and release packaging. Toolkit owns the registry, installer and public API/CLI under [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) and [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16).
 
 Small admitted tables and compact GIS assets live in ordinary Git in Datapack. Large prepared rasters and versioned profile bundles use GitHub Releases. A small resource bundled with Toolkit must come from one pinned Datapack version with reproducible hash verification. Keep original BoM PDFs, workbooks, grids, shapefiles and archives in authorised reference storage, unchanged. A user needs the installed library and the appropriate prepared resources. Calculations use prepared resources offline.
 
@@ -18,7 +18,7 @@ The optional checkout is development-only. Normal Toolkit CI need not initialize
 
 ## Installation and replay
 
-A v1 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
+A v2 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
 
 Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) implements
 explicit install from an exact version-pinned prepared artifact, verification
@@ -32,17 +32,31 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
-## Transport generations
+## Install the Hydrology Datapack v2 candidates
 
-Historical v1 profiles retain their exact `pmp-datapack-` archive names,
-manifest/index hashes and resource identities. New Hydrology Datapack
-profiles use matching integer `schema_version: 2` in the manifest and
-index and the exact `hydrology-datapack-<pack-version>-<profile>.zip`
-archive name, with the corresponding `.index.json`. The v2 schemas are
-bundled with the compatible development wheel. Prefixes are not aliases:
-wrong names, mixed generations and unsupported generations are refused.
-The published dev3 wheel remains v1-only, without Parquet support.
-No previously published profile is rewritten or renamed.
+The cutover candidates use separate selections for the
+[seven-profile PMP baseline](../examples/hydrology-baseline-project.json)
+and the [GSAM supplement](../examples/hydrology-gsam-project.json).
+Use one configuration at a time. These configs pin the locally staged
+`0.1.0-cutover.1` and `0.1.0-cutover.gsam.1` ZIP/index pairs respectively.
+See [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20)
+for the cutover receipt and release status.
+
+With the v2 Toolkit wheel installed, save the selected configuration as
+`project.json`. Copy the matching `hydrology-datapack-*.zip` and
+`hydrology-datapack-*.index.json` files into `downloads/` beside it.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$config = Get-Content project.json -Raw | ConvertFrom-Json
+foreach ($index in $config.indices) {
+    $archive = $index.path -replace '\.index\.json$', '.zip'
+    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
+    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
+}
+pmp-toolkit data verify --config project.json
+if ($LASTEXITCODE -ne 0) { throw "Datapack verification failed" }
+```
 
 ## Parquet resource transport
 
@@ -51,7 +65,7 @@ No previously published profile is rewritten or renamed.
 built from the reviewed transport change is required; no new software or
 ARR data release is implied by this section.
 
-The v1 transport additionally accepts `format: parquet` for prepared
+The v2 transport accepts `format: parquet` for prepared
 tabular resources. Such resources use `.parquet` paths and do not require a
 spatial CRS or GeoPackage layer. Existing JSON, GeoPackage and GeoTIFF
 profiles are unchanged. Older installers that predate this format reject

@@ -4,16 +4,16 @@
 
 ## Current admission
 
-The [public.3 release](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3) contains all 20 accepted prepared resources.
+The [public.3 release](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3) contains all 20 accepted prepared resources.
 The [owner source-condition confirmation](https://github.com/Chain-Frost/pmp-toolkit/issues/3#issuecomment-7295830241)
-and [Datapack release receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) supersede the initial prepared-resource
+and [Datapack release receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/11#issuecomment-7296341904) supersede the initial prepared-resource
 holdbacks below for this exact selection. Source notices, original links and
 transformation records are distributed with the profiles. No general permission
 to redistribute original archives, unadmitted GSAM/DEM resources or other
 third-party material is implied. Consult the applicable notice for each resource and intended use.
 
 The separately integrated GSAM extension uses the unchanged sealed
-`0.1.0-local.gsam.1` GSAM and vectors profiles. The [Datapack admission ledger](https://github.com/Chain-Frost/pmp-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
+`0.1.0-local.gsam.1` GSAM and vectors profiles. The [Datapack admission ledger](https://github.com/Chain-Frost/hydrology-datapack/blob/6cfd9b77afa994aaf8951bb5d8732b84b89b579a/docs/GSAM_PREPARATION.md)
 and [independent disposition](https://github.com/Chain-Frost/pmp-toolkit/issues/19#issuecomment-7381223373)
 record the historical admission of six new prepared resources for
 authorised-local verification and four reused public.3 resources. The
@@ -22,7 +22,7 @@ supersedes the earlier local-only rights hold for those six exact prepared
 resources, including commercial use, adaptation and onward redistribution
 subject to the applicable source conditions and delivered notices. This is
 not a blanket publisher licence or permission to distribute original media.
-[Datapack #16](https://github.com/Chain-Frost/pmp-datapack/pull/16) records
+[Datapack #16](https://github.com/Chain-Frost/hydrology-datapack/pull/16) records
 the separately reviewed public.4 supplement; its exact dev3 pairing passed
 [installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962).
 The separately authorised public release has passed
@@ -60,7 +60,7 @@ For every item record private path, identity/version, SHA-256, source URL/acquis
 ## Data design
 Keep original files immutable in authorised development/reference storage only. Users do not need to obtain or interpret the original BoM package for a qualified capability. Source extraction and independent validation are development-only. Routine calculations use versioned, schema-validated prepared resources, not source readers. Prefer JSON for numerical curves/tables; expose typed arrays/dictionaries; use one canonical representation. Convert official shapefile layers and qualified PDF-derived maps to GeoPackage; convert annual/winter EPW, DAF and TAF ASCII grids to losslessly compressed tiled GeoTIFF (or qualified equivalent). Preserve source cell values at declared precision, grid centres, mask, orientation, resolution, extent and evidenced CRS; no resampling or silent NoData replacement. Do not expand raster grids into JSON.
 
-The separate canonical `Chain-Frost/pmp-datapack` project (#28) manages preparation, verification and distribution. Track small cleared resources in ordinary Git; distribute large ready-to-use prepared raster assets and bundles in versioned GitHub Releases. No Git LFS initially. Toolkit may bundle admitted compact assets only via reproducible import from a pinned datapack version. User installation of a version/hash-bound prepared artifact is not source conversion. After installing the prepared resources, calculation is offline. Where rights are unresolved, only authorised local preparation/storage is allowed, using the same runtime schema; a public release must clearly omit/block affected capabilities and never require a BoM source download or raw-format fallback. No automatic data retrieval or public asset upload until rights and integrity are established. See [resource specification](DATA_RESOURCES.md) and [attribution specification](DATA_NOTICES.md).
+The separate canonical `Chain-Frost/hydrology-datapack` project (#28) manages preparation, verification and distribution. Track small cleared resources in ordinary Git; distribute large ready-to-use prepared raster assets and bundles in versioned GitHub Releases. No Git LFS initially. Toolkit may bundle admitted compact assets only via reproducible import from a pinned datapack version. User installation of a version/hash-bound prepared artifact is not source conversion. After installing the prepared resources, calculation is offline. Where rights are unresolved, only authorised local preparation/storage is allowed, using the same runtime schema; a public release must clearly omit/block affected capabilities and never require a BoM source download or raw-format fallback. No automatic data retrieval or public asset upload until rights and integrity are established. See [resource specification](DATA_RESOURCES.md) and [attribution specification](DATA_NOTICES.md).
 
 Each resource must include a source record: original publication/title, publisher/rightsholder, edition/date, official URL, printed page/figure/table or workbook/sheet/range or exact source filename/header, original SHA-256, extraction/conversion process/tool version, units, precision/uncertainty, interpolation if applicable, independent review, resource version and output hash. Publicly distributed resources and packs must contain applicable original copyright notices, licence terms, disclaimers and clear BoM attribution in or alongside the data, accessible without the original source PDF. Public manifests expose source identifiers and nonrestricted validation evidence. Maintain exact text where required, without inventing licence terms or implying BoM endorsement. Software SUL applies to project code, not the BoM source or derived third-party data. Public admission requires scientific qualification and an affirmative, item-specific lawful basis for distribution of the prepared representation. Attribution/disclaimers are necessary where required but do not themselves grant reproduction/adaptation/redistribution rights. See #3. Do not silently apply a blanket licence to all material.
 

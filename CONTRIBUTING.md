@@ -27,10 +27,10 @@ The wheel check inspects both distributions and installs the wheel offline in a 
 The optional Datapack Git submodule allows both repositories to be browsed in one IDE workspace while keeping their histories, CI, dependencies and release policies independent.
 
 ```sh
-git submodule update --init vendor/pmp-datapack
+git submodule update --init vendor/hydrology-datapack
 ```
 
-In VS Code, the Git source control view can discover the initialized child repository; if needed, add `vendor/pmp-datapack` as a workspace folder. A normal submodule checkout pins a detached HEAD. Create or switch to an appropriate Datapack branch before editing it, then commit/push and review those changes in Datapack. Advance the Toolkit gitlink in a separate reviewed Toolkit commit after the intended Datapack commit is available remotely. Do not blindly update to remote HEAD.
+In VS Code, the Git source control view can discover the initialized child repository; if needed, add `vendor/hydrology-datapack` as a workspace folder. A normal submodule checkout pins a detached HEAD. Create or switch to an appropriate Datapack branch before editing it, then commit/push and review those changes in Datapack. Advance the Toolkit gitlink in a separate reviewed Toolkit commit after the intended Datapack commit is available remotely. Do not blindly update to remote HEAD.
 
 Toolkit quality checks, distributions and calculations do not require the submodule to be initialized. Run Datapack checks separately, using its own documented environment. See [the Datapack guide](docs/DATAPACK.md) for the exact relationship between the checkout and installed resources.
 

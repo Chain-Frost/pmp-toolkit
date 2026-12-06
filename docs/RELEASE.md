@@ -122,208 +122,7 @@ In a clean project directory (PowerShell):
 ```powershell
 $ErrorActionPreference = "Stop"
 $expected = (Read-Host "Reviewed dev4 wheel SHA-256").Trim().ToLowerInvariant()
-if ($expected -notmatch '^[0-9a-f]{64}Use Python 3.11–3.14, subject to dependency compatibility. Obtain the exact
-[published dev3 wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev3/pmp_toolkit-0.1.0.dev3-py3-none-any.whl)
-from the immutable release, not a new source build or a PR artifact carrying
-the same version. Compare the downloaded bytes with the independently
-recorded digest in the [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748); do not derive the expected
-digest from the download. The release also supplies the build receipt,
-sdist and SHA256SUMS.txt. GitHub CLI users can additionally run
-`gh release verify v0.1.0.dev3 --repo Chain-Frost/pmp-toolkit`.
-
-Run the following in PowerShell in a new project directory (Windows):
-
-```powershell
-$ErrorActionPreference = "Stop"
-$wheel = "pmp_toolkit-0.1.0.dev3-py3-none-any.whl"
-$release = "https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev3"
-Invoke-WebRequest -Uri "$release/$wheel" -OutFile $wheel
-$expected = "b507b0bf2d98feb65b2d083ec2fcadd5b714e0889a5dffe7d3674c6f3443c466"
-if ((Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
-    throw "Unexpected wheel digest"
-}
-python -m venv .venv
-if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed" }
-.\.venv\Scripts\Activate.ps1
-python -m pip install "./${wheel}[gis,reports]"
-if ($LASTEXITCODE -ne 0) { throw "Wheel installation failed" }
-python -m pip check
-if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
-pmp-toolkit --version
-if ($LASTEXITCODE -ne 0) { throw "Toolkit invocation failed" }
-```
-
-Confirm the version is 0.1.0.dev3. On other operating systems use the
-equivalent SHA-256 verification and virtual-environment activation;
-if PowerShell script activation is disabled, use the Python and
-`pmp-toolkit` executables in `.venv\Scripts` directly.
-The base wheel needs jsonschema and packaging; `gis` enables polygon
-and native-grid workflows, and `reports` enables editable DOCX output.
-Use `./${wheel}[gis,reports,plots,models]` instead for the complete
-optional plotting and model export dependencies. The `models` extra
-uses canonical `pyrorb`; export-time checks require its supported API
-and version at least 26.11.30.1. See [model exports](MODEL_EXPORTS.md).
-
-For offline installation, stage compatible dependency wheels in advance
-(for example with `pip download --only-binary=:all:` and the same extras)
-and install using `--no-index --find-links wheelhouse` with the verified
-local wheel. Retain the resolved dependency versions and hashes for exact
-replay; dependencies from a current package index are not necessarily
-identical to the historical acceptance environment.
-
-Continue in the same project directory with
-[public.3 prepared profiles](DATAPACK.md#install-public3) and, for ordinary
-GSAM, the separate published [public.4 selection](DATAPACK.md#gsam-supplement).
-Neither original BoM data nor source
-repositories are required by calculations. Software publication does not
-publish data.
-
-## Obtain a checked software distribution
-
-The ordinary read-only CI workflow retains the checked wheel, sdist and a
-build receipt from the Windows Python 3.11 quality/wheel lane as a short-lived
-Actions artifact. It does not upload private data, dependency wheels,
-logs or secrets, create Git tags, upload to PyPI or publish a release.
-Only the public source distribution members already checked by
-`scripts/smoke_wheel.py` are retained, plus the receipt.
-
-1. Select the successful **main push** run for the exact intended revision.
-   Check the applicable main CI and exact-head independent review. A PR artifact
-   records the actual checkout (normally a synthetic merge commit); do not
-   treat it as a main release artifact.
-2. Download its `pmp-software-<commit>-<attempt>` artifact. Verify
-   `build-receipt.json`: checkout commit/tree, run ID/attempt, Python,
-   archive filenames, sizes and SHA-256. The wheelhouse identities describe
-   the downloaded offline wheel set; the isolated build and installation
-   logs remain evidence of the actual build and resolved dependencies.
-3. Verify the inner wheel/sdist SHA-256 values, not just the outer GitHub
-   artifact ZIP digest. Preserve the receipt and exact artifacts before
-   retention expires (30 days). Do not infer byte-identical rebuilding
-   from source-tree equality. No new artifact is claimed for the earlier
-   accepted main run, which predates this retention step.
-4. Use that exact wheel with the accepted prepared profiles in the automated
-   release-only acceptance below. The bounded public.3 regression no longer
-   requires a separate owner-local installation. Where a documentation or
-   build change produces a different distribution, record the new identity
-   and compare package members; requalify only the affected gate.
-   Reuse earlier evidence where its identities and scope still apply.
-
-## Remaining candidate gates
-
-The previous local-data scientific and public-admission gates have passed
-for the published bounded selection. Do not repeat the historical campaigns
-or re-open their completed issues. Preserve the accepted 5 km project screen
-(unknown source positional error), three-hour automatic GSDM floor, supported
-area/season/duration limits, known discrepancies and review-required outputs.
-For the next software build, independently review the affected changes,
-verify exact wheel/sdist identities, package contents, dependency compatibility
-and applicable installed checks, and record the new candidate under #1.
-Use targeted real-project workflow evidence from PMP2-G where available;
-site-specific adoption is not blanket software certification. #54 and #19
-are separate extension tracks, not a gate for bounded GSDM/GTSMR release.
-
-Toolkit and Datapack release versions advance independently. Public.3 was
-checked with 0.1.0.dev1; its manifest's `toolkit_versions` list retains that
-test history. Current Toolkit validates the supported index/manifest schema,
-resource schema/format and method-specific decoder instead of requiring an
-exact software version match. Reuse unchanged profiles without editing their
-manifests or rebuilding assets. Confirm the current wheel's compatibility in
-routine installed checks and retain exact versions/hashes in assessment evidence.
-An unchanged compatible transport does not require a new data release for a software-only increment. The v2 cutover requires the new pinned data selections.
-
-## Publication checklist
-
-Before any tag or asset publication, record the exact reviewed version,
-source SHA/tree, successful CI and verified artifacts, compatible public
-profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The immutable dev1, dev2 and dev3 previews remain unchanged. An authorised
-protected merge of an unused version selects it for automatic publication after successful main
-CI and release acceptance. Confirm scope and independent review before
-that merge. Record software publication, exact GSAM wheel/profile pairing
-and public data availability separately under #1. PyPI and Datapack
-publication remain separate owner decisions.
-
-Keep the existing main and tag immutability rulesets (Toolkit 28281478,
-28392533; Datapack 28281882, 28281885, 28281884) and immutable releases.
-For Toolkit automation, the separate owner-only tag-creation ruleset
-28392532 was disabled through an authorised administration path for #77.
-Confirm immutable releases remain enabled in repository settings. Do not remove
-or bypass tag immutability or branch protections. Datapack governance
-is unchanged.
-
-The Toolkit automatic publisher stages and verifies the draft for the exact
-accepted main build as described below. The authorised Datapack release
-custodian separately prepares and verifies data assets and records the
-data-specific disposition before owner-authorised publication. Follow the
-[Datapack governance sequence](https://github.com/Chain-Frost/pmp-datapack/blob/ef694013d6a346d6a424ed25d23b796a9a6060d6/docs/DISTRIBUTION.md).
-The existing owner approval is not a blanket publisher licence or a
-verification of a not-yet-built draft. PyPI remains disabled; establish
-and independently review a fail-closed Trusted Publishing mechanism
-before any PyPI upload. No credentials or publishing permissions are
-introduced by the artifact retention step.
-
-Publish only after all applicable gates pass. Corrections use a new
-immutable version; preserve prior releases and replay identities.
-Record final disposition in #1/#3/#20/#28. Site-specific engineering
-adoption remains outside software/data release acceptance.
-
-## Automated release-only acceptance (#73)
-
-The [PMP release acceptance workflow](../.github/workflows/release-acceptance.yml)
-uses an already checked main-push build, not a rebuild. Ordinary required CI
-remains Windows Python 3.11 only. Run the release workflow from main with the
-exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
-SHA-256. For the initial dev2 candidate these are
-`35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
-`ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
-Earlier dev2/dev3 acceptance used public.3 pins. Current v2 acceptance requires the immutable `v0.1.0-cutover.1` baseline and the exact pins in `examples/hydrology-baseline-project.json`.
-The workflow verifies the exact artifact, installs all seven immutable
-profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
-Dependency wheels are staged from the package index, then installed offline
-with a recorded installation report and wheel hashes; they are not asserted
-to be byte-identical to the earlier owner-local wheelhouses.
-
-A fixed invented inland WA GDA94 polygon is a transport regression control,
-not a real engineering catchment. Independently project its fixed vertices
-into EPSG:9473, sample enclosed native EPW centres, interpolate the published
-one-hour DDA curve in log-area and apply unit EAF and EPW/104.5 once. Compare
-area (relative 1e-10), raw/adjusted depth (absolute 1e-9 mm), preliminary
-rounding, applicable/computed/review-required state and missing-input refusal.
-The existing scientific and real-project evidence carries forward; no
-historical private test inputs, new scientific qualification or adoption.
-
-Release-only acceptance runs from main through the automatic publisher or manual main dispatch. Ordinary PR CI does not publish or depend on unpublished v2 data.
-
-## Automatic Toolkit publication (#77)
-
-The [automatic publication workflow](../.github/workflows/auto-publish.yml)
-runs after successful main-push PMP CI for a merged PR. It ignores PR
-runs, superseded main CI and already published versions. It does not
-rebuild software or request another manual release dispatch.
-
-The first publication reuses the existing accepted dev2 draft and the
-exact historical acceptance artifact pinned in the
-[bootstrap record](../.github/release-bootstrap.json). That candidate
-remains the original source commit, not the newer automation merge.
-Subsequent unused development version metadata in `pyproject.toml`
-selects the exact successful main build, runs the existing release-only
-Windows 3.11/3.14 acceptance and stages its draft automatically.
-Same-version merges do not replace published artifacts. Use a new
-package version when releasing changed distribution bytes.
-
-The write job verifies the acceptance artifact digest, matching
-candidate and installed receipts, exact staged assets and tag target.
-It publishes the existing draft, verifies the resulting immutable
-prerelease and exact tag, re-downloads all four assets and records their
-identities under #1. Keep repository immutable releases enabled; the
-workflow cannot change repository settings. A failed publication must
-be investigated and retried for the same accepted candidate, never
-substituted with a later same-version build. The existing dev1, dev2 and
-public.3 releases remain unchanged.
-
-No PyPI publishing, data publication or private evidence access is
-introduced. Site-specific engineering adoption remains separate.
-) { throw "A reviewed wheel digest is required" }
+if ($expected -notmatch '^[0-9a-f]{64}$') { throw "A reviewed wheel digest is required" }
 $wheel = "pmp_toolkit-0.1.0.dev4-py3-none-any.whl"
 $release = "https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev4"
 Invoke-WebRequest -Uri "$release/$wheel" -OutFile $wheel
@@ -458,7 +257,9 @@ resource schema/format and method-specific decoder instead of requiring an
 exact software version match. Reuse unchanged profiles without editing their
 manifests or rebuilding assets. Confirm the current wheel's compatibility in
 routine installed checks and retain exact versions/hashes in assessment evidence.
-An unchanged compatible transport does not require a new data release for a software-only increment. The v2 cutover requires the new pinned data selections.
+An unchanged compatible transport does not require a new data release for
+a software-only increment. The v2 cutover requires the new pinned data
+selections.
 
 ## Publication checklist
 
@@ -505,7 +306,10 @@ exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
 SHA-256. For the initial dev2 candidate these are
 `35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
 `ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
-The candidate's configuration must match the reviewed public.3 pins.
+Earlier dev2/dev3 acceptance used public.3 pins. Current v2 acceptance
+requires the immutable `v0.1.0-cutover.1` baseline and the exact pins in
+`examples/hydrology-baseline-project.json`. Verify the separate GSAM pairing
+with the actual release wheel as well.
 The workflow verifies the exact artifact, installs all seven immutable
 profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
 Dependency wheels are staged from the package index, then installed offline
@@ -521,11 +325,9 @@ rounding, applicable/computed/review-required state and missing-input refusal.
 The existing scientific and real-project evidence carries forward; no
 historical private test inputs, new scientific qualification or adoption.
 
-The narrowly path-filtered PR trigger validates changes to release
-acceptance against the exact base-main build, with read-only permissions.
-It never stages or publishes a release. The existing manual main
-dispatch remains available for a specifically pinned acceptance or draft
-staging run; it does not publish.
+Release-only acceptance runs from main through the automatic publisher or
+manual main dispatch. Ordinary PR CI does not publish or depend on
+unpublished v2 data.
 
 ## Automatic Toolkit publication (#77)
 

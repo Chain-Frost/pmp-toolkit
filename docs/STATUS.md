@@ -1,7 +1,12 @@
 # Current capability status — development preview
 
 This is a capability index, not a new acceptance register.
-**Current software:** [published dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
+**V2 candidate:** merged transport and 11-profile installed acceptance are
+recorded in [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350). Dev4 selects the new release version,
+subject to the verified public v2 baseline/supplement and actual release-wheel
+acceptance. No new scientific qualification or ARR geographic assignment.
+
+**Historical v1 software:** [published dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
 at `32d1befec34334531940f2c8f7991d72da5ff450`; [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms the exact released wheel with all
 seven public.3 profiles/20 resources. The separately reviewed two-profile
 public.4 GSAM supplement also passed [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) (ten resources, 590 mm

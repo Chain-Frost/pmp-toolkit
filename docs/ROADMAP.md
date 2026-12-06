@@ -84,6 +84,15 @@ The published dev3 wheel and exact public.4 pairing passed acceptance
 verified public.3 and separate public.4 installation and practical examples.
 No further scientific qualification is implied by this delivery.
 
+## PMP6 transport cutover
+
+Hydrology Datapack is the renamed canonical repository. Toolkit #80 and
+Datapack #18/#19 are merged; the [cutover verification](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350)
+records the v2-only transport and exact installed checks. Publish the
+pinned replacement baseline and GSAM supplement before the new software
+release. ARR admission and production consumer acceptance are separate
+under [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20). No v1 compatibility shim or new method.
+
 ## Cross-repository ownership
 
 Datapack owns canonical preparation, verification and immutable versioned

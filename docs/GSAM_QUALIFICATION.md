@@ -41,8 +41,9 @@ hold without establishing a blanket publisher licence. The
 pins the previously qualified `0.1.0-local.gsam.1` profiles.
 The independently reviewed public.4 supplement has separate manifests/indices.
 The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) confirms compatibility with the published dev3 wheel.
-Use [GSAM data availability and installation](DATAPACK.md#gsam-supplement)
-for the published supplement and separate pinned configuration.
+Use [GSAM data availability and installation](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) for the v2
+replacement supplement and separate pinned configuration. The historical
+[public.4 procedure](DATAPACK.md#gsam-supplement) requires dev3.
 Neither public.3 alone nor the published bounded dev2 wheel provides
 ordinary GSAM.
 
@@ -80,7 +81,7 @@ as the independent printed control.
 
 Select the two installed and pinned GSAM/vectors profiles of one
 verified pack version, with authorised access and exact-wheel compatibility
-([data guide](DATAPACK.md#gsam-supplement)). The
+([data guide](DATAPACK.md#install-the-hydrology-datapack-v2-profiles)). The
 `calculate_candidate` API accepts an explicit annual GSAM request with
 a coastal or inland zone, standard durations and a
 `CandidateOptions.gsam_eligibility_reference` that identifies the

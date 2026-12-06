@@ -109,6 +109,8 @@ only-include = [
     "src/pmp_toolkit/data/raster.py",
     "src/pmp_toolkit/data/schemas/index-v1.json",
     "src/pmp_toolkit/data/schemas/manifest-v1.json",
+    "src/pmp_toolkit/data/schemas/index-v2.json",
+    "src/pmp_toolkit/data/schemas/manifest-v2.json",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -161,11 +163,13 @@ only-include = [
     "src/pmp_toolkit/data/raster.py",
     "src/pmp_toolkit/data/schemas/index-v1.json",
     "src/pmp_toolkit/data/schemas/manifest-v1.json",
+    "src/pmp_toolkit/data/schemas/index-v2.json",
+    "src/pmp_toolkit/data/schemas/manifest-v2.json",
 ]
 sources = ["src"]
 
 [tool.ruff]
-extend-exclude = ["vendor/pmp-datapack"]
+extend-exclude = ["vendor/hydrology-datapack"]
 target-version = "py311"
 line-length = 120
 

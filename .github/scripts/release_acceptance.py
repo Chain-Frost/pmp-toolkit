@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 REPO = "Chain-Frost/pmp-toolkit"
-DATAPACK = "Chain-Frost/pmp-datapack"
+DATAPACK = "Chain-Frost/hydrology-datapack"
 PACK = "0.1.0-public.3"
 PACK_COMMIT = "ef694013d6a346d6a424ed25d23b796a9a6060d6"
 PROFILES = {"climate-projection", "climate-rate", "gsdm-seasonal", "gsdm", "gtsmr", "spatial", "vectors"}

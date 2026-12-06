@@ -295,7 +295,9 @@ def stage_scenario(staged: Path, pack_version: str) -> None:
 def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     manifest_data = (staged / "manifest.json").read_bytes()
     manifest = parse_manifest(manifest_data)
-    bundle = output / asset_name(manifest["pack_version"], manifest["profile"])
+    bundle = output / asset_name(
+        manifest["pack_version"], manifest["profile"], schema_version=manifest["schema_version"]
+    )
     with ZipFile(bundle, "x") as archive:
         for name in sorted(["manifest.json", *manifest["files"]]):
             info = ZipInfo(name)
@@ -306,7 +308,7 @@ def make_pack(staged: Path, output: Path) -> tuple[Path, Path]:
     index.write_bytes(
         json_bytes(
             {
-                "schema_version": 1,
+                "schema_version": manifest["schema_version"],
                 "pack_version": manifest["pack_version"],
                 "profile": manifest["profile"],
                 "asset": {"name": bundle.name, **file_digest(bundle)},

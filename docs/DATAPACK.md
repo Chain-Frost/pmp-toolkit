@@ -39,8 +39,17 @@ The cutover candidates use separate selections for the
 and the [GSAM supplement](../examples/hydrology-gsam-project.json).
 Use one configuration at a time. These configs pin the locally staged
 `0.1.0-cutover.1` and `0.1.0-cutover.gsam.1` ZIP/index pairs respectively.
+The consolidated release is planned to serve both sets from one
+Hydrology Datapack release page under the `v0.1.0-cutover.1` tag. Use each
+configuration with its own data root and matching indexes.
 See [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20)
 for the cutover receipt and release status.
+
+For a spatial NetCDF profile, Toolkit verifies and installs the `.nc`
+file and requires the manifest CRS. Use `Registry.file_resource` with the
+exact resource ID, schema ID and `netcdf` format to access the verified
+file. Reading rainfall variables and applying them in a catchment
+workflow remain the responsibility of the consumer.
 
 With the v2 Toolkit wheel installed, save the selected configuration as
 `project.json`. Copy the matching `hydrology-datapack-*.zip` and

@@ -39,17 +39,8 @@ The cutover candidates use separate selections for the
 and the [GSAM supplement](../examples/hydrology-gsam-project.json).
 Use one configuration at a time. These configs pin the locally staged
 `0.1.0-cutover.1` and `0.1.0-cutover.gsam.1` ZIP/index pairs respectively.
-The consolidated release is planned to serve both sets from one
-Hydrology Datapack release page under the `v0.1.0-cutover.1` tag. Use each
-configuration with its own data root and matching indexes.
 See [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20)
 for the cutover receipt and release status.
-
-For a spatial NetCDF profile, Toolkit verifies and installs the `.nc`
-file and requires the manifest CRS. Use `Registry.file_resource` with the
-exact resource ID, schema ID and `netcdf` format to access the verified
-file. Reading rainfall variables and applying them in a catchment
-workflow remain the responsibility of the consumer.
 
 With the v2 Toolkit wheel installed, save the selected configuration as
 `project.json`. Copy the matching `hydrology-datapack-*.zip` and
@@ -251,3 +242,14 @@ permission, licence, disclaimer, official source link and transformation
 record. Do not treat the software licence or the completed selection as a
 blanket grant for new data. New releases require separate review and explicit
 owner approval; unchanged admitted assets remain immutable.
+
+## Spatial NetCDF resources
+
+Toolkit verifies and installs spatial NetCDF files. A resource declared as
+`netcdf` requires a `.nc` path and a manifest CRS. Use
+`Registry.file_resource` with the resource ID, schema ID and `netcdf` to access
+the verified file. The consuming workflow reads and interprets the rainfall
+variables with its chosen NetCDF reader.
+
+The [Datapack v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+contains the WA IFD NetCDF inside the `complete` profile.

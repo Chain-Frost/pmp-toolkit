@@ -19,10 +19,13 @@ from typing import Any
 
 REPO = "Chain-Frost/pmp-toolkit"
 DATAPACK = "Chain-Frost/hydrology-datapack"
-PACK = "0.1.0-cutover.1"
-PROFILES = {"climate-projection", "climate-rate", "gsdm-seasonal", "gsdm", "gtsmr", "spatial", "vectors"}
+PACK = "1.2.0"
+PROFILES = {"complete"}
+RESOURCE_COUNT = 27
+DATAPACK_DOWNLOAD = "hydrology-datapack-v1.2.zip"
+DATAPACK_SHA256 = "b2ae9d088bf168d9cc2cbffc943a47d605740def551bd762689dd1f2619ae4ea"
 HERE = Path(__file__).resolve()
-CONFIG = HERE.parents[2] / "examples" / "hydrology-baseline-project.json"
+CONFIG = HERE.parents[2] / "examples" / "hydrology-project.json"
 
 
 def require(condition: bool, message: str) -> None:
@@ -183,7 +186,7 @@ def prepare(root: Path) -> None:
     require(json.loads(config) == read_json(CONFIG), "Candidate data pins differ from reviewed release config")
     (root / "project.json").write_bytes(config)
     entries = read_json(root / "project.json")["indices"]
-    require(len(entries) == 7, "Expected seven pinned profiles")
+    require(len(entries) == 1, "Expected one pinned profile")
     release = api(f"repos/{DATAPACK}/releases/tags/v{PACK}")
     tag = api(f"repos/{DATAPACK}/git/ref/tags/v{PACK}")["object"]
     require(
@@ -191,7 +194,7 @@ def prepare(root: Path) -> None:
         and release["draft"] is False
         and tag["type"] == "commit"
         and bool(re.fullmatch(r"[0-9a-f]{40}", tag["sha"])),
-        "Expected the immutable Hydrology Datapack baseline release",
+        "Expected the immutable Hydrology Datapack release",
     )
     assets = {asset["name"]: asset for asset in release["assets"]}
     downloads = root / "downloads"
@@ -207,29 +210,30 @@ def prepare(root: Path) -> None:
         verify_file(path, asset["size"], asset["digest"].removeprefix("sha256:"))
         return path
 
-    seen = set()
-    for entry in entries:
-        name = Path(entry["path"]).name
-        require(entry["path"] == f"downloads/{name}", "Unexpected config index path")
-        require(assets[name]["digest"] == f"sha256:{entry['sha256']}", "Published index pin differs")
-        index_path = download(name)
+    require(assets[DATAPACK_DOWNLOAD]["digest"] == f"sha256:{DATAPACK_SHA256}", "Published Datapack pin differs")
+    bundle = download(DATAPACK_DOWNLOAD)
+    entry = entries[0]
+    archive_name = f"hydrology-datapack-{PACK}-complete.zip"
+    name = archive_name.removesuffix(".zip") + ".index.json"
+    require(entry["path"] == f"downloads/{name}", "Unexpected config index path")
+    index_path = downloads / name
+    archive = downloads / archive_name
+    with zipfile.ZipFile(bundle) as package:
+        index_path.write_bytes(package.read(f"toolkit/{name}"))
         require(digest(index_path) == entry["sha256"], "Index pin differs")
         index = read_json(index_path)
-        profile = index["profile"]
         require(
             index["schema_version"] == 2
             and index["pack_version"] == PACK
-            and profile in PROFILES
-            and profile not in seen,
+            and index["profile"] == "complete"
+            and index["asset"]["name"] == archive_name,
             "Wrong transport, pack version or profile",
         )
-        seen.add(profile)
-        archive_name = f"hydrology-datapack-{PACK}-{profile}.zip"
-        require(name == archive_name.removesuffix(".zip") + ".index.json", "Unexpected index name")
-        require(index["asset"]["name"] == archive_name, "Unexpected archive name")
-        archive = download(archive_name)
+        with package.open(f"toolkit/{archive_name}") as source, archive.open("xb") as target:
+            shutil.copyfileobj(source, target)
         verify_file(archive, index["asset"]["bytes"], index["asset"]["sha256"])
-    require(seen == PROFILES, "Profile set differs")
+    bundle_receipt = identity(bundle)
+    bundle.unlink()
     write_json(
         root / "receipts" / "datapack.json",
         {
@@ -237,6 +241,7 @@ def prepare(root: Path) -> None:
             "tag_commit": tag["sha"],
             "version": PACK,
             "project_config_sha256": digest(root / "project.json"),
+            "bundle": bundle_receipt,
             "downloads": [identity(path) for path in sorted(downloads.iterdir())],
         },
     )
@@ -368,8 +373,8 @@ def check(root: Path, minor: str) -> None:
                 resources[identifier] = directory / resource["metadata"]["path"]
             actual[name] = {"pack": pack, "resources": refs}
         require(set(actual) == PROFILES, "Wrong installed profile set")
-        require(sum(len(p["resources"]) for p in actual.values()) == 20, "Wrong resource count")
-        require(len(resources) == 20, "Duplicate or missing resource IDs")
+        require(sum(len(p["resources"]) for p in actual.values()) == RESOURCE_COUNT, "Wrong resource count")
+        require(len(resources) == RESOURCE_COUNT, "Duplicate or missing resource IDs")
         if inventory:
             require(actual == inventory, "Data commands disagree")
         inventory = actual
@@ -504,7 +509,7 @@ def check(root: Path, minor: str) -> None:
             "area_rel_tolerance": 1e-10,
         },
     )
-    print(f"PASS Windows {platform.python_version()}: seven profiles, 20 resources, GSDM and blocked case")
+    print(f"PASS Windows {platform.python_version()}: one profile, {RESOURCE_COUNT} resources, GSDM and blocked case")
 
 
 def read_acceptance(
@@ -613,7 +618,7 @@ def draft(root: Path) -> None:
         f"Acceptance and retained environment/command receipts: https://github.com/{REPO}/actions/runs/{run_id}",
         f"Outer build ZIP SHA-256: {build['artifact_sha256']}",
         "",
-        "All seven Hydrology Datapack v2 baseline profiles and 20 resources verified on both interpreters.",
+        "The complete Hydrology Datapack profile and 27 resources verified on both interpreters.",
         "Independent invented GSDM polygon and blocked missing-input control passed; no engineering adoption.",
         "",
         "| Python | Platform | Adjusted depth (mm) | Preliminary rounded (mm) |",
@@ -652,7 +657,7 @@ def draft(root: Path) -> None:
         f"Development preview for exact reviewed commit {build['source_commit']}.\n\n"
         f"Checked build: https://github.com/{REPO}/actions/runs/{build['build_run_id']}\n\n"
         f"Windows 3.11/3.14 installed Hydrology Datapack v2 acceptance: https://github.com/{REPO}/actions/runs/{run_id}\n\n"
-        "Compatible with seven Hydrology Datapack v2 baseline profiles (20 resources). "
+        "Compatible with the complete Hydrology Datapack v1.2 profile (27 resources). "
         "Installed regression is not new scientific qualification or site-specific engineering adoption. "
         "Review the release disposition under issue #1 before publication."
     )

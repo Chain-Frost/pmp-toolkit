@@ -9,10 +9,10 @@ PMP. See [status](STATUS.md) for the bounded scientific domain.
 
 ## Offline prepared data
 
-Use the [public.3 installation procedure](DATAPACK.md#install-public3) for the
-actual seven published ZIP/index pairs and independently reviewed SHA-256 pins.
-Ordinary GSAM uses the separate [public.4 supplement](DATAPACK.md#gsam-supplement)
-with exact dev3 compatibility and a verified immutable release; do not mix selections.
+Use the [v2 installation procedure](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) for the seven pinned
+baseline profiles and the separate ordinary GSAM/vectors pair. Confirm
+the immutable releases and exact compatible wheel; do not mix selections.
+Historical public.3/public.4 v1 packs require published dev3.
 The generic syntax below uses placeholders for other explicitly reviewed profiles;
 do not derive trust from the downloaded index itself.
 
@@ -265,7 +265,7 @@ receipt contracts retain separate depth stages.
 ## Public profile assessment
 
 Install the compatible Toolkit with the GIS extra and the seven pinned
-public.3 profiles using [the data guide](DATAPACK.md#install-public3). The
+v2 baseline profiles using [the data guide](DATAPACK.md#install-the-hydrology-datapack-v2-profiles). The
 following request generator uses the current v1 API. Supply a real,
 independently reviewed single-feature polygon GeoPackage named
 `catchment.gpkg` with layer `catchment` in the working directory. This is

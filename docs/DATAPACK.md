@@ -32,44 +32,34 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
-## Install the Hydrology Datapack v2 candidates
+## Install Datapack v1.2
 
-The cutover candidates use separate selections for the
-[seven-profile PMP baseline](../examples/hydrology-baseline-project.json)
-and the [GSAM supplement](../examples/hydrology-gsam-project.json).
-Use one configuration at a time. These configs pin the locally staged
-`0.1.0-cutover.1` and `0.1.0-cutover.gsam.1` ZIP/index pairs respectively.
-See [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20)
-for the cutover receipt and release status.
-
-With the v2 Toolkit wheel installed, save the selected configuration as
-`project.json`. Copy the matching `hydrology-datapack-*.zip` and
-`hydrology-datapack-*.index.json` files into `downloads/` beside it.
+Download the [Datapack v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+and extract it. With a verified v2 Toolkit build that supports spatial NetCDF,
+run these commands from the extracted folder:
 
 ```powershell
-$ErrorActionPreference = "Stop"
-$config = Get-Content project.json -Raw | ConvertFrom-Json
-foreach ($index in $config.indices) {
-    $archive = $index.path -replace '\.index\.json$', '.zip'
-    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
-    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
-}
-pmp-toolkit data verify --config project.json
-if ($LASTEXITCODE -ne 0) { throw "Datapack verification failed" }
+pmp-toolkit data install toolkit/hydrology-datapack-1.2.0-complete.zip --config toolkit/project.json
+pmp-toolkit data verify --config toolkit/project.json
 ```
+
+The single profile contains 27 resources for the PMP baseline, GSAM, ARR
+climate and WA design rainfall. Use the same profile selection for baseline
+and GSAM work. For WA IFD, select the verified NetCDF by resource and schema
+before decoding it with a compatible reader. Confirm GSAM eligibility and
+interpolation choices for each project.
 
 ## Parquet resource transport
 
-**Post-dev3 development capability:** the immutable published Toolkit
-`v0.1.0.dev3` wheel does not support Parquet profiles. A compatible wheel
-built from the reviewed transport change is required; no new software or
-ARR data release is implied by this section.
+The v2 Toolkit supports verified Parquet access. Historical dev3 does not
+support v2 or Parquet. Actual ARR profile admission, publication and
+consumer qualification are separate.
 
 The v2 transport accepts `format: parquet` for prepared
 tabular resources. Such resources use `.parquet` paths and do not require a
-spatial CRS or GeoPackage layer. Existing JSON, GeoPackage and GeoTIFF
-profiles are unchanged. Older installers that predate this format reject
-Parquet profiles explicitly; select a compatible installer for those profiles.
+spatial CRS or GeoPackage layer. JSON, GeoPackage and GeoTIFF scientific
+payloads retain their schemas but require v2 envelopes. The v2 installer
+explicitly refuses v1.
 
 Consumers use the existing verified registry and an explicit payload schema:
 
@@ -94,6 +84,8 @@ semantics against the prepared profile. No new PMP rainfall calculation
 or implicit data lookup is introduced.
 
 ## Install public.3
+
+Historical v1 replay only: use published dev3, not the v2-only dev4 installer.
 
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
 20 admitted resources across seven profiles. It also contains a separate
@@ -156,6 +148,9 @@ A verified data installation is not proof of site-specific applicability
 or engineering adoption.
 
 ## GSAM supplement
+
+Historical v1 replay only: the public.4 instructions below apply to dev3.
+For current v2 software use the [separate v2 GSAM selection](#install-the-hydrology-datapack-v2-profiles).
 
 Public.3 does not contain all ordinary GSAM resources. Public.4 is a
 **supplement, not a replacement** for public.3. The separate GSAM and vectors

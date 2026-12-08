@@ -4,7 +4,21 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
-## Current published software and data
+## V2 cutover candidate (dev4)
+
+The proposed `0.1.0.dev4` release uses the merged v2-only transport. See the
+[checked distribution and 11-profile installed acceptance](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350).
+[Datapack v1.2](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+combines the PMP baseline, GSAM, ARR climate and WA design rainfall in one
+verified profile. The sealed profile contains 27 resources.
+
+Before integrating dev4, include the paired NetCDF transport support and
+review the exact Datapack bundle and index pins in the release acceptance
+workflow. The release-only Windows 3.11/3.14 workflow checks the actual
+main build against the published Datapack. Verify GSAM with the checked
+release wheel as part of that pairing.
+
+## Historical published software and data (v1)
 
 [Toolkit v0.1.0.dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
 is an immutable software prerelease at `32d1befec34334531940f2c8f7991d72da5ff450`,
@@ -89,7 +103,48 @@ calculation establishes engineering adoption.
   distribution subsequently passed.
   See [GSAM supplement](DATAPACK.md#gsam-supplement).
 
+## Install the v2 preview (dev4)
+
+Confirm the immutable [dev4 release](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev4)
+and its exact-wheel acceptance receipt under [programme #1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+If either is absent, do not substitute a PR or source-built wheel.
+Use Python 3.11–3.14, subject to dependency compatibility.
+Obtain the expected wheel SHA-256 from the independently recorded final
+release receipt, not from the download itself. GitHub CLI users can also
+run `gh release verify v0.1.0.dev4 --repo Chain-Frost/pmp-toolkit`.
+
+In a clean project directory (PowerShell):
+
+```powershell
+$ErrorActionPreference = "Stop"
+$expected = (Read-Host "Reviewed dev4 wheel SHA-256").Trim().ToLowerInvariant()
+if ($expected -notmatch '^[0-9a-f]{64}$') { throw "A reviewed wheel digest is required" }
+$wheel = "pmp_toolkit-0.1.0.dev4-py3-none-any.whl"
+$release = "https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev4"
+Invoke-WebRequest -Uri "$release/$wheel" -OutFile $wheel
+if ((Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+    throw "Unexpected wheel digest"
+}
+python -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed" }
+.\.venv\Scripts\Activate.ps1
+python -m pip install ("./" + $wheel + "[gis,reports]")
+if ($LASTEXITCODE -ne 0) { throw "Wheel installation failed" }
+python -m pip check
+if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
+pmp-toolkit --version
+if ($LASTEXITCODE -ne 0) { throw "Toolkit invocation failed" }
+```
+
+Confirm version 0.1.0.dev4. Add `plots` and `models` extras as needed.
+On other systems use equivalent hash and environment commands. For offline
+installation, stage compatible dependency wheels and use
+`--no-index --find-links wheelhouse`. Retain exact dependency hashes.
+Continue with the [v2 data selections](DATAPACK.md#install-the-hydrology-datapack-v2-profiles); do not install v1 packs.
+
 ## Install the published preview
+
+Historical dev3/v1 replay only; this procedure is not for dev4.
 
 Use Python 3.11–3.14, subject to dependency compatibility. Obtain the exact
 [published dev3 wheel](https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev3/pmp_toolkit-0.1.0.dev3-py3-none-any.whl)
@@ -198,7 +253,9 @@ resource schema/format and method-specific decoder instead of requiring an
 exact software version match. Reuse unchanged profiles without editing their
 manifests or rebuilding assets. Confirm the current wheel's compatibility in
 routine installed checks and retain exact versions/hashes in assessment evidence.
-No new Datapack release is required for a software-only version increment.
+An unchanged compatible transport does not require a new data release for
+a software-only increment. The v2 cutover requires the new pinned data
+selections.
 
 ## Publication checklist
 
@@ -245,9 +302,11 @@ exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
 SHA-256. For the initial dev2 candidate these are
 `35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
 `ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
-The candidate's configuration must match the reviewed public.3 pins.
-The workflow verifies the exact artifact, installs all seven immutable
-profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
+Earlier dev2/dev3 acceptance used the archived public.3 pins. Current
+acceptance uses the immutable Datapack v1.2 release and
+`examples/hydrology-project.json`. The workflow checks the exact software
+artifact and Datapack bundle, installs the complete profile and verifies
+all 27 resources in fresh Windows 3.11 and 3.14 environments.
 Dependency wheels are staged from the package index, then installed offline
 with a recorded installation report and wheel hashes; they are not asserted
 to be byte-identical to the earlier owner-local wheelhouses.
@@ -261,11 +320,9 @@ rounding, applicable/computed/review-required state and missing-input refusal.
 The existing scientific and real-project evidence carries forward; no
 historical private test inputs, new scientific qualification or adoption.
 
-The narrowly path-filtered PR trigger validates changes to release
-acceptance against the exact base-main build, with read-only permissions.
-It never stages or publishes a release. The existing manual main
-dispatch remains available for a specifically pinned acceptance or draft
-staging run; it does not publish.
+Release-only acceptance runs from main through the automatic publisher or
+manual main dispatch. Ordinary PR CI does not publish or depend on
+unpublished v2 data.
 
 ## Automatic Toolkit publication (#77)
 

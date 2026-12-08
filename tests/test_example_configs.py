@@ -37,3 +37,12 @@ def test_v2_example_configurations() -> None:
         assert {pin.path for pin in config.indices} == {
             examples / "downloads" / f"hydrology-datapack-{pack}-{profile}.index.json" for profile in profiles
         }
+
+
+def test_complete_datapack_example_configuration() -> None:
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    config = read_project_config(examples / "hydrology-project.json")
+    assert config.root == examples / "datapacks-1.2.0"
+    (pin,) = config.indices
+    assert pin.path == examples / "downloads/hydrology-datapack-1.2.0-complete.index.json"
+    assert pin.sha256 == "4a65214dd7181972a2d942f27505428d63e5b3a8e91f9fba21305aeff1bed94a"

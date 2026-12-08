@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "data_root": "datapacks-1.2.0",
+  "indices": [
+    {
+      "path": "downloads/hydrology-datapack-1.2.0-complete.index.json",
+      "sha256": "4a65214dd7181972a2d942f27505428d63e5b3a8e91f9fba21305aeff1bed94a"
+    }
+  ]
+}

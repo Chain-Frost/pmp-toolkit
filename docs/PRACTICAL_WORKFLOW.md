@@ -10,13 +10,13 @@ recommendations.
 
 ## 1. Select data once
 
-Install the [published dev3 wheel](RELEASE.md#install-the-published-preview)
-with `gis,reports` (and `models` for exports). Follow the
-[public.3 download/install/verify commands](DATAPACK.md#install-public3)
-to obtain `project.json`, `downloads/` and `datapacks/` in a clean project
-directory. Ordinary GSAM instead uses the separate
-published [public.4 supplement](DATAPACK.md#gsam-supplement). No source
-checkout or original reference files are needed.
+Install the [verified v2 preview wheel](RELEASE.md#install-the-v2-preview-dev4) with `gis,reports`
+(and `models` for exports). Follow the [v2 installation](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) to
+obtain `project.json`, `downloads/` and `datapacks-cutover.1/` in a clean
+project directory. Ordinary GSAM uses the separate v2 `gsam-project.json`
+selection. The corresponding immutable releases must be verified.
+Historical dev3/public.3/public.4 replay uses the v1 procedure.
+No source checkout or original reference files are needed.
 
 The same configuration is used for every CLI command and Python call
 within its selected pack version. Its relative paths are resolved relative
@@ -491,10 +491,10 @@ Python compositions of those stages rather than a second monolithic CLI.
 ## GSAM ordinary preliminary extension (#19)
 
 The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is available
-in published dev3 with the separately reviewed public.4 profile pair.
-Complete the [separate public.4 installation](DATAPACK.md#gsam-supplement)
-using the published assets before running these examples. Do not change
-public.3 pins or mix pack versions in one registry.
+with the separately reviewed GSAM and vectors resources. Complete the
+[separate v2 GSAM installation](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) using `gsam-project.json`
+before running these examples. Historical dev3/public.4 acceptance remains
+unchanged. Do not change baseline pins or mix pack versions in one registry.
 
 ### Ordinary GSAM candidate: source-area arithmetic control
 
@@ -547,7 +547,7 @@ Explicitly choose the reviewed log-area interpolation interpretation
 
 ```powershell
 $eligibility = "BoM Oct 2006 GSAM guide Table 1.1 and Test B inland Victoria 436 km2 annual 24 h; area-only arithmetic control, not site eligibility"
-pmp-toolkit calculate gsam-control.json --config gsam-public4-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-control.docx
+pmp-toolkit calculate gsam-control.json --config gsam-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-control.docx
 if ($LASTEXITCODE -ne 0) { throw "GSAM candidate failed" }
 ```
 
@@ -557,7 +557,7 @@ required and no adopted depth. A report is not engineering adoption.
 To check the required evidence refusal:
 
 ```powershell
-pmp-toolkit calculate gsam-control.json --config gsam-public4-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-interpolation log-area
+pmp-toolkit calculate gsam-control.json --config gsam-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-interpolation log-area
 if ($LASTEXITCODE -ne 2) { throw "Expected missing eligibility refusal" }
 ```
 
@@ -574,7 +574,7 @@ from pmp_toolkit.methods.gsam import AreaInterpolation
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
 
 request = request_from_json(Path("gsam-control.json").read_text(encoding="utf-8"))
-registries = read_project_config(Path("gsam-public4-project.json")).open_registries()
+registries = read_project_config(Path("gsam-project.json")).open_registries()
 run = calculate_candidate(
     request,
     registries,
@@ -608,7 +608,7 @@ and interpolation policy only after that review.
 ```powershell
 $area = Read-Host "Reviewed polygon area evidence reference"
 $eligibility = Read-Host "Independent ordinary inland 24 h eligibility and log-area policy reference"
-pmp-toolkit calculate gsam-native.json --config gsam-public4-project.json --route native --zone inland --area-evidence $area --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-native.docx
+pmp-toolkit calculate gsam-native.json --config gsam-project.json --route native --zone inland --area-evidence $area --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-native.docx
 ```
 
 Use only reviewed interpolation where warranted. For a different eligible

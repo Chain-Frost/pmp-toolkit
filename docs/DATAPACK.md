@@ -237,3 +237,14 @@ permission, licence, disclaimer, official source link and transformation
 record. Do not treat the software licence or the completed selection as a
 blanket grant for new data. New releases require separate review and explicit
 owner approval; unchanged admitted assets remain immutable.
+
+## Spatial NetCDF resources
+
+Toolkit verifies and installs spatial NetCDF files. A resource declared as
+`netcdf` requires a `.nc` path and a manifest CRS. Use
+`Registry.file_resource` with the resource ID, schema ID and `netcdf` to access
+the verified file. The consuming workflow reads and interprets the rainfall
+variables with its chosen NetCDF reader.
+
+The [Datapack v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+contains the WA IFD NetCDF inside the `complete` profile.

@@ -204,7 +204,8 @@
               "json",
               "gpkg",
               "geotiff",
-              "parquet"
+              "parquet",
+              "netcdf"
             ]
           },
           "layer": {

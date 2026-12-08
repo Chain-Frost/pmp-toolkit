@@ -161,6 +161,38 @@ def test_installed_parquet_resource(tmp_path: Path) -> None:
         parse_manifest(json_bytes(manifest))
 
 
+def test_verified_netcdf_transport(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1", profile="synthetic-ifd")
+    manifest_path = staged / "manifest.json"
+    manifest = parse_manifest(manifest_path.read_bytes())
+    item = manifest["resources"][0]
+    old_path = item["path"]
+    del manifest["files"][old_path]
+    (staged / old_path).unlink()
+    item.update(path="resources/depths.nc", format="netcdf", schema="synthetic.depths-v1")
+    # Empty classic NetCDF file. This test exercises transport, while users supply a decoder.
+    data = b"CDF\x01" + bytes(28)
+    (staged / item["path"]).write_bytes(data)
+    manifest["files"][item["path"]] = file_digest(staged / item["path"])
+    with pytest.raises(PackError, match="Missing CRS"):
+        parse_manifest(json_bytes(manifest))
+    item["crs"] = "EPSG:4283"
+    item["path"] = "resources/depths.tif"
+    with pytest.raises(PackError, match="does not match the resource format"):
+        parse_manifest(json_bytes(manifest))
+    item["path"] = "resources/depths.nc"
+    manifest_path.write_bytes(json_bytes(manifest))
+    index, bundle = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, bundle, root)
+    registry = Registry(root, trusted, allow_synthetic=True)
+    with registry.file_resource(DATASET, "synthetic.depths-v1", "netcdf") as (path, metadata):
+        assert path.read_bytes() == data
+        assert metadata.get("crs") == "EPSG:4283"
+
+
 def test_v2_pack_asset_names(pack: tuple[TrustedIndex, Path]) -> None:
     trusted, bundle = pack
     _, index = trusted.read()

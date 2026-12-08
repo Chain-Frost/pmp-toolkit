@@ -8,19 +8,15 @@ admit data, publish a package or establish engineering fitness.
 
 The proposed `0.1.0.dev4` release uses the merged v2-only transport. See the
 [checked distribution and 11-profile installed acceptance](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350).
-The separate `0.1.0-cutover.1` baseline (seven profiles, 20 resources) and
-`0.1.0-cutover.gsam.1` supplement (two profiles, ten resources) preserve the
-admitted scientific payloads; the new envelopes and filenames are mandatory.
-No v1 runtime compatibility layer is supplied.
+[Datapack v1.2](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+combines the PMP baseline, GSAM, ARR climate and WA design rainfall in one
+verified profile. The sealed profile contains 27 resources.
 
-**Pre-merge release gate:** verify both immutable replacement data releases,
-their exact reviewed index/asset pins and their publication receipts under
-[Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20). Only then integrate the unused dev4 version for
-automatic publication. The release-only Windows 3.11/3.14 workflow verifies
-the actual main distribution against the immutable v2 baseline. Record the
-separate exact-wheel GSAM pairing. A candidate build or staged data does not
-establish public availability. ARR admission and consumer releases are
-independent of the PMP release. Preserve historical dev3/v1 replay.
+Before integrating dev4, include the paired NetCDF transport support and
+review the exact Datapack bundle and index pins in the release acceptance
+workflow. The release-only Windows 3.11/3.14 workflow checks the actual
+main build against the published Datapack. Verify GSAM with the checked
+release wheel as part of that pairing.
 
 ## Historical published software and data (v1)
 
@@ -306,12 +302,11 @@ exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
 SHA-256. For the initial dev2 candidate these are
 `35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
 `ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
-Earlier dev2/dev3 acceptance used public.3 pins. Current v2 acceptance
-requires the immutable `v0.1.0-cutover.1` baseline and the exact pins in
-`examples/hydrology-baseline-project.json`. Verify the separate GSAM pairing
-with the actual release wheel as well.
-The workflow verifies the exact artifact, installs all seven immutable
-profiles and checks 20 resources in fresh Windows 3.11 and 3.14 environments.
+Earlier dev2/dev3 acceptance used the archived public.3 pins. Current
+acceptance uses the immutable Datapack v1.2 release and
+`examples/hydrology-project.json`. The workflow checks the exact software
+artifact and Datapack bundle, installs the complete profile and verifies
+all 27 resources in fresh Windows 3.11 and 3.14 environments.
 Dependency wheels are staged from the package index, then installed offline
 with a recorded installation report and wheel hashes; they are not asserted
 to be byte-identical to the earlier owner-local wheelhouses.

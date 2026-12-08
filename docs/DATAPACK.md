@@ -32,56 +32,22 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
-## Install the Hydrology Datapack v2 profiles
+## Install Datapack v1.2
 
-Confirm the [dev4 software receipt](RELEASE.md#install-the-v2-preview-dev4) and both matching immutable
-data release receipts in [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20).
-Staged candidates are not public releases. Use the separately pinned
-[PMP baseline](../examples/hydrology-baseline-project.json) and
-[GSAM supplement](../examples/hydrology-gsam-project.json).
-Do not combine pack versions in one RegistrySet or mix v1 and v2.
-
-With the verified dev4 wheel installed, run in a new project directory.
-First select baseline; then set `$selection = "gsam"` and repeat for ordinary
-GSAM. The tags must actually exist; do not substitute a different release.
+Download the [Datapack v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
+and extract it. With a verified v2 Toolkit build that supports spatial NetCDF,
+run these commands from the extracted folder:
 
 ```powershell
-$ErrorActionPreference = "Stop"
-$selection = "baseline"
-if ($selection -eq "baseline") {
-    $example = "hydrology-baseline-project.json"
-    $configName = "project.json"
-    $pack = "0.1.0-cutover.1"
-} elseif ($selection -eq "gsam") {
-    $example = "hydrology-gsam-project.json"
-    $configName = "gsam-project.json"
-    $pack = "0.1.0-cutover.gsam.1"
-} else { throw "Select baseline or gsam" }
-$examples = "https://raw.githubusercontent.com/Chain-Frost/pmp-toolkit/v0.1.0.dev4/examples"
-Invoke-WebRequest -Uri "$examples/$example" -OutFile $configName
-New-Item -ItemType Directory -Force downloads | Out-Null
-$release = "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v$pack"
-$config = Get-Content $configName -Raw | ConvertFrom-Json
-foreach ($index in $config.indices) {
-    $archive = $index.path -replace '\.index\.json$', '.zip'
-    foreach ($path in @($index.path, $archive)) {
-        Invoke-WebRequest -Uri "$release/$(Split-Path $path -Leaf)" -OutFile $path
-    }
-    pmp-toolkit data install $archive --data-root $config.data_root --index $index.path $index.sha256
-    if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed: $archive" }
-}
-foreach ($operation in @("verify", "status", "sources")) {
-    pmp-toolkit data $operation --config $configName
-    if ($LASTEXITCODE -ne 0) { throw "Data $operation failed" }
-}
+pmp-toolkit data install toolkit/hydrology-datapack-1.2.0-complete.zip --config toolkit/project.json
+pmp-toolkit data verify --config toolkit/project.json
 ```
 
-Expect seven profiles and 20 resources for baseline, or two profiles and
-ten resources for GSAM. The installer verifies the pinned index, archive,
-manifest, notices and payloads. For offline setup, copy the same verified
-configuration and ZIP/index pairs to the same directory layout before
-installation and verification. Use independently established GSAM eligibility
-and interpolation; installation is not engineering adoption.
+The single profile contains 27 resources for the PMP baseline, GSAM, ARR
+climate and WA design rainfall. Use the same profile selection for baseline
+and GSAM work. For WA IFD, select the verified NetCDF by resource and schema
+before decoding it with a compatible reader. Confirm GSAM eligibility and
+interpolation choices for each project.
 
 ## Parquet resource transport
 

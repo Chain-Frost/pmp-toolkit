@@ -727,7 +727,7 @@ def _wa_transition_options(parser: ArgumentParser) -> None:
 def _parser() -> ArgumentParser:
     parser = ArgumentParser(
         prog="pmp-toolkit",
-        description="Australian PMP Toolkit (pre-alpha). Preliminary candidate replay; no engineering adoption.",
+        description="Australian PMP Toolkit. Preliminary rainfall estimates require engineering review.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('pmp-toolkit')}")
     commands = parser.add_subparsers(dest="command")

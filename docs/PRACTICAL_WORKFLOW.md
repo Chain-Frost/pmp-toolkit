@@ -10,7 +10,7 @@ recommendations.
 
 ## 1. Select data once
 
-Install the [verified v2 preview wheel](RELEASE.md#install-the-v2-preview-dev4) with `gis,reports`
+Install the [verified Toolkit wheel](RELEASE.md#toolkit-010) with `gis,reports`
 (and `models` for exports). Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12)
 and run these examples from the extracted `datapack/toolkit` folder.
 The supplied `project.json` selects the same `complete` profile for GSDM,
@@ -25,7 +25,7 @@ For the published dev4 wheel on Linux Python 3.12, use the tested pyproj 3.7.2
 wheel (PROJ 9.5.1) in the project environment. With pyproj 3.8.0
 (PROJ 9.8.1) the coastal rule failed containment validation before the
 GSDM control ran. See [issue #86](https://github.com/Chain-Frost/pmp-toolkit/issues/86).
-Source builds with the fix retain projected regions that already pass the
+Toolkit 0.1.0 and source builds with the fix retain projected regions that already pass the
 containment check. The workaround below applies only to the affected wheel.
 
 ```sh

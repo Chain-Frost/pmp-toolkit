@@ -34,7 +34,8 @@ software-only updates do not require new data assets.
 
 ## Install Datapack v1.2
 
-Use the [verified dev4 wheel](RELEASE.md#install-the-v2-preview-dev4).
+Use the [verified Toolkit 0.1.0 wheel](RELEASE.md#toolkit-010) or
+the [published dev4 preview](RELEASE.md#install-the-v2-preview-dev4).
 From a clean working folder with the environment active, download and
 check the [v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0).
 The [published bundle digest](https://github.com/Chain-Frost/hydrology-datapack/blob/ede8279c518b0e25a30682a5ed3eb19340257824/docs/CONSOLIDATED_RELEASE.md)

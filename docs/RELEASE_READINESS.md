@@ -1,6 +1,6 @@
 # PMP Toolkit 0.1.0 readiness
 
-`0.1.0` is a proposed target. Extending development-preview automation to standard releases requires separate owner approval. Leave the published version and existing publication settings unchanged during preparation.
+`0.1.0` is a proposed target. The [standard release process](RELEASE.md#standard-release-rehearsal-and-owner-decision-89) requires a separate owner decision for the exact accepted candidate.
 
 The [release criteria](ROADMAP.md#proposed-first-standard-release-010) apply to the exact candidate. The [dev4 Windows acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879305320) and [installed Linux controls](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879375977) establish the baseline. Record the final decision and the evidence for each row in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
 

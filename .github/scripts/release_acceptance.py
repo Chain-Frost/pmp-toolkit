@@ -54,6 +54,13 @@ def api(endpoint: str) -> Any:
     return json.loads(subprocess.check_output(["gh", "api", "--method", "GET", endpoint]))
 
 
+def exact_tag(tag: str) -> dict[str, Any] | None:
+    refs = api(f"repos/{REPO}/git/matching-refs/tags/{tag}")
+    matching = [ref for ref in refs if ref["ref"] == f"refs/tags/{tag}"]
+    require(len(matching) <= 1, "Duplicate tag reference")
+    return matching[0]["object"] if matching else None
+
+
 def verify_file(path: Path, size: int, sha: str) -> None:
     require(path.stat().st_size == size and digest(path) == sha, f"Identity mismatch: {path.name}")
 
@@ -645,7 +652,7 @@ def draft(root: Path) -> None:
 
     tag = f"v{build['version']}"
     require(bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", tag)), "Only development previews are supported")
-    require(not api(f"repos/{REPO}/git/matching-refs/tags/{tag}"), "Version tag already exists")
+    require(exact_tag(tag) is None, "Version tag already exists")
     require(
         not any(release["tag_name"] == tag for release in api(f"repos/{REPO}/releases?per_page=100")),
         "A release already exists for this tag; refuse to replace it",
@@ -693,7 +700,7 @@ def draft(root: Path) -> None:
         and release["targetCommitish"] == build["source_commit"],
         "Unexpected draft state or target",
     )
-    require(not api(f"repos/{REPO}/git/matching-refs/tags/{tag}"), "Unexpected version tag creation")
+    require(exact_tag(tag) is None, "Unexpected version tag creation")
     downloaded = root / "downloaded"
     subprocess.run(
         ["gh", "release", "download", tag, "--repo", REPO, "--pattern", "*", "--dir", str(downloaded)],

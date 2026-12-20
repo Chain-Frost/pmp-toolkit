@@ -101,9 +101,11 @@ calculation establishes engineering adoption.
 
 ## Install the v2 preview (dev4)
 
-Confirm the immutable [dev4 release](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev4)
-and its exact-wheel acceptance receipt under [programme #1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
-If either is absent, do not substitute a PR or source-built wheel.
+The [immutable dev4 release](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev4)
+was built from `583e3117c5af4d691100be6d33a7522006d5293d`.
+The [Windows acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879305320)
+and [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879309951)
+identify the exact 172,621-byte wheel. The acceptance data was the v1.2 complete profile.
 Use Python 3.11–3.14, subject to dependency compatibility.
 Obtain the expected wheel SHA-256 from the independently recorded final
 release receipt, not from the download itself. GitHub CLI users can also
@@ -113,8 +115,7 @@ In a clean project directory (PowerShell):
 
 ```powershell
 $ErrorActionPreference = "Stop"
-$expected = (Read-Host "Reviewed dev4 wheel SHA-256").Trim().ToLowerInvariant()
-if ($expected -notmatch '^[0-9a-f]{64}$') { throw "A reviewed wheel digest is required" }
+$expected = "804e727795e9381bc47efcdfe2f34cc7592b655644d402245b25f1afce94fe39"
 $wheel = "pmp_toolkit-0.1.0.dev4-py3-none-any.whl"
 $release = "https://github.com/Chain-Frost/pmp-toolkit/releases/download/v0.1.0.dev4"
 Invoke-WebRequest -Uri "$release/$wheel" -OutFile $wheel

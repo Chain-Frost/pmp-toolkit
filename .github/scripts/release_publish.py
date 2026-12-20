@@ -263,7 +263,7 @@ def publish() -> None:
         f"Installed acceptance: https://github.com/{REPO}/actions/runs/{accepted_run}",
         f"Publication: https://github.com/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
         "All four exact assets were re-downloaded before and after publication; no rebuild or PyPI upload.",
-        "Public.3 transport regression is not new scientific qualification or engineering adoption.",
+        "Installed release checks do not establish new scientific qualification or engineering adoption.",
         "",
     ]
     body.extend(f"- {item['filename']}: {item['bytes']} bytes, {item['sha256']}" for item in build["release_files"])

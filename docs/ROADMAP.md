@@ -32,20 +32,35 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 
 ## Release boundaries
 
-The bounded GSDM/GTSMR implementation, scientific acceptance and public.3
-data distribution are delivered. [Toolkit dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
-is the current immutable software prerelease; the [public.3 data release](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.3)
-remains unchanged. The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms public.3 installed acceptance
-and the separately qualified public.4 GSAM pairing. Public.4 data publication
-has separately completed; see [installation](DATAPACK.md#gsam-supplement)
-and the [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260).
+The [dev4 workflow](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/50571577484)
+pairs the v2 installer with [Datapack v1.2](DATAPACK.md#install-datapack-v12).
+One complete profile replaces the historical public.3 and public.4 selections.
+The [dev3 closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748)
+records the earlier scientific and installation scope.
+
+## Proposed first standard release (0.1.0)
+
+- Record the exact candidate, wheel, source distribution, dependency versions
+  and data pins. Check supported imports, API and CLI on Python 3.11–3.14.
+  Run isolated installed-wheel acceptance on Windows 3.11 and 3.14.
+- Replay the [worked examples](PRACTICAL_WORKFLOW.md) offline. Compare GSDM,
+  GTSMR and ordinary GSAM against their accepted controls and retain refusals
+  for missing evidence and unsupported domains, including WA Inland GSAM.
+- Check an authorised polygon workflow with manual terrain evidence. Reopen
+  editable DOCX and GIS outputs. Verify rainfall mass, clocks and identifiers
+  in gross PyRORB/RORB and TUFLOW exports against the accepted inputs.
+- Reuse unchanged scientific evidence. Record discrepancies, obtain independent
+  review and confirm the owner decision on the supported scope before tagging.
+  Keep automatic terrain classification, unqualified extensions and site
+  adoption outside this milestone.
+
 Future software candidates must preserve the accepted limits and identify
 exact source, distribution and compatible profiles. Do not hold them for
 separately qualified extensions or site-specific adoption. Follow the
 owner-approved protected-main publication process in [RELEASE.md](RELEASE.md);
 PyPI and Datapack publication require separate owner approval.
 
-## Next development tranche — PMP2
+## Earlier development work — PMP2
 
 | Assignment | Scope | Dependency / disposition |
 |---|---|---|
@@ -88,9 +103,9 @@ No further scientific qualification is implied by this delivery.
 
 Hydrology Datapack is the renamed canonical repository. Toolkit #80 and
 Datapack #18/#19 are merged; the [cutover verification](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350)
-records the v2-only transport and exact installed checks. Publish the
-pinned replacement baseline and GSAM supplement before the new software
-release. ARR admission and production consumer acceptance are separate
+records the v2-only transport and exact installed checks. The published complete
+profile supersedes the planned split baseline and GSAM distribution.
+ARR admission and production consumer acceptance are separate
 under [Datapack #20](https://github.com/Chain-Frost/hydrology-datapack/issues/20). No v1 compatibility shim or new method.
 
 ## Cross-repository ownership

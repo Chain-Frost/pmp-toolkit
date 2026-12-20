@@ -9,10 +9,9 @@ PMP. See [status](STATUS.md) for the bounded scientific domain.
 
 ## Offline prepared data
 
-Use the [v2 installation procedure](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) for the seven pinned
-baseline profiles and the separate ordinary GSAM/vectors pair. Confirm
-the immutable releases and exact compatible wheel; do not mix selections.
-Historical public.3/public.4 v1 packs require published dev3.
+Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12).
+Run examples from `datapack/toolkit` with the supplied `project.json`.
+One profile supplies the PMP baseline and ordinary GSAM resources.
 The generic syntax below uses placeholders for other explicitly reviewed profiles;
 do not derive trust from the downloaded index itself.
 
@@ -93,8 +92,7 @@ route-specific overrides are refused. Use an exact installed pack selection.
   grids. Exact-node lookup is the default; explicitly choose
   `--gsam-interpolation log-area` for reviewed adjacent-node interpolation.
   `calculate` may write an editable candidate worksheet with `--report-docx`.
-  Use a separately verified [GSAM/vectors profile pair](DATAPACK.md#gsam-supplement),
-  not a mixture of public.3, local.gsam.1 and public.4.
+  Use the GSAM and vector resources in the verified complete profile.
   See [GSAM qualification](GSAM_QUALIFICATION.md).
 - Manual area avoids optional GIS dependencies. Spatial inputs use the existing
   resolver and library coordinate transformation into EPSG:4283 for native
@@ -186,7 +184,7 @@ independently. Supply the historical-baseline temperature offset in degrees C
 zero. A different period requires explicit offset evidence.
 
 ```sh
-pmp-toolkit scenario historical.json --config climate-project.json \
+pmp-toolkit scenario historical.json --config project.json \
   --case-id reviewed-case --depth-stage adjusted_mm --baseline 1961 1990 \
   --historical-evidence "Historical source" edition "review reference" \
   --scenario-id future --rate-choice central --baseline-offset-c 0 \
@@ -264,8 +262,8 @@ receipt contracts retain separate depth stages.
 
 ## Public profile assessment
 
-Install the compatible Toolkit with the GIS extra and the seven pinned
-v2 baseline profiles using [the data guide](DATAPACK.md#install-the-hydrology-datapack-v2-profiles). The
+Install the compatible Toolkit with the GIS extra and the complete
+v1.2 profile using [the data guide](DATAPACK.md#install-datapack-v12). The
 following request generator uses the current v1 API. Supply a real,
 independently reviewed single-feature polygon GeoPackage named
 `catchment.gpkg` with layer `catchment` in the working directory. This is

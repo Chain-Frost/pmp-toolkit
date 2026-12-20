@@ -2,22 +2,13 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-**V2 development preview:** this source selects `0.1.0.dev4` for the
-Hydrology Datapack cutover. It requires v2 index and manifest envelopes and
-rejects v1 packs. Use the [v2 software](docs/RELEASE.md#install-the-v2-preview-dev4) and
-[v2 data installation](docs/DATAPACK.md#install-the-hydrology-datapack-v2-profiles) instructions only after the exact
-software and matching data releases are verified. See the
-[cutover receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350).
+Use [Toolkit dev4](docs/RELEASE.md#install-the-v2-preview-dev4) with
+[Hydrology Datapack v1.2](docs/DATAPACK.md#install-datapack-v12).
+The single `complete` profile supplies 27 resources covering the PMP
+baseline, GSAM, ARR climate data and Western Australian design rainfall.
+Dev4 requires v2 manifests and indices. Earlier v1 packs require the
+[historical software](docs/RELEASE.md#historical-published-software-and-data-v1).
 
-**Historical v1 replay:** [Toolkit v0.1.0.dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
-is the immutable GSAM-capable software release. Follow the [verified wheel installation](docs/RELEASE.md#install-the-published-preview).
-[Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3)
-supplies 20 accepted resources in seven profiles plus a QGIS companion for
-the bounded GSDM/GTSMR workflows. The separately published
-[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.4) GSAM supplement
-(two profiles, ten resources) has passed independent package review, exact
-dev3 wheel compatibility and verified public distribution. See
-[GSAM supplement installation](docs/DATAPACK.md#gsam-supplement).
 No PyPI release. This independent project is not endorsed by the Bureau
 of Meteorology (BoM). Site-specific engineering review and adoption are required.
 
@@ -50,7 +41,7 @@ adjustment, runoff, flood AEP or flood certification.
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 [checked v2 software installation](docs/RELEASE.md#install-the-v2-preview-dev4) and
-[v2 data installation](docs/DATAPACK.md#install-the-hydrology-datapack-v2-profiles) instructions;
+[v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions;
 these identify the wheel and the independently recorded SHA-256 pins.
 For a real polygon, use the [source-backed assessment example](docs/CLI.md#public-profile-assessment).
 For copyable commands, a constructed GSDM polygon control, explicit GSAM
@@ -61,10 +52,9 @@ DOCX reports; add `plots` and `models` as needed for plotting and
 [gross rainfall model exports](docs/MODEL_EXPORTS.md).
 
 Users of the published GSDM/GTSMR workflow do not need either source repository,
-the original BoM archives or conversion tools. GSAM requires separately
-pinned prepared profiles, an accepted wheel/profile pairing and independently
-evidenced applicability. See [the separate v2 GSAM selection](docs/DATAPACK.md#install-the-hydrology-datapack-v2-profiles) for availability and installation. Once dependencies and the selected prepared
-profiles are installed, calculations run offline. No automatic latest-pack selection.
+the original BoM archives or conversion tools. GSAM uses the same installed profile and requires
+independently evidenced applicability. Once dependencies and data are
+installed, calculations run offline using the selected index.
 
 For development from a reviewed Toolkit checkout:
 

@@ -5,7 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest.mock import patch
 
 import release_acceptance as acceptance
@@ -49,6 +49,17 @@ class StandardReleaseTests(unittest.TestCase):
         self.api = self.enterContext(patch.object(standard, "api"))
         self.download = self.enterContext(patch.object(standard, "download_and_verify"))
         self.enterContext(patch.object(standard, "check_tag_policy"))
+
+    def test_cross_platform_receipt_order(self):
+        names = [
+            "build-receipt.json",
+            "pmp_toolkit-0.1.0.tar.gz",
+            "SHA256SUMS.txt",
+            "pmp_toolkit-0.1.0-py3-none-any.whl",
+        ]
+        for cls in (PureWindowsPath, PurePosixPath):
+            with patch.object(Path, "iterdir", return_value=list(map(cls, names))):
+                self.assertEqual([p.name for p in acceptance.ordered_files(self.stage)], sorted(names))
 
     def test_exact_refs(self):
         refs = [{"ref": f"refs/tags/{TAG}.dev{i}"} for i in range(1, 5)]

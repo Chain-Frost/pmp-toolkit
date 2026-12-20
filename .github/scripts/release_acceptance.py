@@ -124,13 +124,18 @@ def stage_software(root: Path, source: dict[str, Any], item: dict[str, Any]) -> 
             "artifact_id": item["id"],
             "artifact_sha256": item["digest"][7:],
             "version": version,
-            "release_files": [identity(path) for path in sorted(stage.iterdir())],
+            "release_files": [identity(path) for path in ordered_files(stage)],
         },
     )
 
 
+def ordered_files(stage: Path) -> list[Path]:
+    # Windows Path ordering folds case. Receipts must match Linux byte for byte.
+    return sorted(stage.iterdir(), key=lambda path: path.name)
+
+
 def write_checksums(stage: Path) -> None:
-    lines = [f"{digest(path)}  {path.name}\n" for path in sorted(stage.iterdir())]
+    lines = [f"{digest(path)}  {path.name}\n" for path in ordered_files(stage)]
     (stage / "SHA256SUMS.txt").write_bytes("".join(lines).encode("ascii"))
 
 
@@ -684,7 +689,7 @@ def draft(root: Path) -> None:
             f"PMP Toolkit {tag} — development preview",
             "--notes",
             notes,
-            *[str(path) for path in sorted(stage.iterdir())],
+            *[str(path) for path in ordered_files(stage)],
         ],
         check=True,
     )

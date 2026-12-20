@@ -110,7 +110,7 @@ def test_exact_tag_ignores_prefix_matches(publisher: Any, monkeypatch: pytest.Mo
     def api(_: str) -> list[dict[str, Any]]:
         return [ref]
 
-    monkeypatch.setattr(publisher, "api", api)
+    monkeypatch.setattr(importlib.import_module("release_acceptance"), "api", api)
     assert publisher.exact_tag("v0.1.0.dev2") is None
     ref["ref"] = "refs/tags/v0.1.0.dev2"
     assert publisher.exact_tag("v0.1.0.dev2") == target

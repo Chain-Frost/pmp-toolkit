@@ -1458,7 +1458,16 @@ def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[
         assert rows[index]["feature_id"] == identifier
         assert rows[index]["run"] == json.loads(capsys.readouterr().out)["run"]
 
+    # One out-of-range row must stay blocked without losing its valid neighbour.
     features.write_text("feature_id,eaf,input_evidence\n001,1,line 1\nB,0.8,line 2\n", encoding="utf-8")
+    assert main([*args[:-2], *table, *area]) == 8
+    rows = json.loads(capsys.readouterr().out)["rows"]
+    assert [row["exit_code"] for row in rows] == [0, 8]
+    refused = rows[1]["run"]["result"]["cases"][0]
+    assert not refused["depths"] and refused["calculation"] == "blocked"
+    assert any("EAF outside the worksheet range" in item["message"] for item in refused["diagnostics"])
+
+    features.write_text("feature_id,eaf,input_evidence\n001,1,line 1\nB,0.9,line 2\n", encoding="utf-8")
     assert main([*args[:-2], *table, *area]) == 0
     rows = json.loads(capsys.readouterr().out)["rows"]
     assert all(row["exit_code"] == 0 for row in rows)

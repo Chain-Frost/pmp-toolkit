@@ -359,30 +359,76 @@ main and tag policy and writes the candidate identifiers to the run summary.
 It creates no draft, tag or release. Existing development tags with the same
 prefix are distinct versions.
 
-Review [the checklist](RELEASE_READINESS.md) and retain the scientific
-disposition, independent review and exact candidate decision in #89 and #1.
-The [standard release workflow](../.github/workflows/standard-release.yml)
-is a separate publication action. Only the repository owner can authorise
-it with a fresh dispatch on main. Copy all five inputs from the successful
-candidate summary, including the full SHA, both run IDs, acceptance ZIP
-SHA-256 and exact tag. Dispatch means publish those bytes. Never dispatch
-for testing. An automatic rerun or a dispatch by another actor cannot
-authorise publication.
+Review [the checklist](RELEASE_READINESS.md) and record the scientific
+disposition, independent review and exact owner decision in the release issue
+and #1. Choose one publication route below. Both require the original build
+and rehearsal artifacts to remain available. Neither publishes to PyPI or
+writes to Datapack.
 
-The job checks the current main commit and original CI and acceptance
-records again. It stages a standard GitHub release and verifies the four
-assets before publication, then verifies the immutable tag, metadata,
-downloads and signed release and asset attestations. Record the run and
-public URL in #89 and #1. No PyPI or Datapack write is included.
+### Approval by protected PR for future candidates
 
-If interrupted, inspect the release and run summary. A fresh owner dispatch
-with the same still-current pins can resume a complete matching draft or
-verify an already published release. A partial or changed draft, moved main,
-expired artifact, stale digest or conflicting tag requires investigation.
-Never overwrite a draft or move a tag. If verification fails after publication,
-check the public state before retrying. An ordinary rerun is intentionally
-ineligible. For offline fixture checks run
-`python .github/scripts/test_standard_release.py`.
+Use this route only for a candidate rehearsed **after** the approval workflow
+has been integrated. A repository comment alone cannot authorise a release.
+The owner can use the authenticated GitHub integration without a workstation
+or personal access token for the publisher.
+
+1. Confirm explicit approval for the exact candidate, review the successful
+   rehearsal summary and verify that its commit is still main. Require a
+   successful main-push build and Windows acceptance. Check the original
+   artifact identities and the supported scientific scope.
+2. As the repository owner, branch from that commit in this repository.
+   Add exactly one new file named
+   `.github/standard-approvals/vMAJOR.MINOR.PATCH.json`. Use the exact
+   version tag in the filename. Copy the five strings from the candidate
+   summary, replacing every placeholder in the example below. Use the
+   **acceptance ZIP** digest, not the wheel or main build archive digest.
+3. Open the single-file PR as the owner, link its decision and independent
+   review, and obtain the required checks. Compare every pin independently.
+   **The owner squash merge instructs GitHub to publish.** Do not merge an
+   example. Do not update the branch onto another revision for approval.
+   If main moved, stop and review the new candidate and its evidence.
+4. Monitor main CI and the [automatic workflow](../.github/workflows/auto-publish.yml).
+   Its read-only selector checks the owner-authored and owner-merged PR, the
+   single parent and file addition, the successful earlier rehearsal and the
+   approved artifacts. The standard write job repeats those checks. The tag
+   and distributions belong to the original **parent** candidate. The
+   approval merge must remain the tip of main through publication. Do not
+   edit, recycle or remove earlier approval records.
+
+```json
+{
+  "candidate_sha": "<40 lowercase hex digits>",
+  "build_run": "<main CI run ID>",
+  "acceptance_run": "<successful automatic rehearsal run ID>",
+  "acceptance_sha256": "<64 lowercase hex digits>",
+  "confirm_tag": "vMAJOR.MINOR.PATCH"
+}
+```
+
+### Approval by fresh owner dispatch
+
+For a still-current candidate without a merged record, the owner can use the
+[standard release workflow](../.github/workflows/standard-release.yml).
+Select main and copy the same five inputs from the successful candidate
+summary. Dispatch means publish those bytes. Never dispatch for testing.
+Use a fresh owner dispatch for this route. A rerun cannot grant approval.
+
+### Verification and recovery
+
+The publisher stages a standard GitHub release and verifies all four assets
+before publication. It then verifies the immutable tag, metadata, downloads
+and signed release and asset attestations. Record the run and public URL in
+the release issue and #1.
+
+If interrupted, inspect the release and run summary first. For a merged
+approval record, the owner may retry the failed automatic job on the same
+unchanged approval commit. For the dispatch route, use a fresh owner dispatch
+with the same still-current pins. Either route can resume a complete matching
+draft or verify an already published release. A partial or changed draft,
+moved main, expired artifact, stale digest or conflicting tag requires
+investigation. Never overwrite a draft or move a tag. If verification fails
+after publication, check the public state before retrying. Run the offline
+fixtures with `python .github/scripts/test_standard_release.py`.
 
 ## Automatic Toolkit development publication (#77)
 

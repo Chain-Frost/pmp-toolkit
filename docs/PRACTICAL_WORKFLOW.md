@@ -158,9 +158,29 @@ with Path("assessment.json").open("x", encoding="utf-8") as output:
 
 ## 3. Multiple independent catchments and duration envelopes
 
-Reuse the opened registry set rather than building data providers for each
-catchment. Use one assessment per independent catchment; supplying several
-feature IDs in one call instead describes their combined polygon.
+For separate assessments of A and B in the same layer, save the following
+example as `terrain.csv`. Replace the invented values and evidence references
+with reviewed inputs. Keep feature IDs as text when editing in a spreadsheet.
+
+```csv
+feature_id,mean_elevation_m,smooth_fraction,rough_fraction,input_evidence
+A,1200,0.6,0.4,Project terrain assessment revision 1 A
+B,350,0.9,0.1,Project terrain assessment revision 1 B
+```
+
+```powershell
+pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --features-csv terrain.csv --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Project GIS revision 1" > assessments.json
+```
+
+Inspect `rows` in `assessments.json` in CSV order. An exit of 8 retains
+successful assessments alongside blocked or invalid rows. Check each
+`exit_code` and the decisions in each returned `run`. A catchment inside
+another remains independent. Repeating `--feature-id` in a single call
+instead combines the selected features. See the [CSV input and output
+contract](CLI.md#independent-polygons-from-a-csv).
+
+For Python workflows, reuse the opened registry set and call
+`assess_polygon` once for each independent catchment.
 
 ```python
 from pmp_toolkit.core.models import CalculationStatus

@@ -1,4 +1,4 @@
-"""Strict CSV adapter for representative coordinate and area screening inputs."""
+"""Strict CSV adapters for catchment inputs and independent feature selection."""
 
 import csv
 import json
@@ -134,3 +134,29 @@ def read_catchment_batch(lines: Iterable[str]) -> tuple[BatchInput, ...]:
     if not result:
         raise ValueError("CSV batch must contain at least one catchment")
     return tuple(result)
+
+
+def read_feature_batch(lines: Iterable[str]) -> tuple[tuple[int, dict[str, str]], ...]:
+    """Validate the table and identifiers before assessing any feature."""
+    fields = {"feature_id", "mean_elevation_m", "eaf", "smooth_fraction", "rough_fraction", "input_evidence"}
+    reader = csv.reader(lines, strict=True)
+    rows: list[tuple[int, dict[str, str]]] = []
+    seen: set[str] = set()
+    try:
+        header = next(reader, None)
+        if not header or "feature_id" not in header or set(header) - fields or len(set(header)) != len(header):
+            raise ValueError("Feature CSV requires unique known headers including feature_id")
+        for values in reader:
+            if len(values) != len(header):
+                raise ValueError(f"CSV line {reader.line_num}: incorrect number of fields")
+            row = dict(zip(header, values, strict=True))
+            identifier = row["feature_id"]
+            if not identifier.strip() or identifier in seen:
+                raise ValueError(f"CSV line {reader.line_num}: blank or duplicate feature ID")
+            seen.add(identifier)
+            rows.append((reader.line_num, row))
+    except csv.Error as error:
+        raise ValueError(f"CSV line {reader.line_num}: {error}") from error
+    if not rows:
+        raise ValueError("Feature CSV requires at least one row")
+    return tuple(rows)

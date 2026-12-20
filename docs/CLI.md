@@ -120,6 +120,52 @@ catchment, durations and evidence-backed overrides. Retain line order and
 individual validation/provider errors. Nested/overlapping catchments can be
 evaluated independently; no aggregation, partition or routing inference.
 
+## Independent polygons from a CSV
+
+Use `assess-polygon --features-csv` when several catchments in one layer
+share a project and assessment settings. Each row selects one polygon by
+its exact ID, including any leading zeros in text IDs. The command loads
+the verified national rules once and applies the same eligibility and
+calculation checks as a separate `assess-polygon --feature-id` call for
+each row. Repeating `--feature-id` without a CSV still selects one union.
+
+For eligibility alone, save a UTF-8 file named `sites.csv` with one column.
+
+```csv
+feature_id
+001
+002
+```
+
+```sh
+pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field site_id --features-csv sites.csv --method gsdm --season annual --duration-s 3600 --eligibility-only
+```
+
+For calculation, replace `--eligibility-only` with `--area-evidence` and
+a reviewed reference for the layer. Supply any GSDM factors in the CSV.
+See the [worked batch example](PRACTICAL_WORKFLOW.md#3-multiple-independent-catchments-and-duration-envelopes).
+
+- The CSV limit is 4 MiB. Use unique headers and a unique, nonblank
+  `feature_id` in every row. Columns may appear in any order.
+- Optional columns are `mean_elevation_m`, `eaf`, `smooth_fraction`,
+  `rough_fraction` and `input_evidence`. Use either elevation or EAF per
+  row. Supply both fractions when required. Include an evidence locator
+  for each row with factors. Empty fields supply no value.
+- The polygon file, layer, ID field, method, season, durations, area
+  evidence and data selection apply across the table. A CSV cannot be
+  combined with `--feature-id`, command-line terrain factors, `--input-evidence`,
+  `--wa-transition`, `--report-docx` or `--result-json`.
+- The JSON output has kind `australian_rule_assessment_batch` and an ordered
+  `rows` array. Each row retains the CSV line number, `feature_id`, `exit_code`
+  and either a full `run` or an error status and message. A missing ID in
+  the layer or invalid factor value does not discard neighbouring results.
+  Missing required evidence or factors never triggers an inferred value.
+- Malformed CSV structure, unknown headers and blank or duplicate identifiers
+  fail the whole table with exit 2 before assessment. A completed batch
+  exits 8 if any row has a nonzero status. Review each row and its
+  duration decisions. For a canonical scenario input or editable report,
+  use the single-feature command for the selected ID.
+
 ## Duration envelope and gross rainfall
 
 `envelope` replays a GTSMR request containing the selected standard preliminary

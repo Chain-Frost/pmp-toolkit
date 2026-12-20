@@ -13,7 +13,9 @@ def test_no_arguments_prints_help(
 ) -> None:
     monkeypatch.setenv("COLUMNS", "72")
     assert main([]) == 0
-    assert "Preliminary candidate replay; no engineering adoption." in " ".join(capsys.readouterr().out.split())
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "Preliminary rainfall estimates require engineering review." in help_text
+    assert "pre-alpha" not in help_text.lower()
 
 
 def test_version_matches_distribution_metadata(capsys: pytest.CaptureFixture[str]) -> None:

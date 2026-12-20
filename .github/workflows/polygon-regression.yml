@@ -27,9 +27,10 @@ jobs:
       - shell: bash
         run: |
           wheel=(dist/*.whl)
-          python -m pip install --only-binary=:all: "${wheel[0]}[gis]" pyproj==3.8.0
-          python -m pip check
-          python -m pip freeze
-      - run: python .github/scripts/polygon_regression.py
+          python -m venv .regression
+          .regression/Scripts/python.exe -m pip install --only-binary=:all: "${wheel[0]}[gis]" pyproj==3.8.0
+          .regression/Scripts/python.exe -m pip check
+          .regression/Scripts/python.exe -m pip freeze
+      - run: ./.regression/Scripts/python.exe .github/scripts/polygon_regression.py
         env:
           PROJ_NETWORK: "OFF"

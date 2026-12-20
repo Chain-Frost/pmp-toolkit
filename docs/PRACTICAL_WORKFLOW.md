@@ -11,16 +11,26 @@ recommendations.
 ## 1. Select data once
 
 Install the [verified v2 preview wheel](RELEASE.md#install-the-v2-preview-dev4) with `gis,reports`
-(and `models` for exports). Follow the [v2 installation](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) to
-obtain `project.json`, `downloads/` and `datapacks-cutover.1/` in a clean
-project directory. Ordinary GSAM uses the separate v2 `gsam-project.json`
-selection. The corresponding immutable releases must be verified.
-Historical dev3/public.3/public.4 replay uses the v1 procedure.
+(and `models` for exports). Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12)
+and run these examples from the extracted `datapack/toolkit` folder.
+The supplied `project.json` selects the same `complete` profile for GSDM,
+GTSMR and ordinary GSAM. Keep all paths relative to this folder.
 No source checkout or original reference files are needed.
 
 The same configuration is used for every CLI command and Python call
 within its selected pack version. Its relative paths are resolved relative
 to the configuration file, and the selected profile hashes are checked.
+
+For the Linux Python 3.12 polygon examples, use the tested pyproj 3.7.2
+wheel (PROJ 9.5.1) in the project environment. With pyproj 3.8.0
+(PROJ 9.8.1) the coastal rule failed containment validation before the
+GSDM control ran. See [issue #86](https://github.com/Chain-Frost/pmp-toolkit/issues/86).
+Keep the containment check enabled.
+
+```sh
+python -m pip install --only-binary=:all: "pyproj==3.7.2"
+python -m pip check
+```
 
 ### Run a constructed GSDM polygon control
 
@@ -288,7 +298,7 @@ depth, its historical/scenario reference, applicable case, temporal pattern ID,
 pattern season, timestep, and an explicit normalization reference. Use the
 source-backed [temporal catalogue](TEMPORAL.md) to choose the pattern at the
 correct duration, zone, season and standard area. Select the temporal catalogue
-season independently from the depth-case label. The public.3 coastal catalogue
+season independently from the depth-case label. The coastal catalogue
 groups its 24-hour patterns under summer. Pass `SeasonKind.SUMMER` explicitly
 when using that source group with an annual coastal 24-hour depth case. Common
 boundary vertices and exact partition coverage are required.
@@ -491,10 +501,8 @@ Python compositions of those stages rather than a second monolithic CLI.
 ## GSAM ordinary preliminary extension (#19)
 
 The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is available
-with the separately reviewed GSAM and vectors resources. Complete the
-[separate v2 GSAM installation](DATAPACK.md#install-the-hydrology-datapack-v2-profiles) using `gsam-project.json`
-before running these examples. Historical dev3/public.4 acceptance remains
-unchanged. Do not change baseline pins or mix pack versions in one registry.
+with the GSAM and vector resources in the [complete profile](DATAPACK.md#install-datapack-v12).
+Reuse the configuration from step 1. Verify eligibility for each case.
 
 ### Ordinary GSAM candidate: source-area arithmetic control
 
@@ -547,7 +555,7 @@ Explicitly choose the reviewed log-area interpolation interpretation
 
 ```powershell
 $eligibility = "BoM Oct 2006 GSAM guide Table 1.1 and Test B inland Victoria 436 km2 annual 24 h; area-only arithmetic control, not site eligibility"
-pmp-toolkit calculate gsam-control.json --config gsam-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-control.docx
+pmp-toolkit calculate gsam-control.json --config project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-control.docx
 if ($LASTEXITCODE -ne 0) { throw "GSAM candidate failed" }
 ```
 
@@ -557,7 +565,7 @@ required and no adopted depth. A report is not engineering adoption.
 To check the required evidence refusal:
 
 ```powershell
-pmp-toolkit calculate gsam-control.json --config gsam-project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-interpolation log-area
+pmp-toolkit calculate gsam-control.json --config project.json --route manual --zone inland --area-evidence "Published Test B worksheet area; example only" --gsam-interpolation log-area
 if ($LASTEXITCODE -ne 2) { throw "Expected missing eligibility refusal" }
 ```
 
@@ -574,7 +582,7 @@ from pmp_toolkit.methods.gsam import AreaInterpolation
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
 
 request = request_from_json(Path("gsam-control.json").read_text(encoding="utf-8"))
-registries = read_project_config(Path("gsam-project.json")).open_registries()
+registries = read_project_config(Path("project.json")).open_registries()
 run = calculate_candidate(
     request,
     registries,
@@ -608,7 +616,7 @@ and interpolation policy only after that review.
 ```powershell
 $area = Read-Host "Reviewed polygon area evidence reference"
 $eligibility = Read-Host "Independent ordinary inland 24 h eligibility and log-area policy reference"
-pmp-toolkit calculate gsam-native.json --config gsam-project.json --route native --zone inland --area-evidence $area --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-native.docx
+pmp-toolkit calculate gsam-native.json --config project.json --route native --zone inland --area-evidence $area --gsam-eligibility-reference $eligibility --gsam-interpolation log-area --report-docx gsam-native.docx
 ```
 
 Use only reviewed interpolation where warranted. For a different eligible
@@ -624,7 +632,7 @@ to report GSAM eligibility and blocked cases without calculating GSAM.
 Use `--gsam-interpolation log-area` only when the reviewed source
 interpretation permits interpolation between adjacent available nodes;
 the default is exact. Calculation remains preliminary, not adopted PMP.
-The public.3 national rules do not qualify automatic ordinary GSAM
+The national rules do not qualify automatic ordinary GSAM
 or WA Inland transition calculation. For the explicit WA route, see
 [WA transition assessment](WA_TRANSITION.md): retain supported Coastal
 GTSMR and blocked Inland GSAM with separate pinned contexts, rather than

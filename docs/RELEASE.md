@@ -4,19 +4,15 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
-## V2 cutover candidate (dev4)
+## Toolkit dev4 and Hydrology Datapack v1.2
 
-The proposed `0.1.0.dev4` release uses the merged v2-only transport. See the
-[checked distribution and 11-profile installed acceptance](https://github.com/Chain-Frost/hydrology-datapack/issues/20#issuecomment-7452623350).
-[Datapack v1.2](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
-combines the PMP baseline, GSAM, ARR climate and WA design rainfall in one
-verified profile. The sealed profile contains 27 resources.
-
-Before integrating dev4, include the paired NetCDF transport support and
-review the exact Datapack bundle and index pins in the release acceptance
-workflow. The release-only Windows 3.11/3.14 workflow checks the actual
-main build against the published Datapack. Verify GSAM with the checked
-release wheel as part of that pairing.
+[Toolkit #84](https://github.com/Chain-Frost/pmp-toolkit/pull/84) added the
+NetCDF support required to install the [complete profile](DATAPACK.md#install-datapack-v12).
+The [release workflow](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/50571577484)
+checks the main build on Windows Python 3.11 and 3.14. See the
+[installation procedure](#install-the-v2-preview-dev4) for verification.
+The 27 resources include PMP baseline, GSAM, ARR climate and WA design
+rainfall data. Archive and index formats are v2.
 
 ## Historical published software and data (v1)
 
@@ -30,7 +26,7 @@ release verification. The [exact installed acceptance](https://github.com/Chain-
 GSAM/vectors pairing on Windows Python 3.11.16: two profiles, ten resources,
 590 mm preliminary for the retained inland Victoria 24 h control, and
 missing-eligibility refusal (exit 2, no result). The separate
-[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) supplement is now an immutable public prerelease;
+[Datapack v0.1.0-public.4](https://github.com/Chain-Frost/pmp-datapack/releases/tag/v0.1.0-public.4) supplement was published and subsequently retired;
 see the [verified publication receipt](https://github.com/Chain-Frost/pmp-toolkit/pull/82#issuecomment-7443640260) and [data guide](DATAPACK.md#gsam-supplement). Neither release nor a completed
 calculation establishes engineering adoption.
 
@@ -140,7 +136,7 @@ Confirm version 0.1.0.dev4. Add `plots` and `models` extras as needed.
 On other systems use equivalent hash and environment commands. For offline
 installation, stage compatible dependency wheels and use
 `--no-index --find-links wheelhouse`. Retain exact dependency hashes.
-Continue with the [v2 data selections](DATAPACK.md#install-the-hydrology-datapack-v2-profiles); do not install v1 packs.
+Continue with the [v2 data selections](DATAPACK.md#install-datapack-v12); do not install v1 packs.
 
 ## Install the published preview
 

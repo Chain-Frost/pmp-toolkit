@@ -34,14 +34,32 @@ software-only updates do not require new data assets.
 
 ## Install Datapack v1.2
 
-Download the [Datapack v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0)
-and extract it. With a verified v2 Toolkit build that supports spatial NetCDF,
-run these commands from the extracted folder:
+Use the [verified dev4 wheel](RELEASE.md#install-the-v2-preview-dev4).
+From a clean working folder with the environment active, download and
+check the [v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0).
+The [published bundle digest](https://github.com/Chain-Frost/hydrology-datapack/blob/ede8279c518b0e25a30682a5ed3eb19340257824/docs/CONSOLIDATED_RELEASE.md)
+covers the supplied configuration and detached index.
 
 ```powershell
-pmp-toolkit data install toolkit/hydrology-datapack-1.2.0-complete.zip --config toolkit/project.json
-pmp-toolkit data verify --config toolkit/project.json
+$ErrorActionPreference = "Stop"
+$zip = "hydrology-datapack-v1.2.zip"
+Invoke-WebRequest -Uri "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.2.0/$zip" -OutFile $zip
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "b2ae9d088bf168d9cc2cbffc943a47d605740def551bd762689dd1f2619ae4ea") {
+    throw "Unexpected Datapack v1.2 digest"
+}
+Expand-Archive -LiteralPath $zip -DestinationPath datapack
+Set-Location datapack/toolkit
+pmp-toolkit data install hydrology-datapack-1.2.0-complete.zip --config project.json
+if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed" }
+pmp-toolkit data verify --config project.json
+if ($LASTEXITCODE -ne 0) { throw "Datapack verification failed" }
 ```
+
+Stay in `datapack/toolkit` for the [worked examples](PRACTICAL_WORKFLOW.md).
+Keep `project.json`, its index and the `installed` folder together.
+The installer reads the inner ZIP directly. Leave it sealed.
+For a separate project layout, the [repository example](../examples/hydrology-project.json)
+pins the same index under `downloads/` and selects `datapacks-1.2.0/`.
 
 The single profile contains 27 resources for the PMP baseline, GSAM, ARR
 climate and WA design rainfall. Use the same profile selection for baseline
@@ -85,7 +103,9 @@ or implicit data lookup is introduced.
 
 ## Install public.3
 
-Historical v1 replay only: use published dev3, not the v2-only dev4 installer.
+Historical replay only. The public.3 and public.4 downloads were retired.
+The commands below document the original procedure for users with archived
+assets and dev3. Use [v1.2](#install-datapack-v12) for new installations.
 
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
 20 admitted resources across seven profiles. It also contains a separate
@@ -150,7 +170,7 @@ or engineering adoption.
 ## GSAM supplement
 
 Historical v1 replay only: the public.4 instructions below apply to dev3.
-For current v2 software use the [separate v2 GSAM selection](#install-the-hydrology-datapack-v2-profiles).
+For current v2 software use the [complete profile](#install-datapack-v12).
 
 Public.3 does not contain all ordinary GSAM resources. Public.4 is a
 **supplement, not a replacement** for public.3. The separate GSAM and vectors

@@ -40,6 +40,8 @@ records the earlier scientific and installation scope.
 
 ## Proposed first standard release (0.1.0)
 
+Track candidate evidence against the [release readiness checklist](RELEASE_READINESS.md).
+
 - Record the exact candidate, wheel, source distribution, dependency versions
   and data pins. Check supported imports, API and CLI on Python 3.11–3.14.
   Run isolated installed-wheel acceptance on Windows 3.11 and 3.14.

@@ -1,0 +1,36 @@
+name: Installed polygon regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/pmp_toolkit/gis/applicability.py
+      - src/pmp_toolkit/gis/bom_rules.py
+      - .github/workflows/polygon-regression.yml
+      - .github/scripts/polygon_regression.py
+
+permissions:
+  contents: read
+
+jobs:
+  polygon:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip wheel --no-deps . -w dist
+      - shell: bash
+        run: |
+          wheel=(dist/*.whl)
+          python -m venv .regression
+          .regression/Scripts/python.exe -m pip install --only-binary=:all: "${wheel[0]}[gis]" pyproj==3.8.0
+          .regression/Scripts/python.exe -m pip check
+          .regression/Scripts/python.exe -m pip freeze
+      - run: ./.regression/Scripts/python.exe .github/scripts/polygon_regression.py
+        env:
+          PROJ_NETWORK: "OFF"

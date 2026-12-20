@@ -2,6 +2,7 @@
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import csv
 import json
 from collections.abc import Iterator
 from copy import deepcopy
@@ -1525,3 +1526,72 @@ def test_features_csv_rejects_conflicting_options(capsys: pytest.CaptureFixture[
     with pytest.raises(SystemExit) as error:
         main([*args, "--feature-id", "A"])
     assert error.value.code == 2
+
+
+def test_example_feature_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config, _ = _native_project(tmp_path)
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    summary = tmp_path / "summary.csv"
+    args = [
+        "assess-polygon",
+        str(examples / "catchments.geojson"),
+        "--config",
+        str(config),
+        "--allow-synthetic",
+        "--id-field",
+        "site_id",
+        "--method",
+        "gsdm",
+        "--season",
+        "annual",
+        "--duration-s",
+        "3600",
+        "--duration-s",
+        "7200",
+        "--summary-csv",
+        str(summary),
+    ]
+    table = ["--features-csv", str(examples / "catchments.csv")]
+    area = ["--area-evidence", "Invented tributaries"]
+
+    def read() -> list[dict[str, str]]:
+        with summary.open(encoding="utf-8", newline="") as stream:
+            return list(csv.DictReader(stream))
+
+    assert main([*args, *table, *area]) == 0
+    runs = json.loads(capsys.readouterr().out)["rows"]
+    records = read()
+    assert [(r["feature_id"], r["duration_s"]) for r in records] == [
+        (i, d) for i in ("002", "001") for d in ("3600", "7200")
+    ]
+    for record in records:
+        run = runs[int(record["line"]) - 2]["run"]
+        case = run["result"]["cases"][0]
+        depth = next(d for d in case["depths"] if d["duration_s"] == int(record["duration_s"]))
+        assert float(record["area_km2"]) == run["catchment"]["area_km2"]
+        assert json.loads(record["raw_depths_mm"]) == {d["component"]: d["depth_mm"] for d in depth["raw_depths"]}
+        assert float(record["adjusted_mm"]) == depth["adjusted_mm"]
+        assert float(record["preliminary_rounded_mm"]) == depth["preliminary_rounded_mm"]
+        assert record["review"] == case["review"] and not record["adopted_mm"]
+    assert main([*args, *table, *area]) == 7
+    assert read() == records
+    assert not capsys.readouterr().out
+    summary.unlink()
+    assert main([*args, "--eligibility-only"]) == 2
+    assert not summary.exists()
+    ids = tmp_path / "ids.csv"
+    ids.write_text("feature_id\n002\n001\n", encoding="utf-8")
+    assert main([*args, "--features-csv", str(ids), "--eligibility-only"]) == 0
+    assert len(read()) == 4 and all(not r["adjusted_mm"] for r in read())
+    summary.unlink()
+    mixed = tmp_path / "mixed.csv"
+    mixed.write_text(
+        "feature_id,eaf,smooth_fraction,rough_fraction,input_evidence\n001,0.8,0.6,0.4,blocked\n=1+2,,,,\n002,1,0.6,0.4,valid\n",
+        encoding="utf-8",
+    )
+    assert main([*args, "--features-csv", str(mixed), *area]) == 8
+    first, second, error, *valid = read()
+    assert first["case_calculation"] == second["case_calculation"] == "blocked"
+    assert "EAF" in first["diagnostics"] and not first["adjusted_mm"]
+    assert error["feature_id"] == "'=1+2" and error["exit_code"] == "2" and error["reason"]
+    assert len(valid) == 2 and all(r["adjusted_mm"] for r in valid)

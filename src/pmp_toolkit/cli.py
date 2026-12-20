@@ -98,6 +98,7 @@ class _Arguments(Namespace):
     id_field: str | None
     feature_ids: list[str] | None
     features_csv: Path | None
+    summary_csv: Path | None
     selected_methods: list[str] | None
     selected_seasons: list[str] | None
     mean_elevation_m: float | None
@@ -457,7 +458,7 @@ def _assess(args: _Arguments) -> int:
 
 def _assess_features(args: _Arguments, path: Path) -> int:
     """Reuse a single national rule selection without merging independent polygons."""
-    from pmp_toolkit.gis.batch import read_feature_batch
+    from pmp_toolkit.gis.batch import FeatureSummary, read_feature_batch
 
     if not args.id_field:
         raise ValueError("--features-csv requires --id-field")
@@ -491,6 +492,8 @@ def _assess_features(args: _Arguments, path: Path) -> int:
     )
     rows: list[dict[str, object]] = []
     failures = False
+    buffer = StringIO(newline="")
+    summary = FeatureSummary(buffer) if args.summary_csv is not None else None
     for number, fields in features:
         identifier = fields["feature_id"]
         row: dict[str, object] = {"line": number, "feature_id": identifier}
@@ -511,12 +514,19 @@ def _assess_features(args: _Arguments, path: Path) -> int:
             run = assess(request)
             code = _assessment_status(run, calculate=options is not None)
             row["run"] = _json_record(asdict(run))
+            if summary is not None:
+                summary.assessment(number, identifier, code, run)
         except (ValueError, OSError, RecursionError) as error:
             code, status = _error_status(error)
             row.update(_error_record(status, error))
+            if summary is not None:
+                summary.error(number, identifier, code, status, str(error))
         row["exit_code"] = code
         failures |= code != 0
         rows.append(row)
+    if args.summary_csv is not None:
+        with args.summary_csv.expanduser().open("x", encoding="utf-8", newline="") as stream:
+            stream.write(buffer.getvalue())
     _print_json({"kind": "australian_rule_assessment_batch", "schema_version": 1, "rows": rows})
     return 8 if failures else 0
 
@@ -534,6 +544,8 @@ def _optional_number(fields: dict[str, str], name: str) -> float | None:
 def _assess_polygon(args: _Arguments) -> int:
     if args.features_csv is not None:
         return _assess_features(args, args.features_csv)
+    if args.summary_csv is not None:
+        raise ValueError("--summary-csv requires --features-csv")
     if _wa_transition_requested(args):
         if any(
             value is not None
@@ -849,6 +861,7 @@ def _parser() -> ArgumentParser:
     mode = polygon.add_mutually_exclusive_group(required=True)
     mode.add_argument("--area-evidence", dest="assessment_area_evidence", help="calculate with native polygon factors")
     mode.add_argument("--eligibility-only", action="store_true", help="assess applicability without calculating depths")
+    polygon.add_argument("--summary-csv", type=Path, help="write a new CSV of independent feature decisions and depths")
     polygon.add_argument("--layer")
     polygon.add_argument("--id-field")
     selection = polygon.add_mutually_exclusive_group()

@@ -141,6 +141,24 @@ feature_id
 pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field site_id --features-csv sites.csv --method gsdm --season annual --duration-s 3600 --eligibility-only
 ```
 
+Add `--summary-csv summary.csv` to write a new UTF-8 file alongside
+the full JSON on stdout. This option requires `--features-csv`. An existing
+file is never overwritten. Choose a different file for stdout redirection.
+
+The summary follows input order. Each method, season and zone has one
+row per duration decision. An unresolved case without decisions has a
+blank duration. An input error has one row with its status and reason.
+`exit_code` applies to the feature. An `assessed` status means a run was
+returned, even if blocked. Read `applicability` and `reason` for the duration,
+and `case_calculation`, `case_availability`, `review` and `diagnostics` for
+the whole case. Depth columns retain each stage separately. Raw components
+are a JSON object in millimetres. Blank fields indicate absent values.
+
+Import `feature_id` as text to retain leading zeros. Formula-like text and
+text beginning with an apostrophe after trimming leading whitespace are
+prefixed with one apostrophe in the CSV. Use `line` to recover exact IDs
+and full evidence from the JSON.
+
 For calculation, replace `--eligibility-only` with `--area-evidence` and
 a reviewed reference for the layer. Supply any GSDM factors in the CSV.
 See the [worked batch example](PRACTICAL_WORKFLOW.md#3-multiple-independent-catchments-and-duration-envelopes).

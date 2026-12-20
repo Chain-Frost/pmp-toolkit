@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+from math import inf, nextafter
 from pathlib import Path
 from shutil import copytree
 from zipfile import is_zipfile
@@ -479,6 +480,49 @@ def test_tropical_region_is_clipped_to_independently_derived_coverage(
     assert tropical.region.equals(coverage)
     assert tropical.region.covers(interior)
     assert tropical.region.difference(coverage).is_empty
+
+
+@pytest.mark.parametrize("role", [ZoneRole.COASTAL, ZoneRole.INLAND])
+def test_shared_edge_roundoff_preserves_the_projected_union(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]], role: ZoneRole
+) -> None:
+    registries, _, document = prepared
+    qualification = replace(_qualification(document), external_domains=())
+    resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
+    top = -2_990_000.0
+    coverage = box(0, -3_000_000, 10_000, top)
+    # One projected vertex differs by one representable step. Another
+    # intersection would move it and can introduce slivers on shared edges.
+    zone = Polygon([(0, -3_000_000), (10_000, -3_000_000), (10_000, nextafter(top, inf)), (0, top)])
+    regions: dict[ZoneRole, Polygonal] = dict.fromkeys(ROLES, box(2_000, -2_998_000, 4_000, -2_996_000))
+    regions[role] = zone
+    rules = _method_rules(regions, coverage, qualification, resource)
+    name = "coastal" if role is ZoneRole.COASTAL else "inland"
+    rule = next(rule for rule in rules if rule.zone_id == name and rule.season == ANNUAL)
+    assert rule.coverage is coverage
+    assert rule.region.bounds == zone.bounds
+    assert rule.region.equals(zone)
+    assert not coverage.covers(rule.region)
+
+
+def test_tropical_coverage_hole_remains_excluded(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    qualification = replace(_qualification(document), external_domains=())
+    resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
+    outer = box(0, -3_000_000, 10_000, -2_990_000)
+    hole = box(5_000, -2_995_000, 7_000, -2_993_000)
+    coverage = Polygon(outer.exterior, [hole.exterior])
+    regions: dict[ZoneRole, Polygonal] = dict.fromkeys(ROLES, box(500, -2_999_500, 1_500, -2_998_500))
+    regions[ZoneRole.COASTAL] = outer
+    rules = _method_rules(regions, coverage, qualification, resource)
+    rule = next(rule for rule in rules if rule.zone_id == "coastal" and rule.season == ANNUAL)
+    assert rule.coverage is coverage
+    assert rule.region.equals(coverage)
+    assert not rule.region.covers(hole.centroid)
+    with pytest.raises(ValueError, match="contained in its declared source coverage"):
+        replace(rule, region=outer)
 
 
 def test_conservative_intermediate_bounds() -> None:

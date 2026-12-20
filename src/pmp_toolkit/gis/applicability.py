@@ -17,6 +17,15 @@ def _require_type(value: object, expected: type[object], name: str) -> None:
         raise ValueError(f"{name} must be a {expected.__name__}")
 
 
+def region_within_coverage(region: Polygonal, coverage: Polygonal) -> bool:
+    """Check projected zone construction only. Catchment containment remains exact."""
+    if region is coverage:
+        return True
+    # Independent overlays may round nodes on a shared segment differently.
+    coordinate_ulp = max(ulp(coordinate) for coordinate in region.bounds)
+    return region.difference(coverage).area <= 8 * coordinate_ulp * region.length
+
+
 class DurationConstraint(Protocol):
     """Additional source-qualified duration condition for an otherwise applicable polygon."""
 
@@ -50,12 +59,8 @@ class ZoneRule:
             raise ValueError("zone ID must be nonblank")
         to_area_polygon(self.region, AREA_CRS)
         to_area_polygon(self.coverage, AREA_CRS)
-        if self.region is not self.coverage:
-            # GEOS can round overlay nodes off a shared segment. Allow only
-            # roundoff-scale area here; catchment containment remains exact.
-            coordinate_ulp = max(ulp(coordinate) for coordinate in self.region.bounds)
-            if self.region.difference(self.coverage).area > 8 * coordinate_ulp * self.region.length:
-                raise ValueError("zone region must be contained in its declared source coverage")
+        if not region_within_coverage(self.region, self.coverage):
+            raise ValueError("zone region must be contained in its declared source coverage")
         if (
             not self.durations_s
             or len(set(self.durations_s)) != len(self.durations_s)

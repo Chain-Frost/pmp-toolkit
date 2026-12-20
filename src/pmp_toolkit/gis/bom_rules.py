@@ -39,7 +39,7 @@ from pmp_toolkit.data.contract import (
 )
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
-from pmp_toolkit.gis.applicability import ZoneRule
+from pmp_toolkit.gis.applicability import ZoneRule, region_within_coverage
 from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, to_area_polygon, validate_polygon
 from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
@@ -552,11 +552,13 @@ def _method_rules(
     # Other coastal winter estimates need special BoM material. SW WA's
     # qualified coverage must not scientifically exclude them.
     winter_coverage = validate_polygon(coverage.difference(coastal.difference(swwa)))
-    # Independent unions can node the same projected edges differently.
-    # Intersect the tropical regions with their declared coverage before
-    # constructing rules, retaining the existing containment tolerance.
-    coastal = _union(_polygons(coastal.intersection(tropical_coverage)))
-    inland = _union(_polygons(inland.intersection(tropical_coverage)))
+    # Intersecting already contained unions can re-node shared edges and
+    # introduce slivers. Clip only material overhangs. ZoneRule validates
+    # the result against the original coverage in either case.
+    if not region_within_coverage(coastal, tropical_coverage):
+        coastal = _union(_polygons(coastal.intersection(tropical_coverage)))
+    if not region_within_coverage(inland, tropical_coverage):
+        inland = _union(_polygons(inland.intersection(tropical_coverage)))
     rules: list[ZoneRule] = []
     for zone, region, season, kind in (
         ("coastal", coastal, ANNUAL, gtsmr.TableKind.COASTAL_ANNUAL),

@@ -21,11 +21,12 @@ The same configuration is used for every CLI command and Python call
 within its selected pack version. Its relative paths are resolved relative
 to the configuration file, and the selected profile hashes are checked.
 
-For the Linux Python 3.12 polygon examples, use the tested pyproj 3.7.2
+For the published dev4 wheel on Linux Python 3.12, use the tested pyproj 3.7.2
 wheel (PROJ 9.5.1) in the project environment. With pyproj 3.8.0
 (PROJ 9.8.1) the coastal rule failed containment validation before the
 GSDM control ran. See [issue #86](https://github.com/Chain-Frost/pmp-toolkit/issues/86).
-Keep the containment check enabled.
+Source builds with the fix retain projected regions that already pass the
+containment check. The workaround below applies only to the affected wheel.
 
 ```sh
 python -m pip install --only-binary=:all: "pyproj==3.7.2"

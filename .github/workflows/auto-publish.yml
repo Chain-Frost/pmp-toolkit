@@ -47,7 +47,7 @@ jobs:
 
   acceptance:
     needs: select
-    if: needs.select.outputs.mode == 'new'
+    if: needs.select.outputs.mode == 'new' || needs.select.outputs.mode == 'standard'
     uses: ./.github/workflows/release-acceptance.yml
     permissions:
       contents: write
@@ -57,7 +57,7 @@ jobs:
       candidate_sha: ${{ needs.select.outputs.candidate_sha }}
       build_run_id: ${{ needs.select.outputs.build_run_id }}
       artifact_sha256: ${{ needs.select.outputs.artifact_sha256 }}
-      prepare_draft: true
+      prepare_draft: ${{ needs.select.outputs.mode == 'new' }}
 
   publish:
     needs: [select, acceptance]
@@ -87,3 +87,22 @@ jobs:
           ACCEPTANCE_ARTIFACT_NAME: ${{ needs.select.outputs.acceptance_name || needs.acceptance.outputs.artifact_name }}
           ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.select.outputs.acceptance_sha256 || needs.acceptance.outputs.artifact_digest }}
         run: python3 .github/scripts/release_publish.py publish
+
+  candidate:
+    needs: [select, acceptance]
+    if: needs.select.outputs.mode == 'standard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Recheck original distributions and record candidate without publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPTANCE_DIGEST: ${{ needs.acceptance.outputs.artifact_digest }}
+        run: python3 .github/scripts/standard_release.py rehearse

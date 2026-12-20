@@ -30,6 +30,7 @@ jobs:
           "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "pyrorb" "python-docx>=1.2,<2"
       - run: python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
       - run: python -m pip install --prefer-binary --find-links wheelhouse --group dev -e .
+      - run: python .github/scripts/test_standard_release.py
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m pyright

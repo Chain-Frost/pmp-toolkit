@@ -260,7 +260,7 @@ Before any tag or asset publication, record the exact reviewed version,
 source SHA/tree, successful CI and verified artifacts, compatible public
 profiles, scientific disposition and item-specific rights under #20/#3/#28.
 The immutable dev1, dev2 and dev3 previews remain unchanged. An authorised
-protected merge of an unused version selects it for automatic publication after successful main
+protected merge of an unused development version selects it for automatic publication after successful main
 CI and release acceptance. Confirm scope and independent review before
 that merge. Record software publication, exact GSAM wheel/profile pairing
 and public data availability separately under #1. PyPI and Datapack
@@ -274,7 +274,7 @@ Confirm immutable releases remain enabled in repository settings. Do not remove
 or bypass tag immutability or branch protections. Datapack governance
 is unchanged.
 
-The Toolkit automatic publisher stages and verifies the draft for the exact
+For development versions the Toolkit automatic publisher stages and verifies the draft for the exact
 accepted main build as described below. The authorised Datapack release
 custodian separately prepares and verifies data assets and records the
 data-specific disposition before owner-authorised publication. Follow the
@@ -321,7 +321,42 @@ Release-only acceptance runs from main through the automatic publisher or
 manual main dispatch. Ordinary PR CI does not publish or depend on
 unpublished v2 data.
 
-## Automatic Toolkit publication (#77)
+## Standard release rehearsal and owner decision (#89)
+
+A merged standard version such as `0.1.0` selects the checked main build for
+Windows installed acceptance. The automatic workflow skips the draft and
+publication jobs. Its read-only candidate job independently retrieves the
+original build and both acceptance receipts, matches the four files, checks
+main and tag policy and writes the candidate identifiers to the run summary.
+It creates no draft, tag or release. Existing development tags with the same
+prefix are distinct versions.
+
+Review [the checklist](RELEASE_READINESS.md) and retain the scientific
+disposition, independent review and exact candidate decision in #89 and #1.
+The [standard release workflow](../.github/workflows/standard-release.yml)
+is a separate publication action. Only the repository owner can authorise
+it with a fresh dispatch on main. Copy all five inputs from the successful
+candidate summary, including the full SHA, both run IDs, acceptance ZIP
+SHA-256 and exact tag. Dispatch means publish those bytes. Never dispatch
+for testing. An automatic rerun or a dispatch by another actor cannot
+authorise publication.
+
+The job checks the current main commit and original CI and acceptance
+records again. It stages a standard GitHub release and verifies the four
+assets before publication, then verifies the immutable tag, metadata,
+downloads and signed release and asset attestations. Record the run and
+public URL in #89 and #1. No PyPI or Datapack write is included.
+
+If interrupted, inspect the release and run summary. A fresh owner dispatch
+with the same still-current pins can resume a complete matching draft or
+verify an already published release. A partial or changed draft, moved main,
+expired artifact, stale digest or conflicting tag requires investigation.
+Never overwrite a draft or move a tag. If verification fails after publication,
+check the public state before retrying. An ordinary rerun is intentionally
+ineligible. For offline fixture checks run
+`python .github/scripts/test_standard_release.py`.
+
+## Automatic Toolkit development publication (#77)
 
 The [automatic publication workflow](../.github/workflows/auto-publish.yml)
 runs after successful main-push PMP CI for a merged PR. It ignores PR

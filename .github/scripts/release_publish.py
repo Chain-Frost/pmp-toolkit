@@ -12,17 +12,10 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from release_acceptance import REPO, api, read_acceptance, read_json, require, trusted_main_ci, verify_file
+from release_acceptance import REPO, api, exact_tag, read_acceptance, read_json, require, trusted_main_ci, verify_file
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP = ROOT / ".github" / "release-bootstrap.json"
-
-
-def exact_tag(tag: str) -> dict[str, Any] | None:
-    refs = api(f"repos/{REPO}/git/matching-refs/tags/{tag}")
-    matching = [ref for ref in refs if ref["ref"] == f"refs/tags/{tag}"]
-    require(len(matching) <= 1, "Duplicate tag reference")
-    return matching[0]["object"] if matching else None
 
 
 def release_for_tag(tag: str) -> dict[str, Any] | None:
@@ -78,15 +71,19 @@ def select() -> None:
         "Only an integrated main PR may select a release",
     )
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    require(bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Expected a development version")
+    standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
+    require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
     release = release_for_tag(tag)
     ref = exact_tag(tag)
     bootstrap = read_json(BOOTSTRAP)
     if release is not None and not release["draft"]:
         require(
-            release["immutable"] and release["prerelease"] and ref is not None and ref["type"] == "commit",
-            "Existing version is not an immutable prerelease",
+            release["immutable"]
+            and release["prerelease"] is (not standard)
+            and ref is not None
+            and ref["type"] == "commit",
+            "Existing version is not the expected immutable release",
         )
         require(ref["sha"] == release["target_commitish"], "Published tag target differs")
         if version == bootstrap["version"]:
@@ -131,14 +128,20 @@ def select() -> None:
     (item,) = [record for record in artifacts if record["name"] == name and not record["expired"]]
     digest = item["digest"]
     require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", digest)), "Missing checked artifact digest")
-    outputs(mode="new", version=version, candidate_sha=sha, build_run_id=run_id, artifact_sha256=digest[7:])
+    outputs(
+        mode="standard" if standard else "new",
+        version=version,
+        candidate_sha=sha,
+        build_run_id=run_id,
+        artifact_sha256=digest[7:],
+    )
 
 
-def verify_release(release: dict[str, Any], build: dict[str, Any]) -> None:
+def verify_release(release: dict[str, Any], build: dict[str, Any], *, prerelease: bool = True) -> None:
     require(
         release["tag_name"] == f"v{build['version']}"
         and release["target_commitish"] == build["source_commit"]
-        and release["prerelease"],
+        and release["prerelease"] is prerelease,
         "Unexpected release identity",
     )
     assets = release["assets"]

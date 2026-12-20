@@ -1,4 +1,4 @@
-"""Public CLI behaviour for the pre-alpha package."""
+"""Public CLI behaviour for the installed package."""
 
 from importlib.metadata import version
 

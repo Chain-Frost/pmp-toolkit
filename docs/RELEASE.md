@@ -4,6 +4,34 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
+## Toolkit 0.1.0
+
+Check [#89](https://github.com/Chain-Frost/pmp-toolkit/issues/89) for the
+candidate decision, approved main commit, distribution hashes and publication
+status. A version in the source tree does not establish publication.
+Until the standard release is public, use the [published dev4 installation](#install-the-v2-preview-dev4)
+for general use. Its [Linux workaround](PRACTICAL_WORKFLOW.md#1-select-data-once)
+is unnecessary in 0.1.0.
+
+For an authorised candidate check use the wheel from the recorded CI build.
+After publication obtain the same wheel from the immutable GitHub release.
+Compare its SHA-256 with the independent receipt in #89 before installation.
+For public downloads also run `gh release verify v0.1.0 --repo Chain-Frost/pmp-toolkit`
+and `gh release verify-asset v0.1.0 pmp_toolkit-0.1.0-py3-none-any.whl --repo Chain-Frost/pmp-toolkit`.
+
+In a fresh Python 3.11–3.14 virtual environment run
+
+```sh
+python -m pip install "./pmp_toolkit-0.1.0-py3-none-any.whl[gis,reports,models]"
+python -m pip check
+pmp-toolkit --version
+```
+
+Confirm 0.1.0 and install the [complete v1.2 profile](DATAPACK.md#install-datapack-v12).
+The [projected coverage correction](https://github.com/Chain-Frost/pmp-toolkit/pull/88)
+preserves the existing scientific limits. No new method or geographic domain
+is qualified by this release.
+
 ## Toolkit dev4 and Hydrology Datapack v1.2
 
 [Toolkit #84](https://github.com/Chain-Frost/pmp-toolkit/pull/84) added the

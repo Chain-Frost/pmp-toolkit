@@ -4,15 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pmp-toolkit"
-version = "0.1.0.dev4"
-description = "Foundation for an Australian probable maximum precipitation assessment toolkit"
+version = "0.1.0"
+description = "Australian probable maximum precipitation assessment toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["jsonschema[format-nongpl]>=4.23,<5", "packaging>=24.2,<27"]
 license = "LicenseRef-Sustainable-Use-1.0"
 license-files = ["LICENSE"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",

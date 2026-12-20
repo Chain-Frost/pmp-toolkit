@@ -360,7 +360,7 @@ def _gsam(
     registries: RegistrySet,
     receipt: CatchmentReceipt,
     wkt: str | None,
-) -> tuple[gsam.RegistryCalculation, ...]:
+) -> tuple[tuple[gsam.RegistryCalculation, ...], tuple[Diagnostic, ...]]:
     zone, evidence, durations = options.zone, options.gsam_eligibility_reference, request.durations_s
     if zone not in ("coastal", "inland") or season is not SeasonKind.ANNUAL or evidence is None or not durations:
         raise ValueError("GSAM replay requires an explicit zone, annual case, eligible durations and evidence")
@@ -389,21 +389,25 @@ def _gsam(
         factors, grid_means = gsam.sample_native_factors(registries, wkt=wkt, crs=gsam.NATIVE_GRID_CRS)
     # Use the original resolved physical area, not a second area calculation
     # on the transformed native-grid sampling polygon.
-    return tuple(
-        replace(
-            gsam.calculate_with_manual_factors(
-                registries,
-                zone,
+    table, reference = gsam.load_depth_area(registries, zone)
+    results: list[gsam.RegistryCalculation] = []
+    diagnostics: list[Diagnostic] = []
+    for duration in durations:
+        try:
+            result = gsam.calculate_from_table(
+                table,
+                reference,
                 receipt.area_km2,
                 duration,
                 factors,
                 eligibility_evidence=evidence,
                 interpolation=options.gsam_interpolation,
-            ),
-            grid_means=grid_means,
-        )
-        for duration in durations
-    )
+            )
+        except gsam.MissingSeasonalDepth as error:
+            diagnostics.append(Diagnostic("duration_blocked", Severity.ERROR, f"{duration} s: {error}"))
+        else:
+            results.append(replace(result, grid_means=grid_means))
+    return tuple(results), tuple(diagnostics)
 
 
 def calculate_candidate(
@@ -446,8 +450,7 @@ def _calculate_candidate(
     elif method is Method.GTSMR:
         gt, diagnostics = _gtsmr(request, season, options, registries, receipt, wkt)
     else:
-        southeast = _gsam(request, season, options, registries, receipt, wkt)
-        diagnostics = ()
+        southeast, diagnostics = _gsam(request, season, options, registries, receipt, wkt)
     has_depths = bool(gs or southeast) or gt is not None
     if has_depths:
         calculation = CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED

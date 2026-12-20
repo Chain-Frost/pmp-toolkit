@@ -918,10 +918,14 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         str(report),
         "--result-json",
         str(canonical),
+        "--run-json",
+        str(tmp_path / "run.json"),
     ]
     assert main(args) == 0
     output = json.loads(capsys.readouterr().out)
     assert output["kind"] == "australian_rule_assessment"
+    assert json.loads((tmp_path / "run.json").read_text(encoding="utf-8")) == output
+    assert output["run"]["catchment"]["source_geometry_sha256"]
     assert is_zipfile(report)
     result = result_from_json(canonical.read_text(encoding="utf-8"))
     assert result.cases[0].calculation is CalculationStatus.COMPUTED

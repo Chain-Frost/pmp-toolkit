@@ -6,7 +6,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from functools import partial
 from hashlib import sha256
 from math import hypot, isfinite
 from pathlib import Path
@@ -16,7 +15,7 @@ import shapely
 from pyproj import CRS, Transformer
 from shapely.geometry import GeometryCollection, LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import polygonize_full, transform
+from shapely.ops import polygonize_full
 
 from pmp_toolkit.core.models import (
     Applicability,
@@ -40,7 +39,7 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
 from pmp_toolkit.gis.applicability import ZoneRule, region_within_coverage
-from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, to_area_polygon, validate_polygon
+from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, apply_transform, to_area_polygon, validate_polygon
 from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRun, assess_with_rules
@@ -296,7 +295,7 @@ def _line(geometry: BaseGeometry) -> LineString | MultiLineString:
 def _project_line(geometry: BaseGeometry) -> LineString | MultiLineString:
     # Same source-edge resolution and PROJ operation policy as the shared polygon path.
     transformer = Transformer.from_crs(CRS.from_epsg(4283), AREA_CRS, always_xy=True, allow_ballpark=False)
-    return _line(transform(partial(transformer.transform, errcheck=True), shapely.segmentize(_line(geometry), 0.01)))
+    return _line(apply_transform(shapely.segmentize(_line(geometry), 0.01), transformer))
 
 
 def _bound_layers(

@@ -6,8 +6,8 @@ from math import floor, isfinite, log1p
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, GeometryCatchment, RawDepth, ResourceReference
-from pmp_toolkit.data.raster import NativePointMean, native_point_mean
-from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.data.raster import NativePointMean, native_point_means
+from pmp_toolkit.data.registry import Registry, RegistrySet
 
 # HRS4, chapter 4; corroborated by the published two-season worksheets.
 SUMMER_STANDARD_EPW_MM = 80.8
@@ -165,6 +165,10 @@ class DepthNode:
                 raise ValueError("available depth cannot have a missing reason")
 
 
+class MissingSeasonalDepth(ValueError):
+    """The selected duration lacks a source value or an admissible bracket."""
+
+
 @dataclass(frozen=True, slots=True)
 class DepthAreaTable:
     zone: str
@@ -188,9 +192,9 @@ class DepthAreaTable:
         for node in self.nodes:
             if (node.season, node.duration_s, node.area_km2) == (season, duration_s, area_km2):
                 if node.depth_mm is None:
-                    raise ValueError(f"unavailable GSAM source node: {node.missing_reason}")
+                    raise MissingSeasonalDepth(f"unavailable GSAM source node: {node.missing_reason}")
                 return node
-        raise ValueError("no exact GSAM source node; interpolation is not qualified")
+        raise MissingSeasonalDepth("no exact GSAM source node; interpolation is not qualified")
 
     def log_area_depth(self, season: str, duration_s: int, area_km2: float) -> tuple[float, str]:
         """Interpolate in the published plot coordinates, using adjacent source cells."""
@@ -204,17 +208,17 @@ class DepthAreaTable:
         for node in nodes:
             if node.area_km2 == area:
                 if node.depth_mm is None:
-                    raise ValueError(f"unavailable GSAM source node: {node.missing_reason}")
+                    raise MissingSeasonalDepth(f"unavailable GSAM source node: {node.missing_reason}")
                 return node.depth_mm, node.source_locator
         for left, right in zip(nodes, nodes[1:]):
             if left.area_km2 < area < right.area_km2:
                 if left.depth_mm is None or right.depth_mm is None:
-                    raise ValueError("GSAM interpolation requires two available adjacent source nodes")
+                    raise MissingSeasonalDepth("GSAM interpolation requires two available adjacent source nodes")
                 span = right.area_km2 - left.area_km2
                 fraction = log1p((area - left.area_km2) / left.area_km2) / log1p(span / left.area_km2)
                 depth = left.depth_mm + fraction * (right.depth_mm - left.depth_mm)
                 return depth, f"log-area interpolation between {left.source_locator} and {right.source_locator}"
-        raise ValueError("no GSAM source bracket; extrapolation is unsupported")
+        raise MissingSeasonalDepth("no GSAM source bracket; extrapolation is unsupported")
 
 
 def _object(value: object, fields: set[str]) -> dict[str, object]:
@@ -286,10 +290,20 @@ def calculate_with_manual_factors(
     verification. This diagnostic route is not enabled in assessment dispatch.
     The ordinary-area bound excludes special requests.
     """
-    _evidence(eligibility_evidence, "eligibility")
-    area = _positive(area_km2, "area")
-    if not 1 <= area <= 40_000:
-        raise ValueError("outside GSAM ordinary area bound")
+    table, reference = load_depth_area(registries, zone)
+    return calculate_from_table(
+        table,
+        reference,
+        area_km2,
+        duration_s,
+        factors,
+        eligibility_evidence=eligibility_evidence,
+        interpolation=interpolation,
+    )
+
+
+def load_depth_area(registries: RegistrySet, zone: str) -> tuple[DepthAreaTable, ResourceReference]:
+    """Decode the selected verified table once for all requested durations."""
     if zone not in ("coastal", "inland"):
         raise ValueError("unknown GSAM zone")
     identifier = f"gsam.depth-area.{zone}"
@@ -299,6 +313,26 @@ def calculate_with_manual_factors(
     table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
     if table.zone != zone:
         raise ValueError("GSAM resource zone mismatch")
+    return table, registry.reference(identifier)
+
+
+def calculate_from_table(
+    table: DepthAreaTable,
+    reference: ResourceReference,
+    area_km2: float,
+    duration_s: int,
+    factors: CatchmentFactors,
+    *,
+    eligibility_evidence: str,
+    interpolation: AreaInterpolation,
+) -> RegistryCalculation:
+    """Calculate one duration using the same verified seasonal table."""
+    if reference.resource_id != f"gsam.depth-area.{table.zone}":
+        raise ValueError("GSAM resource zone mismatch")
+    _evidence(eligibility_evidence, "eligibility")
+    area = _positive(area_km2, "area")
+    if not 1 <= area <= 40_000:
+        raise ValueError("outside GSAM ordinary area bound")
     if interpolation is AreaInterpolation.LOG_AREA:
         summer, summer_source = table.log_area_depth("summer", duration_s, area)
         autumn, autumn_source = table.log_area_depth("autumn", duration_s, area)
@@ -318,7 +352,7 @@ def calculate_with_manual_factors(
         factors,
         raw_depth_evidence=f"{table.policy_evidence}; {summer_source}; {autumn_source}",
     )
-    return RegistryCalculation(result, area, zone, registry.reference(identifier), eligibility_evidence)
+    return RegistryCalculation(result, area, table.zone, reference, eligibility_evidence)
 
 
 def sample_native_factors(
@@ -326,19 +360,19 @@ def sample_native_factors(
 ) -> tuple[CatchmentFactors, tuple[NativePointMean, ...]]:
     """Sample the three duration-independent factors using the same native polygon."""
 
-    def mean(identifier: str, units: str) -> NativePointMean:
+    grouped: dict[Registry, list[str]] = {}
+    for identifier, units in ((ANNUAL_EPW_ID, "mm"), (AUTUMN_EPW_ID, "mm"), (TAF_ID, "dimensionless")):
         registry = registries.resolve(identifier)
         item = registry.metadata(identifier)
         if item["units"] != units or item.get("crs") != NATIVE_GRID_CRS:
             raise ValueError(f"unexpected units or CRS for {identifier}")
-        receipt = native_point_mean(registry, identifier, GRID_SCHEMA, wkt=wkt, crs=crs)
-        if receipt.dtype != "float64" or receipt.crs != NATIVE_GRID_CRS:
-            raise ValueError("GSAM requires source-precision Float64 in adopted EPSG:4283")
-        return receipt
-
-    summer = mean(ANNUAL_EPW_ID, "mm")
-    autumn = mean(AUTUMN_EPW_ID, "mm")
-    taf = mean(TAF_ID, "dimensionless")
+        grouped.setdefault(registry, []).append(identifier)
+    receipts: dict[str, NativePointMean] = {}
+    for registry, identifiers in grouped.items():
+        receipts.update(native_point_means(registry, tuple(identifiers), GRID_SCHEMA, wkt=wkt, crs=crs))
+    if any(receipt.dtype != "float64" or receipt.crs != NATIVE_GRID_CRS for receipt in receipts.values()):
+        raise ValueError("GSAM requires source-precision Float64 in adopted EPSG:4283")
+    summer, autumn, taf = receipts[ANNUAL_EPW_ID], receipts[AUTUMN_EPW_ID], receipts[TAF_ID]
     if len({item.geometry_wkb_sha256 for item in (summer, autumn, taf)}) != 1:
         raise ValueError("GSAM factors must use the same catchment geometry")
     factors = CatchmentFactors(

@@ -95,6 +95,18 @@ responsible for comparing areas in consistent coordinate systems. Select
 nodes. Keep both season results and distinguish candidate, preliminary,
 reviewed-envelope and adopted values in any report.
 
+The workflow verifies each selected grid profile before and after reading
+its related factors and reads one depth table for all requested durations.
+An unavailable seasonal node or interpolation bracket blocks the affected
+duration. The remaining supported calculations are returned as partial with
+a diagnostic in seconds. If none succeeds, the case is blocked. Shared grid,
+integrity and eligibility failures still prevent calculation of the case.
+
+Supply strictly increasing GSAM depths to `adopt_envelope`. Distinct curve
+read-offs may round to the same display value. Keep the original read-offs
+for review and adoption. Equal proposed depths fail the GSAM constraint.
+The GTSMR envelope retains its existing nondecreasing rule.
+
 The CLI `calculate` command accepts the same explicit annual request and
 `--zone coastal` or `--zone inland`, `--gsam-eligibility-reference`
 and `--gsam-interpolation exact` or `log-area`. It remains a

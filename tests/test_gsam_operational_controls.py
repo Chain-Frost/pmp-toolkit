@@ -7,7 +7,7 @@ import pytest
 
 from pmp_toolkit.core.models import DepthEstimate, Method, SeasonKind
 from pmp_toolkit.methods.gsam import DepthAreaTable, DepthNode
-from pmp_toolkit.rainfall.envelope import EnvelopeInfeasible, review_gsam_envelope
+from pmp_toolkit.rainfall.envelope import EnvelopeInfeasible, adopt_envelope, review_gsam_envelope
 from pmp_toolkit.rainfall.temporal import PatternCatalog, PatternGroup, TemporalPattern, rainfall_series, select_pattern
 
 
@@ -46,6 +46,25 @@ def test_reviewed_curve_keeps_short_anchors_and_requires_eligible_twelve_hour_re
     points[10800] = 210
     with pytest.raises(EnvelopeInfeasible, match="preserve GSDM anchors"):
         review(999)
+
+
+def test_gsam_adoption_enforces_strict_increase_even_when_display_values_tie() -> None:
+    bounds = (DepthEstimate(86400, preliminary_rounded_mm=590), DepthEstimate(129600, preliminary_rounded_mm=600))
+    values = {86400: 601.0, 129600: 604.0}
+    curve = review_gsam_envelope(
+        (),
+        bounds,
+        values,
+        area_km2=100,
+        case_reference="case",
+        eligibility_reference="eligibility",
+        curve_reference="curve",
+    )
+    assert curve.rounded_candidate_mm == (600, 600)
+    assert adopt_envelope(curve, values, adoption_reference="test").depths[1].adopted_mm == 604
+    for first in (600, 601):
+        with pytest.raises(EnvelopeInfeasible):
+            adopt_envelope(curve, {86400: first, 129600: 600}, adoption_reference="test")
 
 
 def test_gsam_pattern_midpoint_and_mass_closure() -> None:

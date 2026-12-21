@@ -290,10 +290,7 @@ def calculate_with_manual_factors(
     verification. This diagnostic route is not enabled in assessment dispatch.
     The ordinary-area bound excludes special requests.
     """
-    table, reference = load_depth_area(registries, zone)
-    return calculate_from_table(
-        table,
-        reference,
+    return LoadedDepthArea(registries, zone).calculate(
         area_km2,
         duration_s,
         factors,
@@ -302,57 +299,61 @@ def calculate_with_manual_factors(
     )
 
 
-def load_depth_area(registries: RegistrySet, zone: str) -> tuple[DepthAreaTable, ResourceReference]:
-    """Decode the selected verified table once for all requested durations."""
-    if zone not in ("coastal", "inland"):
-        raise ValueError("unknown GSAM zone")
-    identifier = f"gsam.depth-area.{zone}"
-    registry = registries.resolve(identifier)
-    if registry.metadata(identifier)["units"] != "mm":
-        raise ValueError("unexpected GSAM depth-area units")
-    table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
-    if table.zone != zone:
-        raise ValueError("GSAM resource zone mismatch")
-    return table, registry.reference(identifier)
+@dataclass(frozen=True, slots=True, init=False)
+class LoadedDepthArea:
+    """Bind the seasonal table and its source identity in one verified registry read."""
 
+    table: DepthAreaTable
+    reference: ResourceReference
 
-def calculate_from_table(
-    table: DepthAreaTable,
-    reference: ResourceReference,
-    area_km2: float,
-    duration_s: int,
-    factors: CatchmentFactors,
-    *,
-    eligibility_evidence: str,
-    interpolation: AreaInterpolation,
-) -> RegistryCalculation:
-    """Calculate one duration using the same verified seasonal table."""
-    if reference.resource_id != f"gsam.depth-area.{table.zone}":
-        raise ValueError("GSAM resource zone mismatch")
-    _evidence(eligibility_evidence, "eligibility")
-    area = _positive(area_km2, "area")
-    if not 1 <= area <= 40_000:
-        raise ValueError("outside GSAM ordinary area bound")
-    if interpolation is AreaInterpolation.LOG_AREA:
-        summer, summer_source = table.log_area_depth("summer", duration_s, area)
-        autumn, autumn_source = table.log_area_depth("autumn", duration_s, area)
-    elif interpolation is AreaInterpolation.EXACT:
-        summer_node = table.exact_node("summer", duration_s, area)
-        autumn_node = table.exact_node("autumn", duration_s, area)
-        if summer_node.depth_mm is None or autumn_node.depth_mm is None:
-            raise ValueError("both seasonal source depths are required")
-        summer, summer_source = summer_node.depth_mm, summer_node.source_locator
-        autumn, autumn_source = autumn_node.depth_mm, autumn_node.source_locator
-    else:
-        raise ValueError("select an explicit GSAM interpolation policy")
-    result = calculate_preliminary(
-        duration_s,
-        summer,
-        autumn,
-        factors,
-        raw_depth_evidence=f"{table.policy_evidence}; {summer_source}; {autumn_source}",
-    )
-    return RegistryCalculation(result, area, table.zone, reference, eligibility_evidence)
+    def __init__(self, registries: RegistrySet, zone: str) -> None:
+        if zone not in ("coastal", "inland"):
+            raise ValueError("unknown GSAM zone")
+        identifier = f"gsam.depth-area.{zone}"
+        registry = registries.resolve(identifier)
+        if registry.metadata(identifier)["units"] != "mm":
+            raise ValueError("unexpected GSAM depth-area units")
+        table = registry.json_lookup(identifier, TABLE_SCHEMA, decode_depth_area)
+        if table.zone != zone:
+            raise ValueError("GSAM resource zone mismatch")
+        object.__setattr__(self, "table", table)
+        object.__setattr__(self, "reference", registry.reference(identifier))
+
+    def calculate(
+        self,
+        area_km2: float,
+        duration_s: int,
+        factors: CatchmentFactors,
+        *,
+        eligibility_evidence: str,
+        interpolation: AreaInterpolation,
+    ) -> RegistryCalculation:
+        """Calculate one duration using the same verified seasonal table."""
+        table = self.table
+        _evidence(eligibility_evidence, "eligibility")
+        area = _positive(area_km2, "area")
+        if not 1 <= area <= 40_000:
+            raise ValueError("outside GSAM ordinary area bound")
+        if interpolation is AreaInterpolation.LOG_AREA:
+            summer, summer_source = table.log_area_depth("summer", duration_s, area)
+            autumn, autumn_source = table.log_area_depth("autumn", duration_s, area)
+        elif interpolation is AreaInterpolation.EXACT:
+            summer_node = table.exact_node("summer", duration_s, area)
+            autumn_node = table.exact_node("autumn", duration_s, area)
+            if summer_node.depth_mm is None or autumn_node.depth_mm is None:
+                raise ValueError("both seasonal source depths are required")
+            summer, summer_source = summer_node.depth_mm, summer_node.source_locator
+            autumn, autumn_source = autumn_node.depth_mm, autumn_node.source_locator
+        else:
+            raise ValueError("select an explicit GSAM interpolation policy")
+        result = calculate_preliminary(
+            duration_s,
+            summer,
+            autumn,
+            factors,
+            raw_depth_evidence=f"{table.policy_evidence}; {summer_source}; {autumn_source}",
+        )
+        return RegistryCalculation(result, area, table.zone, self.reference, eligibility_evidence)
 
 
 def sample_native_factors(

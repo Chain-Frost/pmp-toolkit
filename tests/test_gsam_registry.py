@@ -39,7 +39,10 @@ from pmp_toolkit.methods.gsam import (
     GRID_SCHEMA,
     TABLE_SCHEMA,
     TAF_ID,
+    AreaInterpolation,
     CatchmentFactors,
+    LoadedDepthArea,
+    MissingSeasonalDepth,
     calculate_with_manual_factors,
     calculate_with_native_factors,
 )
@@ -143,6 +146,30 @@ def _registry(tmp_path: Path, *, area_km2: float, masked: bool = False) -> Regis
         )
     )
     return RegistrySet((Registry(root, trusted, allow_synthetic=True),))
+
+
+def test_same_zone_tables_keep_their_own_source_reference(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+    (tmp_path / "second").mkdir()
+    first = _registry(tmp_path / "first", area_km2=100)
+    second = _registry(tmp_path / "second", area_km2=200)
+    identifier = "gsam.depth-area.coastal"
+    first_ref = first.resolve(identifier).reference(identifier)
+    second_ref = second.resolve(identifier).reference(identifier)
+    assert first_ref != second_ref
+    a = LoadedDepthArea(first, "coastal")
+    b = LoadedDepthArea(second, "coastal")
+    factors = CatchmentFactors(60.6, 35.5, 1.5, "test", "test", "test")
+    for loaded, area, expected in ((a, 100, first_ref), (b, 200, second_ref)):
+        result = loaded.calculate(
+            area, 86400, factors, eligibility_evidence="test", interpolation=AreaInterpolation.EXACT
+        )
+        assert result.table_reference == expected
+        assert result.preliminary.depth.adjusted_mm == pytest.approx(450)
+    with pytest.raises(MissingSeasonalDepth):
+        b.calculate(100, 86400, factors, eligibility_evidence="test", interpolation=AreaInterpolation.EXACT)
+    with pytest.raises(TypeError):
+        replace(a, reference=second_ref)
 
 
 def test_pinned_native_and_manual_worksheet(tmp_path: Path) -> None:

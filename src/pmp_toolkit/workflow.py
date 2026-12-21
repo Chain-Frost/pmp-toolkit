@@ -389,14 +389,12 @@ def _gsam(
         factors, grid_means = gsam.sample_native_factors(registries, wkt=wkt, crs=gsam.NATIVE_GRID_CRS)
     # Use the original resolved physical area, not a second area calculation
     # on the transformed native-grid sampling polygon.
-    table, reference = gsam.load_depth_area(registries, zone)
+    loaded = gsam.LoadedDepthArea(registries, zone)
     results: list[gsam.RegistryCalculation] = []
     diagnostics: list[Diagnostic] = []
     for duration in durations:
         try:
-            result = gsam.calculate_from_table(
-                table,
-                reference,
+            result = loaded.calculate(
                 receipt.area_km2,
                 duration,
                 factors,

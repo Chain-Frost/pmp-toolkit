@@ -67,24 +67,58 @@ Invalid depths or shapes block their row. Out-of-range AEPs block their own
 requests. Malformed evidence, duplicate durations and unsupported request
 structures raise ValueError. No automatic smoothing or extrapolation is used.
 
-## Independent checks and unresolved discrepancy
+## Why the ARR example differs
 
-- [Siriwardena and Weinmann (1998), CRCCH 98/9, Appendix B Table B3](https://ewater.org.au/archive/crcch/overview/archive/pubs/pdfs/technical199809.pdf#page=60)
-  matches all 12 intermediate estimates within half a printed millimetre.
-- [ARR §8.2 Tables 8.8.1–3](https://www.arr-software.org/pdfs/ARR_190514_Book8_V4.2.pdf#page=109)
-  use different lower depths. With Table 8.8.3 inputs and its stated 1 in
-  2,280,000 endpoint, all 12 estimates match an independent power-product
-  evaluation within 1e-9 mm. Only the 48 h, 1 in 10,000 estimate agrees
-  with print after propagating ±0.05 mm for each lower input and output.
-  The largest residual is +24.644 mm at 24 h, 1 in 500,000.
-  Mixing the two tables closely approximates the printed intermediate results
-  but violates endpoint consistency. The cause remains unconfirmed.
-- [Coastal A acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817)
-  supplies two annual candidate depths for an offline test with synthetic lower
-  inputs. This checks software integration only.
+The 439 km² worked example in [ARR Book 8 §8.2](https://www.arr-software.org/pdfs/ARR_190514_Book8_V4.2.pdf#page=108)
+uses two sets of lower areal depths. The following reconstruction keeps
+the printed point depths, uses the unrounded 12 h growth products from
+Table 8.3.2 and fixes the stated PMP denominator at 2,280,000.
+All depths below are in mm. Source tables © Commonwealth of Australia
+(Geoscience Australia) 2019, CC BY 4.0. The calculations are independent.
 
-| Duration | Table 8.8.3 at 1 in 100,000 (mm) | Equation replay (mm) |
-| --- | ---: | ---: |
-| 12 h | 296.0 | 302.566 |
-| 24 h | 370.9 | 380.982 |
-| 48 h | 516.4 | 522.177 |
+- [Book 2 §4.3](https://www.arr-software.org/pdfs/ARR_190514_Book2_V4.2.pdf#page=84)
+  equations 2.4.1 and 2.4.2, in minutes, with Southern Temperate coefficients
+  for long durations, reproduce all six lower depths in Table 8.8.1.
+- The [older Victorian equations](https://www.arr-software.org/pdfs/ARR_Project02_Stage2_ArealReductionFactors_Report_Final.pdf#page=32)
+  in hours reproduce all six lower depths in Table 8.8.3. Equation 8.8.1
+  in Book 8 needs log10(AEP), equal to −log10(Y) for a 1 in Y event.
+  Using +log10(Y) gives different results.
+- The Table 8.8.2 slope labels appear reversed. For 12 h, equations 8.3.5–6
+  with Book 2 inputs give Sgc = 0.07087 and Sgap = 0.07547. The table
+  labels 0.071 as Sgap and 0.075 as Sgc.
+
+| Duration | Printed 1 in 100,000 | Book 2 throughout | Historical throughout | Mixed diagnostic |
+| --- | ---: | ---: | ---: | ---: |
+| 12 h | 296.0 | 298.171 | 302.304 | 295.997 |
+| 24 h | 370.9 | 400.118 | 380.516 | 370.803 |
+| 48 h | 516.4 | 539.847 | 522.476 | 516.442 |
+
+All 12 printed RY values agree to three decimals with the Book 2 calculation.
+Using these full-precision ratios as exponents on the **historical** 1 in
+2,000 depths reproduces all 12 intermediate depths within 0.119 mm.
+This is a diagnostic observation. Only seven agree within 0.05 mm.
+At the PMP endpoint the mixed procedure gives 505.932, 580.487 and
+772.671 mm instead of 510, 630 and 810 mm. It cannot be used for design.
+The original calculation files would be needed to confirm the cause.
+
+Using the already rounded Table 8.8.3 inputs consistently instead gives
+302.566, 380.982 and 522.177 mm at 1 in 100,000. Eleven of 12 intermediate
+values disagree beyond rounding (largest +24.644 mm). The implementation
+agrees with an independent power-product evaluation within 1e-9 mm.
+Keep a single areal basis throughout. Apply no additional ARF to PMP or
+to the interpolated depths. The historical equations in the tests are
+limited to auditing this example.
+
+## Original report check
+
+[Siriwardena and Weinmann (1998), CRCCH 98/9 §4.4, Table 4.1](https://ewater.org.au/archive/crcch/overview/archive/pubs/pdfs/technical199809.pdf#page=39)
+uses a 360 km² catchment and a 24 h burst. The printed coefficients
+reproduce all six printed ratios to four decimal places. The printed
+depths lie inside the corresponding ratio rounding intervals. Using the
+three stated depths directly gives 428.664 mm at 1 in 100,000, compared
+with 428.4 mm in print. All six direct results differ by 0.26–0.44 mm.
+The tests preserve these differences and check full precision separately.
+The earlier Appendix B attribution was incorrect and has been withdrawn.
+
+The [Coastal A replay](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817)
+uses synthetic lower inputs and checks software integration only.

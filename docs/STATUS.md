@@ -1,7 +1,7 @@
 # Current capability status
 
 This is a capability index, not a new acceptance register.
-**V2 software** — [0.1.0](RELEASE.md#toolkit-010) retains the dev4 installer and
+**V2 software** — [0.1.1](RELEASE.md#toolkit-011) retains the dev4 installer and
 [corrects projected coastal containment](https://github.com/Chain-Frost/pmp-toolkit/pull/88). It supports the
 [complete v1.2 profile](DATAPACK.md#install-datapack-v12), including
 transport of spatial NetCDF files. Consumers interpret the WA IFD values.

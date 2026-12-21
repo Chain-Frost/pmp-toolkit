@@ -38,7 +38,7 @@ One complete profile replaces the historical public.3 and public.4 selections.
 The [dev3 closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748)
 records the earlier scientific and installation scope.
 
-## Proposed first standard release (0.1.0)
+## Proposed first standard release (0.1.1)
 
 Track candidate evidence against the [release readiness checklist](RELEASE_READINESS.md).
 

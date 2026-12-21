@@ -39,6 +39,7 @@ PACKAGE_FILES = {
     "core/models.py",
     "core/codec.py",
     "reporting.py",
+    "historical.py",
     "climate_reporting.py",
     "model_reporting.py",
     "plotting.py",
@@ -121,6 +122,7 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
+                "from pmp_toolkit.historical import HISTORY_HEADER; assert HISTORY_HEADER[0] == 'schema'; "
                 "from pmp_toolkit.reporting import assessment_report_data, candidate_report_data; "
                 "assert callable(candidate_report_data); "
                 "from pmp_toolkit.plotting import depth_duration_figure; "

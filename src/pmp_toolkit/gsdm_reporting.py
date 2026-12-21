@@ -442,7 +442,6 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
     _validate_grid(grid, report.spatial_result)
     try:
         import rasterio  # pyright: ignore[reportMissingTypeStubs]
-        from rasterio.transform import from_origin  # pyright: ignore[reportMissingTypeStubs]
     except ImportError as error:
         raise RuntimeError("Install pmp-toolkit[gis] to export GeoTIFF") from error
     with tempfile.TemporaryDirectory(prefix="pmp-tiff-", dir=destination.parent) as directory:
@@ -456,7 +455,10 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
             count=len(_GRID_FIELDS),
             dtype="float64",
             crs=grid.crs_wkt,
-            transform=from_origin(grid.spec.west, grid.spec.north, grid.spec.x_resolution, grid.spec.y_resolution),
+            # The origin is the upper-left cell corner. Row indices increase southward.
+            transform=rasterio.Affine(
+                grid.spec.x_resolution, 0, grid.spec.west, 0, -grid.spec.y_resolution, grid.spec.north
+            ),
             nodata=float("nan"),
             tiled=True,
             blockxsize=256,

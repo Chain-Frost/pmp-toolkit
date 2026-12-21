@@ -128,12 +128,25 @@ class Registry:
         self, resource_id: str, schema: str, format_name: str
     ) -> Generator[tuple[Path, Resource], None, None]:
         """Yield an explicitly selected, verified local resource file."""
-        item = self._resource(resource_id)
-        if item["format"] != format_name or item["schema"] != schema:
-            raise IncompatibleResource(f"Incompatible file resource: {resource_id}")
+        with self.file_resources((resource_id,), schema, format_name) as files:
+            yield files[resource_id]
+
+    @contextmanager
+    def file_resources(
+        self, resource_ids: tuple[str, ...], schema: str, format_name: str
+    ) -> Generator[dict[str, tuple[Path, Resource]], None, None]:
+        """Verify the entire profile before and after one group of same-schema reads."""
+        if not resource_ids or len(set(resource_ids)) != len(resource_ids):
+            raise ValueError("Select distinct resources for a grouped read")
+        files: dict[str, tuple[Path, Resource]] = {}
+        for resource_id in resource_ids:
+            item = self._resource(resource_id)
+            if item["format"] != format_name or item["schema"] != schema:
+                raise IncompatibleResource(f"Incompatible file resource: {resource_id}")
+            files[resource_id] = self._directory / item["path"], deepcopy(item)
         self.verify()
         try:
-            yield self._directory / item["path"], deepcopy(item)
+            yield files
         finally:
             self.verify()
 

@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "name": "catchments",
+  "crs": {"type": "name", "properties": {"name": "EPSG:4283"}},
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"site_id": "001", "name": "West tributary"},
+      "geometry": {"type": "Polygon", "coordinates": [[
+        [140.500, -31.000], [140.510, -31.000], [140.512, -30.989],
+        [140.507, -30.981], [140.500, -30.985], [140.500, -31.000]
+      ]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"site_id": "002", "name": "East tributary"},
+      "geometry": {"type": "Polygon", "coordinates": [[
+        [140.510, -31.000], [140.520, -30.998], [140.520, -30.981],
+        [140.507, -30.981], [140.512, -30.989], [140.510, -31.000]
+      ]]}
+    }
+  ]
+}

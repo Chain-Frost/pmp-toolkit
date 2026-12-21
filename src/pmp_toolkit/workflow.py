@@ -360,7 +360,7 @@ def _gsam(
     registries: RegistrySet,
     receipt: CatchmentReceipt,
     wkt: str | None,
-) -> tuple[gsam.RegistryCalculation, ...]:
+) -> tuple[tuple[gsam.RegistryCalculation, ...], tuple[Diagnostic, ...]]:
     zone, evidence, durations = options.zone, options.gsam_eligibility_reference, request.durations_s
     if zone not in ("coastal", "inland") or season is not SeasonKind.ANNUAL or evidence is None or not durations:
         raise ValueError("GSAM replay requires an explicit zone, annual case, eligible durations and evidence")
@@ -389,21 +389,25 @@ def _gsam(
         factors, grid_means = gsam.sample_native_factors(registries, wkt=wkt, crs=gsam.NATIVE_GRID_CRS)
     # Use the original resolved physical area, not a second area calculation
     # on the transformed native-grid sampling polygon.
-    return tuple(
-        replace(
-            gsam.calculate_with_manual_factors(
-                registries,
-                zone,
+    table, reference = gsam.load_depth_area(registries, zone)
+    results: list[gsam.RegistryCalculation] = []
+    diagnostics: list[Diagnostic] = []
+    for duration in durations:
+        try:
+            result = gsam.calculate_from_table(
+                table,
+                reference,
                 receipt.area_km2,
                 duration,
                 factors,
                 eligibility_evidence=evidence,
                 interpolation=options.gsam_interpolation,
-            ),
-            grid_means=grid_means,
-        )
-        for duration in durations
-    )
+            )
+        except gsam.MissingSeasonalDepth as error:
+            diagnostics.append(Diagnostic("duration_blocked", Severity.ERROR, f"{duration} s: {error}"))
+        else:
+            results.append(replace(result, grid_means=grid_means))
+    return tuple(results), tuple(diagnostics)
 
 
 def calculate_candidate(
@@ -446,8 +450,7 @@ def _calculate_candidate(
     elif method is Method.GTSMR:
         gt, diagnostics = _gtsmr(request, season, options, registries, receipt, wkt)
     else:
-        southeast = _gsam(request, season, options, registries, receipt, wkt)
-        diagnostics = ()
+        southeast, diagnostics = _gsam(request, season, options, registries, receipt, wkt)
     has_depths = bool(gs or southeast) or gt is not None
     if has_depths:
         calculation = CalculationStatus.PARTIAL if diagnostics else CalculationStatus.COMPUTED
@@ -771,6 +774,39 @@ def assess_with_rules(
     )
 
 
+def polygon_overrides(
+    *,
+    area_evidence: str | None,
+    mean_elevation_m: float | None,
+    eaf: float | None,
+    smooth_fraction: float | None,
+    rough_fraction: float | None,
+    input_evidence: str | None,
+) -> tuple[ManualOverride, ...]:
+    """Bind explicit inputs to GSDM, preserving evidence for each override."""
+    inputs = (
+        ("mean_elevation_m", mean_elevation_m, "m"),
+        ("eaf", eaf, "dimensionless"),
+        ("smooth_fraction", smooth_fraction, "dimensionless"),
+        ("rough_fraction", rough_fraction, "dimensionless"),
+    )
+    overrides: list[ManualOverride] = []
+    for name, value, unit in inputs:
+        if value is not None:
+            if area_evidence is None:
+                raise ValueError("GSDM factor inputs require a native calculation, not eligibility only")
+            if input_evidence is None:
+                raise ValueError("Explicit evidence is required for user-supplied GSDM factors")
+            overrides.append(
+                ManualOverride(
+                    ParameterValue(name, value, unit, input_evidence),
+                    "User-supplied GSDM factor input",
+                    Method.GSDM,
+                )
+            )
+    return tuple(overrides)
+
+
 def assess_polygon(
     path: Path | str,
     registries: RegistrySet,
@@ -799,32 +835,19 @@ def assess_polygon(
     Multiple selected features describe one union, not independent catchments.
     No engineering adoption, storm choice or climate adjustment is inferred.
     """
-    inputs = (
-        ("mean_elevation_m", mean_elevation_m, "m"),
-        ("eaf", eaf, "dimensionless"),
-        ("smooth_fraction", smooth_fraction, "dimensionless"),
-        ("rough_fraction", rough_fraction, "dimensionless"),
-    )
-    overrides: list[ManualOverride] = []
-    for name, value, unit in inputs:
-        if value is not None:
-            if area_evidence is None:
-                raise ValueError("GSDM factor inputs require a native calculation, not eligibility only")
-            if input_evidence is None:
-                raise ValueError("Explicit evidence is required for user-supplied GSDM factors")
-            overrides.append(
-                ManualOverride(
-                    ParameterValue(name, value, unit, input_evidence),
-                    "User-supplied GSDM factor input",
-                    Method.GSDM,
-                )
-            )
     request = AssessmentRequest(
         VectorCatchment(str(path), layer, id_field, feature_ids),
         methods=methods,
         seasons=seasons,
         durations_s=durations_s,
-        overrides=tuple(overrides),
+        overrides=polygon_overrides(
+            area_evidence=area_evidence,
+            mean_elevation_m=mean_elevation_m,
+            eaf=eaf,
+            smooth_fraction=smooth_fraction,
+            rough_fraction=rough_fraction,
+            input_evidence=input_evidence,
+        ),
         packs=registries.packs,
     )
     options = None if area_evidence is None else CandidateOptions(FactorRoute.NATIVE, area_evidence)

@@ -165,7 +165,7 @@ def validate_polygon(geometry: BaseGeometry) -> Polygonal:
     return geometry
 
 
-def _apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeometry:
+def apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeometry:
     if isinstance(geometry, Point):
         x, y = transformer.transform(float(geometry.x), float(geometry.y), errcheck=True)
         return Point(x, y)
@@ -181,7 +181,7 @@ def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry
     if source == target:
         return geometry
     transformer = Transformer.from_crs(source, target, always_xy=True, allow_ballpark=False)
-    return _apply_transform(geometry, transformer)
+    return apply_transform(geometry, transformer)
 
 
 def _check_australian_domain(geometry: BaseGeometry, source: CRS) -> None:
@@ -345,7 +345,7 @@ def reproject_polygon_partition(
             dense = shapely.segmentize(line, step)
             boundaries.append(
                 _PartitionBoundaryEdge(
-                    line, _coordinates(dense), _coordinates(_apply_transform(dense, transformer)), set()
+                    line, _coordinates(dense), _coordinates(apply_transform(dense, transformer)), set()
                 )
             )
     boundary_index = STRtree([boundary.line for boundary in boundaries])
@@ -388,7 +388,7 @@ def reproject_polygon_partition(
             paths[atom] = path if first < last else tuple(reversed(path))
         else:
             dense = shapely.segmentize(LineString(atom), step)
-            projected = _coordinates(_apply_transform(dense, transformer))
+            projected = _coordinates(apply_transform(dense, transformer))
             paths[atom] = (
                 boundary_nodes.get(start, projected[0]),
                 *projected[1:-1],

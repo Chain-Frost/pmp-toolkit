@@ -16,7 +16,6 @@ import rasterio
 from docx import Document
 from pyogrio.raw import read
 from pyproj import CRS
-from rasterio.transform import from_origin
 from shapely.geometry import MultiPolygon, Polygon, box
 
 from pmp_toolkit.data.contract import file_digest
@@ -146,15 +145,19 @@ def test_grid_machine_outputs_preserve_arrays_and_nodata(spatial: GsdmSpatialRes
     json.loads(report.manifest_json, parse_constant=lambda value: pytest.fail(f"Nonfinite JSON number: {value}"))
 
 
-def test_geotiff_exact_bands_mask_crs_and_no_overwrite(spatial: GsdmSpatialResult, tmp_path: Path) -> None:
-    spec = GridSpec(-2500, -2_998_500, 1000, 1000, 5, 3)
+@pytest.mark.parametrize("y_resolution, height", [(1000, 3), (750, 4)])
+def test_geotiff_exact_bands_mask_crs_and_no_overwrite(
+    spatial: GsdmSpatialResult, tmp_path: Path, y_resolution: int, height: int
+) -> None:
+    spec = GridSpec(-2500, -2_998_500, 1000, y_resolution, 5, height)
     grid = grid_rainfall(spatial, spec)
     report = gsdm_grid_report_data(grid, spatial, event_reference="grid export")
     path = write_gsdm_geotiff(report, tmp_path / "rainfall.tif")
     with rasterio.open(path) as dataset:
         assert dataset.count == 7
         assert dataset.dtypes == ("float64",) * 7
-        assert dataset.transform == from_origin(spec.west, spec.north, spec.x_resolution, spec.y_resolution)
+        assert dataset.transform.to_gdal() == (-2500, 1000, 0, -2_998_500, 0, -y_resolution)
+        assert tuple(dataset.bounds) == (-2500, -3_001_500, 2500, -2_998_500)
         assert CRS(dataset.crs) == CRS(grid.crs_wkt)
         for index, name in enumerate(dataset.descriptions, start=1):
             assert name is not None

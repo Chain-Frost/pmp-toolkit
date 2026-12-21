@@ -74,7 +74,7 @@ PyPI and Datapack publication require separate owner approval.
 | G | Real-project engineering acceptance | Pinned wheel/public.3 and manual terrain/elevation inputs; site-specific findings, no private inputs in public Git/CI |
 
 #9 and draft #33 are long-term deferred in full. #21 remains the future
-backlog, including #62 for ARR rare-to-extreme rainfall interpolation.
+backlog. [#62 annual interpolation](RARE_RAINFALL.md) is experimental pending scientific acceptance.
 Alternative probabilistic PMP-depth estimation is excluded. No standalone GUI.
 See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for live ownership,
 branches, PRs and dependencies rather than a second acceptance register.

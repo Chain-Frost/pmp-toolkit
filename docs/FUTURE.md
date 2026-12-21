@@ -1,6 +1,6 @@
 # Future feature register
 
-Tracked by #21. These suggestions are retained, not commitments or claims of qualified capability. The entire automated DEM/elevation/terrain scope (#9, draft #33) is long-term deferred; use explicit user-supplied values. Alternative probabilistic PMP-depth estimation is excluded by owner decision. ARR Book 8 assignment of an uncertain AEP to a conventional PMP and rare-to-extreme rainfall interpolation remain separate deferred work (#62). Promote to an issue with scientific rationale, data/rights admission, interface, verification and dependency gates before starting.
+Tracked by #21. These suggestions are retained, not commitments or claims of qualified capability. The entire automated DEM/elevation/terrain scope (#9, draft #33) is long-term deferred; use explicit user-supplied values. Alternative probabilistic PMP-depth estimation is excluded by owner decision. ARR Book 8 assignment of an uncertain AEP to a conventional PMP and rare-to-extreme rainfall interpolation are under [experimental evaluation](RARE_RAINFALL.md) (#62). Promote to an issue with scientific rationale, data/rights admission, interface, verification and dependency gates before starting.
 
 | Feature | Value | Promotion prerequisite |
 |---|---|---|
@@ -8,7 +8,7 @@ Tracked by #21. These suggestions are retained, not commitments or claims of qua
 | Geofabric and catchment ID lookup | Standard national boundaries | Versioned permitted data and provenance |
 | WCTas | Specialist national coverage | Primary source and storm transposition qualification |
 | GSAM full extension | Southeastern and transition coverage | Dedicated #19, sources and independent benchmarks |
-| ARR Book 8 rare-to-extreme rainfall interpolation and notional PMP AEP (#62) | Estimates at rare AEPs (e.g. 1e-5/1e-6) within the qualified anchor domain | ARR v4.2 Book 8 §3.4.2 and §3.5.2, compatible areal anchors and independent worked example; no extrapolation beyond PMP endpoint or stochastic PMP-depth engine |
+| ARR Book 8 scientific acceptance and optional sensitivity analysis (#62) | Estimates at rare AEPs (e.g. 1e-5/1e-6) within the qualified anchor domain | ARR v4.2 Book 8 §3.4.2 and §3.5.2, compatible areal anchors and independent worked example; no extrapolation beyond PMP endpoint or stochastic PMP-depth engine |
 | Existing BoM/engineering report import and comparison | Reproduce historical assessments | Authorised records, precision and independent parsing |
 | National area/duration screening maps | Regional comparison | Admitted datasets and approximation safeguards |
 | Alternative storm centre/orientation ensembles | Flood sensitivity to rainfall placement | Qualified GSDM baseline and explicit downstream evaluation |

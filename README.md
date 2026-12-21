@@ -37,6 +37,9 @@ Coordinate plus area is a screening approximation, not a surveyed catchment.
 PMP is rainfall, not PMF. Calculation success does not imply adoption, loss
 adjustment, runoff, flood AEP or flood certification.
 
+The [experimental annual rare rainfall API](docs/RARE_RAINFALL.md) calculates intermediate AEPs.
+ARR worked-example discrepancies remain open.
+
 ## Install and assess
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the

@@ -7,10 +7,11 @@ admit data, publish a package or establish engineering fitness.
 ## Toolkit 0.1.1
 
 Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for the
-candidate status, main commit, distribution hashes and publication decision. A version in the source tree does not establish publication.
+candidate status, main commit, distribution hashes and publication decision.
+A version in the source tree does not establish publication.
 Until the standard release is public, use the [published dev4 installation](#install-the-v2-preview-dev4)
 for general use. Its [Linux workaround](PRACTICAL_WORKFLOW.md#1-select-data-once)
-is unnecessary in 0.1.0.
+is unnecessary in this candidate.
 
 This candidate adds [independent polygon batches and CSV summaries](CLI.md#independent-polygons-from-a-csv),
 preserves complete assessment traces and corrects GSAM duration, source

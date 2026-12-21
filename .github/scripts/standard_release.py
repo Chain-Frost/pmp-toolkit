@@ -1,4 +1,4 @@
-"""Rehearse a standard candidate or publish it with exact, owner-approved pins."""
+"""Verify and publish standard builds from approved main merges or recovery pins."""
 
 import json
 import os
@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +24,11 @@ from release_publish import (
     ROOT,
     approval_file,
     approval_parent,
+    approved_merge,
     check_tag_policy,
     download_and_verify,
     release_for_tag,
+    release_version,
     verify_release,
 )
 
@@ -202,21 +203,57 @@ def publish(root: Path, tag: str, build: dict[str, Any], *, main_sha: str) -> No
         subprocess.run(["gh", "release", "verify-asset", tag, str(path), "--repo", REPO], check=True)
 
 
+def record_publication(tag: str, build: dict[str, Any], run_id: str, digest: str) -> None:
+    url = f"https://github.com/{REPO}"
+    body = [
+        f"## [PMP Toolkit {tag}]({url}/releases/tag/{tag}) published and verified",
+        "",
+        f"Owner-merged commit `{build['source_commit']}`, tree `{build['source_tree']}`.",
+        f"[Main build]({url}/actions/runs/{build['build_run_id']}) ? "
+        f"[Windows acceptance and publication]({url}/actions/runs/{run_id})",
+        "",
+        f"- Build ZIP {build['artifact_id']} SHA-256 `{build['artifact_sha256']}`",
+        f"- Acceptance ZIP SHA-256 `{digest}`",
+        "",
+        "Verified immutable tag, release and four downloaded assets against the accepted build and attestations.",
+        "Existing scientific limits remain in force. No engineering adoption or data publication.",
+        "",
+        "| Asset | Bytes | SHA-256 |",
+        "|---|---:|---|",
+    ]
+    body.extend(f"| {item['filename']} | {item['bytes']} | `{item['sha256']}` |" for item in build["release_files"])
+    subprocess.run(
+        ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(body)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
 def main() -> None:
     require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main", "Main only")
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = release_version(ROOT)
     tag = f"v{version}"
     require(sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)), "Invalid checkout")
     main_sha = sha
+    automatic = sys.argv[1:] == ["publish-merge"]
     rehearsal = sys.argv[1:] == ["rehearse"]
     checking_record = sys.argv[1:] == ["check-record"]
-    if rehearsal:
+    if rehearsal or automatic:
         source = trusted_main_ci()
         require(sha == source["head_sha"], "Wrong trigger")
+        if automatic:
+            check_main(sha)
+            require(approved_merge(sha), "Release opted out")
         build_id = str(source["id"])
         run_id = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+        if automatic:
+            # Retrying only the write job reuses the successful acceptance job's artifact.
+            match = re.fullmatch(r"pmp-release-acceptance-([1-9][0-9]*)", os.environ["ACCEPTANCE_NAME"])
+            if not match or int(match[1]) > int(attempt):
+                raise RuntimeError("Invalid acceptance attempt")
+            attempt = match[1]
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
     elif checking_record or sys.argv[1:] == ["publish-record"]:
         sha, build_id, run_id, attempt, digest = recorded_approval(main_sha, tag)
@@ -230,6 +267,8 @@ def main() -> None:
             require(exact_tag(tag) is None and release_for_tag(tag) is None, "Already staged or tagged")
         elif not checking_record:
             publish(root, tag, build, main_sha=main_sha)
+            if automatic:
+                record_publication(tag, build, run_id, digest)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
             if main_sha != sha:
                 print(f"Owner approval commit `{main_sha}`", file=report)

@@ -2,7 +2,7 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-[Toolkit 0.1.1 candidate](docs/RELEASE.md#toolkit-011) uses
+[PMP Toolkit](https://github.com/Chain-Frost/pmp-toolkit/releases/latest) uses
 [Hydrology Datapack v1.2](docs/DATAPACK.md#install-datapack-v12).
 The single `complete` profile supplies 27 resources covering the PMP
 baseline, GSAM, ARR climate data and Western Australian design rainfall.

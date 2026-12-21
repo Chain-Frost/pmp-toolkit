@@ -6,19 +6,17 @@ admit data, publish a package or establish engineering fitness.
 
 ## Toolkit 0.1.1
 
-Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for the
-candidate status, main commit, distribution hashes and publication decision.
-A version in the source tree does not establish publication.
-Until the standard release is public, use the [published dev4 installation](#install-the-v2-preview-dev4)
-for general use. Its [Linux workaround](PRACTICAL_WORKFLOW.md#1-select-data-once)
-is unnecessary in this candidate.
+[v0.1.1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.1) is the first immutable standard release.
+See its [verified receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7904094948).
+For newer versions use the [latest release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
+and the matching hashes on [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+Substitute that version throughout the example below.
 
-This candidate adds [independent polygon batches and CSV summaries](CLI.md#independent-polygons-from-a-csv),
+This release adds [independent polygon batches and CSV summaries](CLI.md#independent-polygons-from-a-csv),
 preserves complete assessment traces and corrects GSAM duration, source
 and adoption checks. The former 0.1.0 acceptance does not authorise this build.
 
-For an authorised candidate check use the wheel from the recorded CI build.
-After publication obtain the same wheel from the immutable GitHub release.
+Download the wheel from the immutable GitHub release.
 Compare its SHA-256 with the independent receipt in #1 before installation.
 For public downloads also run `gh release verify v0.1.1 --repo Chain-Frost/pmp-toolkit`
 and `gh release verify-asset v0.1.1 pmp_toolkit-0.1.1-py3-none-any.whl --repo Chain-Frost/pmp-toolkit`.
@@ -288,15 +286,10 @@ selections.
 
 ## Publication checklist
 
-Before any tag or asset publication, record the exact reviewed version,
-source SHA/tree, successful CI and verified artifacts, compatible public
-profiles, scientific disposition and item-specific rights under #20/#3/#28.
-The immutable dev1, dev2 and dev3 previews remain unchanged. An authorised
-protected merge of an unused development version selects it for automatic publication after successful main
-CI and release acceptance. Confirm scope and independent review before
-that merge. Record software publication, exact GSAM wheel/profile pairing
-and public data availability separately under #1. PyPI and Datapack
-publication remain separate owner decisions.
+Review scope, scientific limits and rights before merging. The protected owner
+merge authorises the [automatic standard release](#automatic-standard-releases).
+GitHub Actions records the build, installed acceptance and publication evidence
+on #1. PyPI and Datapack publication remain separate owner decisions.
 
 Keep the existing main and tag immutability rulesets (Toolkit 28281478,
 28392533; Datapack 28281882, 28281885, 28281884) and immutable releases.
@@ -326,7 +319,7 @@ adoption remains outside software/data release acceptance.
 
 The [PMP release acceptance workflow](../.github/workflows/release-acceptance.yml)
 uses an already checked main-push build, not a rebuild. Ordinary required CI
-remains Windows Python 3.11 only. Run the release workflow from main with the
+remains Windows Python 3.11 only. For an optional diagnostic replay, run the workflow from main with the
 exact reviewed candidate commit, successful CI run ID and reviewed outer ZIP
 SHA-256. For the initial dev2 candidate these are
 `35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
@@ -353,86 +346,35 @@ Release-only acceptance runs from main through the automatic publisher or
 manual main dispatch. Ordinary PR CI does not publish or depend on
 unpublished v2 data.
 
-## Standard release rehearsal and owner decision (#89)
+## Automatic standard releases
 
-A merged standard version such as `0.1.1` selects the checked main build for
-Windows installed acceptance. The automatic workflow skips the draft and
-publication jobs. Its read-only candidate job independently retrieves the
-original build and both acceptance receipts, matches the four files, checks
-main and tag policy and writes the candidate identifiers to the run summary.
-It creates no draft, tag or release. Existing development tags with the same
-prefix are distinct versions.
+An owner merge into protected main is the publication decision. The
+[automatic publisher](../.github/workflows/auto-publish.yml) follows successful
+main-push PMP CI. No version edit, approval file, tag, dispatch or second
+confirmation is needed. To opt out, apply the `skip-release` PR label before
+merge or include `[skip release]` in the final merge message.
 
-Review [the checklist](RELEASE_READINESS.md) and record the scientific
-disposition, independent review and exact owner decision in the release issue
-and #1. Choose one publication route below. Both require the original build
-and rehearsal artifacts to remain available. Neither publishes to PyPI or
-writes to Datapack.
+1. CI counts first-parent commits since the last change to `.github/release-base`
+   and adds that count to the base patch number. The cutover keeps the published
+   0.1.1 intact. The next merge builds 0.1.2. Skipped or superseded commits can
+   leave gaps. For a new series change both the base and the project version
+   together. Explicit development versions retain their separate path.
+2. In a full clean checkout, `python .github/scripts/release_publish.py stamp`
+   reproduces the CI version in the working copy of pyproject.toml before the
+   wheel and sdist are built. CI records the version and the original commit
+   and tree. Only main-push artifacts qualify for publication.
+3. The selector checks the latest main tip, PR and tag protections. Hosted
+   Windows 3.11 and 3.14 acceptance uses that exact build. The write job
+   rechecks the owner merge, opt-out, main, both ZIP digests and receipts.
+4. The publisher verifies the staged assets, publishes the immutable standard
+   release, checks the direct tag and all four public downloads and verifies
+   GitHub attestations. It posts the receipt to #1. No PyPI or data writes.
 
-### Approval by protected PR for future candidates
-
-Use this route only for a candidate rehearsed **after** the approval workflow
-has been integrated. A repository comment alone cannot authorise a release.
-The owner can use the authenticated GitHub integration without a workstation
-or personal access token for the publisher.
-
-1. Confirm explicit approval for the exact candidate, review the successful
-   rehearsal summary and verify that its commit is still main. Require a
-   successful main-push build and Windows acceptance. Check the original
-   artifact identities and the supported scientific scope.
-2. As the repository owner, branch from that commit in this repository.
-   Add exactly one new file named
-   `.github/standard-approvals/vMAJOR.MINOR.PATCH.json`. Use the exact
-   version tag in the filename. Copy the five strings from the candidate
-   summary, replacing every placeholder in the example below. Use the
-   **acceptance ZIP** digest, not the wheel or main build archive digest.
-3. Open the single-file PR as the owner, link its decision and independent
-   review, and obtain the required checks. Compare every pin independently.
-   **The owner squash merge instructs GitHub to publish.** Do not merge an
-   example. Do not update the branch onto another revision for approval.
-   If main moved, stop and review the new candidate and its evidence.
-4. Monitor main CI and the [automatic workflow](../.github/workflows/auto-publish.yml).
-   Its read-only selector checks the owner-authored and owner-merged PR, the
-   single parent and file addition, the successful earlier rehearsal and the
-   approved artifacts. The standard write job repeats those checks. The tag
-   and distributions belong to the original **parent** candidate. The
-   approval merge must remain the tip of main through publication. Do not
-   edit, recycle or remove earlier approval records.
-
-```json
-{
-  "candidate_sha": "<40 lowercase hex digits>",
-  "build_run": "<main CI run ID>",
-  "acceptance_run": "<successful automatic rehearsal run ID>",
-  "acceptance_sha256": "<64 lowercase hex digits>",
-  "confirm_tag": "vMAJOR.MINOR.PATCH"
-}
-```
-
-### Approval by fresh owner dispatch
-
-For a still-current candidate without a merged record, the owner can use the
-[standard release workflow](../.github/workflows/standard-release.yml).
-Select main and copy the same five inputs from the successful candidate
-summary. Dispatch means publish those bytes. Never dispatch for testing.
-Use a fresh owner dispatch for this route. A rerun cannot grant approval.
-
-### Verification and recovery
-
-The publisher stages a standard GitHub release and verifies all four assets
-before publication. It then verifies the immutable tag, metadata, downloads
-and signed release and asset attestations. Record the run and public URL in
-the release issue and #1.
-
-If interrupted, inspect the release and run summary first. For a merged
-approval record, the owner may retry the failed automatic job on the same
-unchanged approval commit. For the dispatch route, use a fresh owner dispatch
-with the same still-current pins. Either route can resume a complete matching
-draft or verify an already published release. A partial or changed draft,
-moved main, expired artifact, stale digest or conflicting tag requires
-investigation. Never overwrite a draft or move a tag. If verification fails
-after publication, check the public state before retrying. Run the offline
-fixtures with `python .github/scripts/test_standard_release.py`.
+If interrupted, inspect the run and release before retrying the failed job.
+Only a matching complete draft on unchanged main can be resumed. Never move a
+tag or overwrite a draft. An already published version is skipped by selection.
+The owner dispatch workflow remains available for recovery with exact verified
+pins. Run `python .github/scripts/test_standard_release.py` for offline checks.
 
 ## Automatic Toolkit development publication (#77)
 

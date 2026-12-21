@@ -49,9 +49,7 @@ from pmp_toolkit.historical import compare_history, read_history
 
 result = result_from_json(Path("assessment.json").read_text(encoding="utf-8"))
 rows = read_history(Path("study.csv").read_text(encoding="utf-8"))
-report = compare_history(
-    result, rows, catchment_id="A", geometry_reference="polygon-1", area_km2=20
-)
+report = compare_history(result, rows, catchment_id="A", geometry_reference="polygon-1", area_km2=20)
 with Path("comparison.csv").open("x", encoding="utf-8", newline="") as stream:
     stream.write(report.to_csv())
 with Path("comparison.json").open("x", encoding="utf-8") as stream:

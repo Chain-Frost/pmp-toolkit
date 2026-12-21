@@ -9,58 +9,22 @@ from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact
 from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
 from itertools import pairwise
-from math import fsum, isclose, isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from packaging.version import Version
 
+from pmp_toolkit.rainfall._gross import closes as _close
+from pmp_toolkit.rainfall._gross import nonnegative as _number
+from pmp_toolkit.rainfall._gross import rainfall_sum as _sum
+from pmp_toolkit.rainfall._gross import require_identity as _identity
+from pmp_toolkit.rainfall._gross import require_tuple as _tuple
+from pmp_toolkit.rainfall._gross import volume_m3 as _volume
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from pmp_toolkit.rainfall.temporal import RainfallSeries, SelectedPattern, rainfall_series
 
 if TYPE_CHECKING:
     from pyrorb.tuflow_rainfall import PreparedRainfallBoundary
-
-
-def _tuple(value: object) -> None:
-    if not isinstance(value, tuple):
-        raise ValueError("Expected an immutable tuple")
-
-
-def _identity(value: object) -> None:
-    if not isinstance(value, str) or not value.strip() or value != value.strip() or any(c in value for c in "\r\n\0"):
-        raise ValueError("Expected a nonblank, single-line identity without surrounding whitespace")
-
-
-def _number(value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("Expected a finite nonnegative number")
-    try:
-        result = float(value)
-    except OverflowError as exc:
-        raise ValueError("Expected a finite nonnegative number") from exc
-    if not isfinite(result) or result < 0:
-        raise ValueError("Expected a finite nonnegative number")
-    return result
-
-
-def _sum(values: tuple[float, ...]) -> float:
-    try:
-        return _number(fsum(values))
-    except OverflowError as exc:
-        raise ValueError("Rainfall total is not representable") from exc
-
-
-def _volume(area_km2: float, depth_mm: float) -> float:
-    # 1 km² × 1 mm = 1,000 m³.
-    result = _number(area_km2 * depth_mm * 1000)
-    if area_km2 > 0 and depth_mm > 0 and result == 0:
-        raise ValueError("Rainfall volume underflow")
-    return result
-
-
-def _close(actual: float, expected: float) -> bool:
-    return isclose(actual, expected, rel_tol=1e-12, abs_tol=0)
 
 
 @dataclass(frozen=True, slots=True)

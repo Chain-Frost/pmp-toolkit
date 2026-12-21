@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -43,6 +44,7 @@ class StandardReleaseTests(unittest.TestCase):
         }
         self.release["name"], self.release["body"] = standard.metadata(TAG, SHA)
         shutil.copytree(self.stage, self.root / "after")
+        self.real_run = subprocess.run
         self.run = self.enterContext(patch.object(standard.subprocess, "run"))
         self.enterContext(patch.object(standard, "release_for_tag", return_value=self.release))
         self.ref = self.enterContext(patch.object(standard, "exact_tag", return_value=REF))
@@ -71,6 +73,43 @@ class StandardReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 acceptance.exact_tag(TAG)
 
+    def test_patch_allocation_from_real_history(self):
+        root = self.root
+        marker = root / ".github/release-base"
+        marker.parent.mkdir(exist_ok=True)
+        marker.write_text("0.1.1")
+        project = root / "pyproject.toml"
+        project.write_text('[project]\nversion = "0.1.1"\n')
+
+        def git(*args):
+            subprocess.check_call(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "user.email=test@example.org",
+                    "-c",
+                    "commit.gpgsign=false",
+                    *args,
+                ],
+                cwd=root,
+            )
+
+        with patch.object(preview, "ROOT", root), patch.object(subprocess, "run", self.real_run):
+            git("init", "-q")
+            git("add", ".github/release-base", "pyproject.toml")
+            git("commit", "-qm", "Cutover")
+            self.assertEqual(preview.release_version(root), "0.1.1")
+            git("commit", "--allow-empty", "-qm", "Next merge")
+            self.assertEqual(preview.release_version(root), "0.1.2")
+            self.assertEqual(preview.release_version(root), "0.1.2")
+            git("commit", "--allow-empty", "-qm", "Another merge")
+            preview.stamp_version()
+            self.assertIn('version = "0.1.3"', project.read_text())
+            with self.assertRaises(RuntimeError):
+                preview.release_version(root)
+
     def test_selection(self):
         source = {"head_sha": SHA, "id": 42, "run_attempt": 1}
         records = [{"name": f"pmp-software-{SHA}-1", "expired": False, "digest": "sha256:" + "b" * 64}]
@@ -81,6 +120,7 @@ class StandardReleaseTests(unittest.TestCase):
             patch.object(preview, "release_for_tag", return_value=None),
             patch.object(preview, "exact_tag", return_value=None),
             patch.object(preview, "check_tag_policy"),
+            patch.object(preview, "approved_merge", return_value=True),
             patch.object(preview, "outputs") as out,
         ):
             for version, mode in [("0.1.0", "standard"), ("0.1.0.dev5", "new")]:
@@ -103,7 +143,7 @@ class StandardReleaseTests(unittest.TestCase):
             "acceptance_sha256": "b" * 64,
         }
         event.write_text(json.dumps({"inputs": inputs}))
-        self.api.return_value = {
+        run = {
             "head_repository": {"full_name": standard.REPO},
             "head_sha": SHA,
             "head_branch": "main",
@@ -113,6 +153,7 @@ class StandardReleaseTests(unittest.TestCase):
             "status": "completed",
             "run_attempt": 3,
         }
+        self.api.side_effect = lambda endpoint: self.recovery_response(endpoint, run)
         with patch.dict(
             os.environ,
             GITHUB_EVENT_PATH=str(event),
@@ -131,9 +172,47 @@ class StandardReleaseTests(unittest.TestCase):
                     standard.approval(SHA, TAG)
             with self.assertRaises(RuntimeError):
                 standard.approval(SHA, "v0.1.1")
-            self.api.return_value["head_sha"] = "old"
+            run["head_sha"] = "old"
             with self.assertRaises(RuntimeError):
                 standard.approval(SHA, TAG)
+
+    def recovery_response(self, endpoint, run):
+        prefix = f"repos/{standard.REPO}/actions/runs/2"
+        artifact = {"name": "pmp-release-acceptance-3", "expired": False, "digest": "sha256:" + "b" * 64}
+        job = {
+            "name": "acceptance / Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)",
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": SHA,
+            "run_attempt": 3,
+        }
+        return {
+            prefix: run,
+            f"{prefix}/artifacts?per_page=100": {"artifacts": [artifact]},
+            f"{prefix}/attempts/3/jobs?per_page=100": {"jobs": [job]},
+        }[endpoint]
+
+    def test_recover_after_only_publication_failed(self):
+        for outcome in ("failure", "cancelled"):
+            run = {"conclusion": outcome, "run_attempt": 4}
+            with patch.object(standard, "completed_run", return_value=run):
+                self.api.side_effect = lambda endpoint: self.recovery_response(endpoint, run)
+                self.assertEqual(standard.accepted_attempt("2", SHA, "b" * 64), "3")
+                with self.assertRaises(RuntimeError):
+                    standard.accepted_attempt("2", SHA, "a" * 64)
+                with self.assertRaises(RuntimeError):
+                    standard.successful_run("2", SHA, "ci", "push")
+                for key, value in (("conclusion", "failure"), ("run_attempt", 2), ("head_sha", "wrong")):
+
+                    def invalid(endpoint):
+                        result = self.recovery_response(endpoint, run)
+                        if "jobs" in result:
+                            result["jobs"][0][key] = value
+                        return result
+
+                    self.api.side_effect = invalid
+                    with self.assertRaises(RuntimeError):
+                        standard.accepted_attempt("2", SHA, "b" * 64)
 
     def test_stale_digest(self):
         item = {"name": "candidate", "expired": False, "digest": "sha256:" + "c" * 64}
@@ -270,6 +349,53 @@ class RecordedApprovalTests(unittest.TestCase):
         )
         self.enterContext(patch.object(standard, "trusted_main_ci", return_value={"head_sha": self.merge}))
         self.enterContext(patch.object(standard.subprocess, "check_output", return_value=self.merge))
+
+    def test_merge_decision(self):
+        self.change["commit"] = {"message": "Implement feature"}
+        self.pr["labels"] = []
+        self.assertTrue(preview.approved_merge(self.merge))
+        self.pr["labels"] = [{"name": "Skip-Release"}]
+        self.assertFalse(preview.approved_merge(self.merge))
+        self.pr["labels"] = []
+        self.change["commit"]["message"] = "Docs [SKIP RELEASE]"
+        self.assertFalse(preview.approved_merge(self.merge))
+        self.pr["merged_by"]["login"] = "other"
+        with self.assertRaises(RuntimeError):
+            preview.approved_merge(self.merge)
+        self.pr["merged"] = False
+        with self.assertRaises(RuntimeError):
+            preview.approved_merge(self.merge)
+
+    def test_publish_current_merge_from_same_run(self):
+        build = {"source_commit": self.merge, "source_tree": "c" * 40, "release_files": []}
+        with (
+            patch.dict(
+                os.environ,
+                GITHUB_RUN_ID="57",
+                ACCEPTANCE_NAME="pmp-release-acceptance-1",
+                GITHUB_RUN_ATTEMPT="2",
+                ACCEPTANCE_DIGEST="sha256:" + "d" * 64,
+            ),
+            patch.object(standard.sys, "argv", ["script", "publish-merge"]),
+            patch.object(standard, "trusted_main_ci", return_value={"head_sha": self.merge, "id": 56}),
+            patch.object(standard, "approved_merge", return_value=True) as approved,
+            patch.object(standard, "verify_candidate", return_value=build) as verify,
+            patch.object(standard, "publish") as publish,
+            patch.object(standard, "record_publication") as receipt,
+        ):
+            standard.main()
+            self.assertEqual(verify.call_args.args[1:], (self.merge, TAG, "56", "57", "1", "d" * 64))
+            publish.assert_called_once_with(verify.call_args.args[0], TAG, build, main_sha=self.merge)
+            receipt.assert_called_once_with(TAG, build, "57", "d" * 64)
+            approved.return_value = False
+            with self.assertRaises(RuntimeError):
+                standard.main()
+            approved.return_value = True
+            self.responses["git/ref/heads/main"] = {"object": REF}
+            with self.assertRaises(RuntimeError):
+                standard.main()
+            publish.assert_called_once()
+            receipt.assert_called_once()
 
     def test_approval_selects_record_without_rebuilding(self):
         with (

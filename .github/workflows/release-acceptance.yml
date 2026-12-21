@@ -52,7 +52,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     name: Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       artifact_name: ${{ steps.artifact_name.outputs.name }}
       artifact_digest: ${{ steps.retained.outputs.artifact-digest }}

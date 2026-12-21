@@ -1,6 +1,7 @@
 # PMP Toolkit 0.1.1 readiness
 
-`0.1.1` is a proposed target. The [standard release process](RELEASE.md#standard-release-rehearsal-and-owner-decision-89) requires a separate owner decision for the exact accepted candidate.
+[0.1.1 passed publication verification](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7904094948).
+For subsequent [automatic releases](RELEASE.md#automatic-standard-releases), the owner merge authorises GitHub publication after successful CI and installed acceptance.
 
 The [release criteria](ROADMAP.md#proposed-first-standard-release-011) apply to the exact candidate. The [dev4 Windows acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879305320) and [installed Linux controls](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879375977) establish the baseline. Record the final decision and the evidence for each row in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
 

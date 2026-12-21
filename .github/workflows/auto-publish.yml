@@ -1,4 +1,4 @@
-name: Publish verified PMP prereleases
+name: Publish verified PMP releases
 
 on:
   workflow_run:
@@ -39,6 +39,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Select candidate, approval record or development preview
         id: selection
         env:
@@ -69,6 +70,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Recheck approval and publish the original accepted standard build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,6 +107,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify and publish the exact accepted draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,21 +120,26 @@ jobs:
           ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.select.outputs.acceptance_sha256 || needs.acceptance.outputs.artifact_digest }}
         run: python3 .github/scripts/release_publish.py publish
 
-  candidate:
+  publish-merge:
     needs: [select, acceptance]
-    if: needs.select.outputs.mode == 'standard'
+    if: needs.select.outputs.mode == 'standard' && needs.acceptance.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
-      contents: read
+      contents: write
+      pull-requests: read
+      attestations: read
+      issues: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Recheck original distributions and record candidate without publication
+          fetch-depth: 0
+      - name: Verify the accepted merge, publish and record the receipt
         env:
           GH_TOKEN: ${{ github.token }}
+          ACCEPTANCE_NAME: ${{ needs.acceptance.outputs.artifact_name }}
           ACCEPTANCE_DIGEST: ${{ needs.acceptance.outputs.artifact_digest }}
-        run: python3 .github/scripts/standard_release.py rehearse
+        run: python3 .github/scripts/standard_release.py publish-merge

@@ -93,6 +93,7 @@ class _Arguments(Namespace):
     assessment_area_evidence: str | None
     report_docx: Path | None
     result_json: Path | None
+    run_json: Path | None
     polygon: Path
     layer: str | None
     id_field: str | None
@@ -334,8 +335,22 @@ def _qualification_bytes(args: _Arguments) -> bytes | None:
 
 
 def _emit_assessment(
-    run: RuleAssessmentRun, *, calculate: bool, report_docx: Path | None, result_json: Path | None
+    run: RuleAssessmentRun,
+    *,
+    calculate: bool,
+    report_docx: Path | None,
+    result_json: Path | None,
+    run_json: Path | None = None,
 ) -> int:
+    record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))}
+    if run_json is not None:
+        run_json = run_json.expanduser()
+        if run_json.suffix.lower() != ".json":
+            raise ValueError("Full assessment destination must have a .json suffix")
+        if result_json is not None and run_json.resolve() == result_json.expanduser().resolve():
+            raise ValueError("Full assessment and scenario result require separate files")
+        if run_json.exists():
+            raise FileExistsError(run_json)
     if report_docx is not None:
         from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
 
@@ -352,7 +367,10 @@ def _emit_assessment(
             raise ValueError("Canonical assessment destination must have a .json suffix")
         with result_json.expanduser().open("x", encoding="utf-8") as output:
             output.write(result_to_json(run.result))
-    _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
+    if run_json is not None:
+        with run_json.open("x", encoding="utf-8") as output:
+            json.dump(record, output, sort_keys=True, indent=2, allow_nan=False)
+    _print_json(record)
     return _assessment_status(run, calculate=calculate)
 
 
@@ -413,7 +431,11 @@ def _assess_wa_transition(
         )
         run = replace(run, result=replace(run.result, cases=cases))
     status = _emit_assessment(
-        run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
+        run,
+        calculate=options is not None,
+        report_docx=args.report_docx,
+        run_json=args.run_json,
+        result_json=args.result_json,
     )
     # A transition assessment can return a useful alternative while another
     # remains unqualified. Emit every result but signal the incomplete request.
@@ -452,7 +474,11 @@ def _assess(args: _Arguments) -> int:
         base=path.parent,
     )
     return _emit_assessment(
-        run, calculate=options is not None, report_docx=args.report_docx, result_json=args.result_json
+        run,
+        calculate=options is not None,
+        report_docx=args.report_docx,
+        run_json=args.run_json,
+        result_json=args.result_json,
     )
 
 
@@ -462,7 +488,12 @@ def _assess_features(args: _Arguments, path: Path) -> int:
 
     if not args.id_field:
         raise ValueError("--features-csv requires --id-field")
-    if _wa_transition_requested(args) or args.report_docx is not None or args.result_json is not None:
+    if (
+        _wa_transition_requested(args)
+        or args.report_docx is not None
+        or args.result_json is not None
+        or args.run_json is not None
+    ):
         raise ValueError("WA transition and single-assessment output files cannot be used with --features-csv")
     if any(
         value is not None
@@ -599,6 +630,7 @@ def _assess_polygon(args: _Arguments) -> int:
         run,
         calculate=args.assessment_area_evidence is not None,
         report_docx=args.report_docx,
+        run_json=args.run_json,
         result_json=args.result_json,
     )
 
@@ -806,6 +838,11 @@ def _rule_options(parser: ArgumentParser) -> None:
     parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
     parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
+    parser.add_argument(
+        "--run-json",
+        type=Path,
+        help="save full assessment evidence including resolved catchment, decisions and candidate traces",
+    )
     parser.add_argument("--result-json", type=Path, help="optional new canonical result for scenario replay")
 
 

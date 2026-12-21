@@ -13,6 +13,7 @@ _HOUR = 3600
 _TWELVE = 12 * _HOUR
 _TWENTY_FOUR = 24 * _HOUR
 _LONG_DURATIONS = tuple(h * _HOUR for h in (24, 36, 48, 72, 96, 120))
+_GSAM_POLICY = "gsam_reviewed_curve_read_offs"
 _POLICY = "least_concave_majorant_long_linear_12h_v1"
 
 
@@ -294,7 +295,7 @@ def review_gsam_envelope(
         tuple(rows),
         tuple(_rounded(Fraction(value)) for value in values),
         tuple(diagnostics),
-        policy="gsam_reviewed_curve_read_offs",
+        policy=_GSAM_POLICY,
     )
 
 
@@ -323,6 +324,16 @@ def review_envelope(candidate: EnvelopeResult, depths_mm: Mapping[int, float]) -
     """Compare a published or proposed final envelope without adopting it."""
     values = _values(candidate, depths_mm)
     diagnostics = list(_crossings(values))
+    if candidate.policy == _GSAM_POLICY:
+        for left, right in zip(values, values[1:]):
+            if left[1] == right[1]:
+                diagnostics.append(
+                    Diagnostic(
+                        "gsam_equal_depths",
+                        Severity.ERROR,
+                        f"GSAM depths must increase between {left[0]} s and {right[0]} s",
+                    )
+                )
     for row, (_, depth) in zip(candidate.depths, values, strict=True):
         preliminary = row.preliminary_rounded_mm
         if preliminary is None:

@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterable
 from dataclasses import asdict
 from math import isnan
-from typing import cast
+from typing import Protocol, cast
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -298,13 +298,18 @@ def test_temporal_appendix_retains_native_interval_values() -> None:
         temporal_report_data(series, event_reference="", depth_reference="selected depth")
 
 
+class _PlotData(Protocol):
+    def get_xdata(self) -> Iterable[float]: ...
+    def get_ydata(self) -> Iterable[float]: ...
+
+
 def test_default_figure_preserves_gap_and_allows_customisation() -> None:
     report = assessment_report_data(_assessment())
     figure = depth_duration_figure(report, record_id="synthetic<&>", stage="adjusted")
     axes = figure.axes[0]
-    line = axes.lines[0]
-    assert list(cast(Iterable[float], line.get_xdata())) == [1, 2]
-    depths = list(cast(Iterable[float], line.get_ydata()))
+    line = cast(_PlotData, axes.lines[0])
+    assert list(line.get_xdata()) == [1, 2]
+    depths = list(line.get_ydata())
     assert depths[0] == _assessment().cases[0].depths[0].adjusted_mm
     assert isnan(depths[1])
     axes.set_title("Custom engineering figure")  # pyright: ignore[reportUnknownMemberType]

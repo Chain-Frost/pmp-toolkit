@@ -102,7 +102,7 @@ Calculate a selected GSDM case, requesting a Word worksheet and a canonical
 assessment result suitable for subsequent scenario replay:
 
 ```powershell
-pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --feature-id A --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Project GIS revision 1" --mean-elevation-m 1200 --smooth-fraction 0.6 --rough-fraction 0.4 --input-evidence "Project terrain assessment revision 1" --report-docx assessment.docx --result-json assessment.json
+pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --feature-id A --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Project GIS revision 1" --mean-elevation-m 1200 --smooth-fraction 0.6 --rough-fraction 0.4 --input-evidence "Project terrain assessment revision 1" --report-docx assessment.docx --result-json assessment.json --run-json assessment-run.json
 ```
 
 Use either `--mean-elevation-m` or `--eaf`; provide both terrain fractions
@@ -111,8 +111,12 @@ in the result. Select only supported durations. Repeated method, season and
 duration options form the existing assessment selection; omit them to discover
 the available rule axes. The report and JSON outputs are optional and refuse
 to overwrite existing files. They are not a single atomic publication.
-The standard output remains the complete assessment trace, not the canonical
-result file used by the existing `scenario` command.
+Use `--run-json` with `assess` or `assess-polygon` to archive the complete
+standard output record. It includes the resolved catchment, decisions and
+candidate traces, including factor options and eligibility references for
+calculated cases. Keep the original input geometry with the record. Use a
+separate `--result-json` file as input to `scenario`. Both files use the
+existing versioned formats and require distinct new paths.
 
 Equivalent Python, retaining the typed records and numerical values:
 

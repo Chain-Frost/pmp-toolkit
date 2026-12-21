@@ -920,10 +920,14 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         str(report),
         "--result-json",
         str(canonical),
+        "--run-json",
+        str(tmp_path / "run.json"),
     ]
     assert main(args) == 0
     output = json.loads(capsys.readouterr().out)
     assert output["kind"] == "australian_rule_assessment"
+    assert json.loads((tmp_path / "run.json").read_text(encoding="utf-8")) == output
+    assert output["run"]["catchment"]["source_geometry_sha256"]
     assert is_zipfile(report)
     result = result_from_json(canonical.read_text(encoding="utf-8"))
     assert result.cases[0].calculation is CalculationStatus.COMPUTED
@@ -1519,6 +1523,7 @@ def test_features_csv_rejects_conflicting_options(capsys: pytest.CaptureFixture[
         ["--id-field", "id", "--eaf", "1"],
         ["--id-field", "id", "--wa-transition"],
         ["--id-field", "id", "--result-json", "out.json"],
+        ["--id-field", "id", "--run-json", "run.json"],
         ["--id-field", "id", "--report-docx", "out.docx"],
     ]:
         assert main([*args, *options]) == 2

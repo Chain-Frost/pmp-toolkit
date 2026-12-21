@@ -7,6 +7,7 @@ import json
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -26,8 +27,8 @@ from pmp_toolkit.core.models import (
     Season,
     SeasonKind,
 )
-from pmp_toolkit.data.contract import Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
-from pmp_toolkit.data.installer import install_pack
+from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
+from pmp_toolkit.data.installer import install_pack, verify_installed
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.gis.applicability import ZoneRule
@@ -38,7 +39,10 @@ from pmp_toolkit.methods.gsam import (
     GRID_SCHEMA,
     TABLE_SCHEMA,
     TAF_ID,
+    AreaInterpolation,
     CatchmentFactors,
+    LoadedDepthArea,
+    MissingSeasonalDepth,
     calculate_with_manual_factors,
     calculate_with_native_factors,
 )
@@ -144,6 +148,30 @@ def _registry(tmp_path: Path, *, area_km2: float, masked: bool = False) -> Regis
     return RegistrySet((Registry(root, trusted, allow_synthetic=True),))
 
 
+def test_same_zone_tables_keep_their_own_source_reference(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+    (tmp_path / "second").mkdir()
+    first = _registry(tmp_path / "first", area_km2=100)
+    second = _registry(tmp_path / "second", area_km2=200)
+    identifier = "gsam.depth-area.coastal"
+    first_ref = first.resolve(identifier).reference(identifier)
+    second_ref = second.resolve(identifier).reference(identifier)
+    assert first_ref != second_ref
+    a = LoadedDepthArea(first, "coastal")
+    b = LoadedDepthArea(second, "coastal")
+    factors = CatchmentFactors(60.6, 35.5, 1.5, "test", "test", "test")
+    for loaded, area, expected in ((a, 100, first_ref), (b, 200, second_ref)):
+        result = loaded.calculate(
+            area, 86400, factors, eligibility_evidence="test", interpolation=AreaInterpolation.EXACT
+        )
+        assert result.table_reference == expected
+        assert result.preliminary.depth.adjusted_mm == pytest.approx(450)
+    with pytest.raises(MissingSeasonalDepth):
+        b.calculate(100, 86400, factors, eligibility_evidence="test", interpolation=AreaInterpolation.EXACT)
+    with pytest.raises(TypeError):
+        replace(a, reference=second_ref)
+
+
 def test_pinned_native_and_manual_worksheet(tmp_path: Path) -> None:
     area = resolve_catchment(GeometryCatchment(POLYGON, "EPSG:4283")).area_km2
     registries = _registry(tmp_path, area_km2=area)
@@ -165,6 +193,19 @@ def test_pinned_native_and_manual_worksheet(tmp_path: Path) -> None:
         calculate_with_manual_factors(registries, "coastal", area + 1, 86400, manual, eligibility_evidence="invented")
     with pytest.raises(ValueError, match="area bound"):
         calculate_with_manual_factors(registries, "coastal", 40001, 86400, manual, eligibility_evidence="invented")
+
+
+@pytest.mark.parametrize("unexpected", [True, False])
+def test_group_verifies_changes_before_return(tmp_path: Path, unexpected: bool) -> None:
+    registry = _registry(tmp_path, area_km2=100).resolve(TAF_ID)
+    with pytest.raises(PackError, match="unexpected|pinned size|SHA-256"):
+        with registry.file_resources((ANNUAL_EPW_ID, TAF_ID), GRID_SCHEMA, "geotiff") as grids:
+            path, _ = grids[TAF_ID]
+            target = path.with_name("unexpected.txt") if unexpected else path
+            target.write_bytes(b"changed")
+    with pytest.raises(PackError):
+        with registry.file_resources((ANNUAL_EPW_ID, TAF_ID), GRID_SCHEMA, "geotiff"):
+            pytest.fail("changed profile should fail verification on entry")
 
 
 def test_native_selected_nodata_refused(tmp_path: Path) -> None:
@@ -215,6 +256,22 @@ def test_rule_based_gsam_requires_applicable_rule_and_retains_resources(tmp_path
     assert case.depths == candidate.depths
     assert {resource.resource_id for resource in case.resources} == {identifier, ANNUAL_EPW_ID, AUTUMN_EPW_ID, TAF_ID}
     assert case.depths[0].adopted_mm is None
+    two_durations = replace(rule, durations_s=(86400, 129600))
+    for durations in ((86400, 129600), (129600, 86400), (129600,)):
+        with patch("pmp_toolkit.data.registry.verify_installed", wraps=verify_installed) as checks:
+            mixed_run = assess_with_rules(
+                replace(request, durations_s=durations),
+                registries,
+                (two_durations,),
+                qualification_reference="invented",
+                case_options=options,
+            )
+        assert checks.call_count == 4  # rule, raster entry and exit, table
+        (partial,) = mixed_run.result.cases
+        assert partial.calculation is (CalculationStatus.PARTIAL if 86400 in durations else CalculationStatus.BLOCKED)
+        assert partial.depths == (candidate.depths if 86400 in durations else ())
+        assert any(d.code == "duration_blocked" and "129600 s" in d.message for d in partial.diagnostics)
+
     excluded = assess_with_rules(
         request,
         registries,

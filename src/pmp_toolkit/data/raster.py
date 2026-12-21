@@ -7,11 +7,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from hashlib import sha256
 from math import ceil, floor, fsum, isfinite
+from pathlib import Path
 from warnings import catch_warnings, simplefilter
 
 from pmp_toolkit.core.models import ResourceReference
 
-from .contract import PackError
+from .contract import PackError, Resource
 from .registry import Registry
 
 
@@ -55,6 +56,21 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
     Boundary centres are included; hole interiors are excluded. Refuse incomplete
     coverage, missing centres, selected masked or nonfinite cells. No reprojection.
     """
+    return native_point_means(registry, (resource_id,), schema, wkt=wkt, crs=crs)[resource_id]
+
+
+def native_point_means(
+    registry: Registry, resource_ids: tuple[str, ...], schema: str, *, wkt: str, crs: str
+) -> dict[str, NativePointMean]:
+    """Read a related set of grids under one profile verification boundary."""
+    with registry.file_resources(resource_ids, schema, "geotiff") as files:
+        return {
+            identifier: _sample_grid(path, item, registry.reference(identifier), wkt=wkt, crs=crs)
+            for identifier, (path, item) in files.items()
+        }
+
+
+def _sample_grid(path: Path, item: Resource, reference: ResourceReference, *, wkt: str, crs: str) -> NativePointMean:
     try:
         import numpy as np
         import rasterio
@@ -79,7 +95,6 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
     geometry_hash = sha256(shapely.to_wkb(geometry, byte_order=1, output_dimension=2)).hexdigest()
     shapely.prepare(geometry)
     with (
-        registry.spatial_resource(resource_id, schema, "geotiff") as (path, item),
         rasterio.Env(GDAL_PAM_ENABLED="NO", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", PROJ_NETWORK="OFF"),
         catch_warnings(),
     ):
@@ -152,7 +167,7 @@ def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt:
                     invalid=invalid,
                 )
             return NativePointMean(
-                resource=registry.reference(resource_id),
+                resource=reference,
                 crs=dataset.crs.to_string(),
                 centre_count=count,
                 valid_count=count,

@@ -172,7 +172,7 @@ See the [worked batch example](PRACTICAL_WORKFLOW.md#3-multiple-independent-catc
 - The polygon file, layer, ID field, method, season, durations, area
   evidence and data selection apply across the table. A CSV cannot be
   combined with `--feature-id`, command-line terrain factors, `--input-evidence`,
-  `--wa-transition`, `--report-docx` or `--result-json`.
+  `--wa-transition`, `--report-docx`, `--run-json` or `--result-json`.
 - The JSON output has kind `australian_rule_assessment_batch` and an ordered
   `rows` array. Each row retains the CSV line number, `feature_id`, `exit_code`
   and either a full `run` or an error status and message. A missing ID in

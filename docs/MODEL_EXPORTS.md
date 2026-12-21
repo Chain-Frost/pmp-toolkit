@@ -266,3 +266,91 @@ The shared spatial consumer is exercised through actual WP11 GSDM receipts
 and the merged WP12 provider.
 Gridded NetCDF and other formats remain deferred. No PMF certification or
 loss/runoff claim.
+
+## Optional complete storms
+
+Run [the offline example](../examples/complete_storm.py) from the repository root
+with `pmp-toolkit[models]` installed.
+
+```sh
+python examples/complete_storm.py
+```
+
+The example prints the gross rainfall series, a RORB DESIGN STM and TUFLOW BC
+data. It uses synthetic inputs. No reference pack, network or model executable
+is needed. To save the native outputs to new files, call
+`stm.write_stm(Path("event.stm"))` and `boundary.write_csv(Path("rain.csv"))`
+with `Path` imported from `pathlib`. Retain the component receipts and model
+mapping alongside these files.
+
+| Period | Elapsed minutes | Gross increments (mm) | Volume over 2 km² (m³) |
+| --- | --- | --- | ---: |
+| Pre-burst | 0–30 | 2, 3 | 10,000 |
+| Dry gap | 30–45 | 0 | 0 |
+| Burst | 45–75 | 30, 10 | 80,000 |
+| Complete event | 0–75 | 45 mm total | 90,000 |
+
+The selected burst remains 40 mm over 30 minutes. Use the 45 mm total only
+for the complete event. To keep the original burst-only workflow, export the
+burst directly.
+
+### Using project inputs
+
+1. Supply two `GrossStorm` objects on their own zero-based clocks. Use the
+   same event, depth basis and physical subareas. Supply each independent
+   `ParentGrossTarget` from its source assessment. Deriving a target from its
+   distributed values would conceal spatial mass errors.
+2. Record each component's source in its depth reference. Pass the evidence
+   for using the pair as `applicability_reference` to
+   `pmp_toolkit.rainfall.complete_storm.compose_complete_storm`. Check the
+   region, duration, season, climate basis and spatial assumptions yourself.
+   A supplied reference does not establish eligibility.
+3. Set `dry_gap_seconds=0` for adjacent components. Give any additional dry
+   separation explicitly in whole seconds. Preserve dry intervals already
+   present in either source. Check `burst_start_seconds` against the project clock.
+4. Inspect `event.gross_storm` and both components before export. A nonuniform
+   clock can be exchanged in the neutral CSV. Both native writers require a
+   uniform step. RORB also requires a representable common temporal pattern
+   for the weighted route. No automatic resampling is performed.
+
+[ARR v4.2 Book 8](https://www.arr-software.org/pdfs/ARR_190514_Book8_V4.2.pdf)
+§§3.8 and 4.3 distinguish rainfall before the burst from loss assumptions.
+Keep loss selection in the downstream model and avoid counting antecedent
+rainfall twice through a burst loss adjustment. This operation adds no
+losses, ARF, climate factor or runoff. Ordinary IFD pre-burst estimates are
+not automatic PMP inputs.
+
+### Historical GSAM with supplied HRS6 percentages
+
+Use `compose_hrs6_storm` from the same module only for an independently
+qualified historical GSAM burst. [BoM HRS6](https://www.bom.gov.au/water/designRainfalls/document/hrs6.pdf)
+§§5.1–5.4 and Appendix B describe the applicable region, clock and spatial
+choices. The supported subset is 24, 36, 48 and 72 h in either zone, plus
+96 h for eligible Coastal NSW sites only. The Toolkit retains its
+[ordinary GSAM](GSAM_QUALIFICATION.md) 1–40,000 km² outer bounds.
+The caller must establish the actual zone, season, area and method eligibility
+from the project evidence. Exclude GTSM–GSAM transition sites.
+
+Supply the following keyword arguments.
+
+| Argument | Required input |
+| --- | --- |
+| `burst` | Historical `GrossStorm` with its independent parent target |
+| `zone` | `"coastal"` or `"inland"` |
+| `increments_percent` | Tuple of (hours before burst, incremental percentage of burst depth) pairs, oldest first, at three-hour intervals |
+| `total_percent` | Separately checked total percentage at the same precision as the increments |
+| `spatial_basis` | `"uniform"` uses the parent areal depth throughout. `"burst"` uses each subarea's own burst depth. |
+| `source_reference` | Source edition and exact table or project record for the supplied series |
+| `applicability_reference` | Evidence for the site, zone, burst, spatial choice and source applicability |
+
+For the 24 h Coastal case in Figure 26, Table B.1 starts 33 h before
+the burst. The eleven intervals run from 33 h prior down to 3 h prior.
+A percentage of 1.5 means 0.015 times the chosen burst depth. Keep the
+original increments even if the printed cumulative column rounds differently.
+Do not normalise to 100%. The burst begins immediately afterwards and ends
+57 h from the start of the complete storm.
+
+This API checks the supplied clock and arithmetic. It performs no lookup or
+authentication of the percentages. Automatic data selection is tracked in
+[Hydrology Datapack #29](https://github.com/Chain-Frost/hydrology-datapack/issues/29).
+Keep the original input record and the returned component receipts.

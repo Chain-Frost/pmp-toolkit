@@ -26,6 +26,8 @@ PACKAGE_FILES = {
     "rainfall/__init__.py",
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
+    "rainfall/complete_storm.py",
+    "rainfall/_gross.py",
     "rainfall/temporal.py",
     "rainfall/climate.py",
     "rainfall/seasonal.py",
@@ -153,6 +155,15 @@ def main() -> None:
                 "storm = GrossStorm('synthetic', 'historical', 'receipt', (0, 300), "
                 "(SubareaRainfall('A', 2.0, 3.0, (3.0,)),)); "
                 "assert storm.total_volume_m3 == 6000; "
+                "from dataclasses import replace; "
+                "from pmp_toolkit.rainfall.complete_storm import compose_complete_storm; "
+                "from pmp_toolkit.rainfall.model_exports import ParentGrossTarget; "
+                "target = ParentGrossTarget('synthetic', 'historical', 'receipt', 300, 2, 3); "
+                "burst = replace(storm, parent_target=target); "
+                "pre = replace(burst, depth_reference='pre', parent_target=replace(target, depth_reference='pre')); "
+                "complete = compose_complete_storm(preburst=pre, burst=burst, dry_gap_seconds=300, "
+                "applicability_reference='synthetic'); "
+                "assert complete.gross_storm.total_volume_m3 == 12000 and complete.burst_start_seconds == 600; "
                 "from pmp_toolkit.model_reporting import model_export_report_data; "
                 "model_report = model_export_report_data(storm); "
                 "assert model_report.storm is storm and model_report.intervals_csv == storm.to_csv(); "

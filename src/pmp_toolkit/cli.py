@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, replace
 from hashlib import sha256
 from importlib.metadata import version
+from io import StringIO
 from math import isfinite
 from pathlib import Path
 from typing import cast
@@ -62,6 +63,7 @@ from pmp_toolkit.workflow import (
     calculate_candidate,
     fit_candidate_envelope,
     generate_storm,
+    polygon_overrides,
 )
 
 _MAX_INPUT = 4 * 1024**2
@@ -95,6 +97,8 @@ class _Arguments(Namespace):
     layer: str | None
     id_field: str | None
     feature_ids: list[str] | None
+    features_csv: Path | None
+    summary_csv: Path | None
     selected_methods: list[str] | None
     selected_seasons: list[str] | None
     mean_elevation_m: float | None
@@ -349,6 +353,10 @@ def _emit_assessment(
         with result_json.expanduser().open("x", encoding="utf-8") as output:
             output.write(result_to_json(run.result))
     _print_json({"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))})
+    return _assessment_status(run, calculate=calculate)
+
+
+def _assessment_status(run: RuleAssessmentRun, *, calculate: bool) -> int:
     applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
     complete = not calculate or all(case.calculation is CalculationStatus.COMPUTED for case in applicable)
     return 0 if applicable and complete else 8
@@ -448,7 +456,96 @@ def _assess(args: _Arguments) -> int:
     )
 
 
+def _assess_features(args: _Arguments, path: Path) -> int:
+    """Reuse a single national rule selection without merging independent polygons."""
+    from pmp_toolkit.gis.batch import FeatureSummary, read_feature_batch
+
+    if not args.id_field:
+        raise ValueError("--features-csv requires --id-field")
+    if _wa_transition_requested(args) or args.report_docx is not None or args.result_json is not None:
+        raise ValueError("WA transition and single-assessment output files cannot be used with --features-csv")
+    if any(
+        value is not None
+        for value in (args.mean_elevation_m, args.eaf, args.smooth_fraction, args.rough_fraction, args.input_evidence)
+    ):
+        raise ValueError("Supply GSDM factors and input evidence per row in --features-csv")
+    features = read_feature_batch(StringIO(_input_bytes(path.expanduser()).decode("utf-8-sig"), newline=""))
+    vector = VectorCatchment(str(args.polygon.expanduser().absolute()), args.layer, args.id_field)
+    template = AssessmentRequest(
+        vector,
+        methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
+        seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
+        durations_s=tuple(args.selected_durations or ()) or None,
+    )
+    evidence = args.assessment_area_evidence
+    options = None if evidence is None else CandidateOptions(FactorRoute.NATIVE, evidence)
+    try:
+        from pmp_toolkit.gis.bom_rules import prepare_australian_assessment
+    except ImportError as error:
+        raise PackError("Install pmp-toolkit[gis] to assess independent features") from error
+    assess = prepare_australian_assessment(
+        _open_registries(args),
+        _qualification_bytes(args),
+        expected_sha256=args.qualification_sha256,
+        durations_s=template.durations_s,
+        default_options=options,
+    )
+    rows: list[dict[str, object]] = []
+    failures = False
+    buffer = StringIO(newline="")
+    summary = FeatureSummary(buffer) if args.summary_csv is not None else None
+    for number, fields in features:
+        identifier = fields["feature_id"]
+        row: dict[str, object] = {"line": number, "feature_id": identifier}
+        try:
+            if fields.get("mean_elevation_m") and fields.get("eaf"):
+                raise ValueError("Supply mean_elevation_m or eaf, not both")
+            overrides = polygon_overrides(
+                area_evidence=evidence,
+                mean_elevation_m=_optional_number(fields, "mean_elevation_m"),
+                eaf=_optional_number(fields, "eaf"),
+                smooth_fraction=_optional_number(fields, "smooth_fraction"),
+                rough_fraction=_optional_number(fields, "rough_fraction"),
+                input_evidence=fields.get("input_evidence") or None,
+            )
+            if fields.get("input_evidence") and not overrides:
+                raise ValueError("Input evidence requires an explicit GSDM factor")
+            request = replace(template, catchment=replace(vector, feature_ids=(identifier,)), overrides=overrides)
+            run = assess(request)
+            code = _assessment_status(run, calculate=options is not None)
+            row["run"] = _json_record(asdict(run))
+            if summary is not None:
+                summary.assessment(number, identifier, code, run)
+        except (ValueError, OSError, RecursionError) as error:
+            code, status = _error_status(error)
+            row.update(_error_record(status, error))
+            if summary is not None:
+                summary.error(number, identifier, code, status, str(error))
+        row["exit_code"] = code
+        failures |= code != 0
+        rows.append(row)
+    if args.summary_csv is not None:
+        with args.summary_csv.expanduser().open("x", encoding="utf-8", newline="") as stream:
+            stream.write(buffer.getvalue())
+    _print_json({"kind": "australian_rule_assessment_batch", "schema_version": 1, "rows": rows})
+    return 8 if failures else 0
+
+
+def _optional_number(fields: dict[str, str], name: str) -> float | None:
+    value = fields.get(name)
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError as error:
+        raise ValueError(f"Invalid numeric value for {name}") from error
+
+
 def _assess_polygon(args: _Arguments) -> int:
+    if args.features_csv is not None:
+        return _assess_features(args, args.features_csv)
+    if args.summary_csv is not None:
+        raise ValueError("--summary-csv requires --features-csv")
     if _wa_transition_requested(args):
         if any(
             value is not None
@@ -764,9 +861,14 @@ def _parser() -> ArgumentParser:
     mode = polygon.add_mutually_exclusive_group(required=True)
     mode.add_argument("--area-evidence", dest="assessment_area_evidence", help="calculate with native polygon factors")
     mode.add_argument("--eligibility-only", action="store_true", help="assess applicability without calculating depths")
+    polygon.add_argument("--summary-csv", type=Path, help="write a new CSV of independent feature decisions and depths")
     polygon.add_argument("--layer")
     polygon.add_argument("--id-field")
-    polygon.add_argument("--feature-id", dest="feature_ids", action="append", help="repeat to select a union")
+    selection = polygon.add_mutually_exclusive_group()
+    selection.add_argument("--feature-id", dest="feature_ids", action="append", help="repeat to select a union")
+    selection.add_argument(
+        "--features-csv", type=Path, help="assess one independent feature per CSV row using --id-field"
+    )
     polygon.add_argument(
         "--method", dest="selected_methods", action="append", choices=[method.value for method in Method]
     )

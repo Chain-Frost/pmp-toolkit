@@ -3,7 +3,7 @@
 # GIS library type information is incomplete, as in the shared GIS foundation.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import partial
@@ -775,16 +775,36 @@ def assess_australian(
     treating data absence as scientific inapplicability. Default annual/winter
     discovery avoids duplicating the coastal annual/summer source table.
     """
+    assess = prepare_australian_assessment(
+        registries,
+        qualification_bytes,
+        expected_sha256=expected_sha256,
+        durations_s=request.durations_s,
+        case_options=case_options,
+        default_options=default_options,
+        base=base,
+    )
+    return assess(request)
+
+
+def prepare_australian_assessment(
+    registries: RegistrySet,
+    qualification_bytes: bytes | None = None,
+    *,
+    expected_sha256: str | None = None,
+    durations_s: tuple[int, ...] | None = None,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
+    default_options: CandidateOptions | None = None,
+    base: Path = Path("."),
+) -> Callable[[AssessmentRequest], RuleAssessmentRun]:
+    """Bind one verified rule set to a fixed duration selection for independent requests."""
     if case_options is not None and default_options is not None:
         raise ValueError("Choose explicit case options or one default factor route")
     if default_options is not None and default_options.zone is not None:
         raise ValueError("Automatic assessment determines zones from qualified rules")
-    methods = request.methods or tuple(Method)
-    seasons = request.seasons or (ANNUAL, WINTER)
-    request = replace(request, methods=methods, seasons=seasons)
     try:
         loaded = load_australian_rules(
-            registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=request.durations_s
+            registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=durations_s
         )
     except (MissingResource, NotAdmitted, IncompatibleResource, AmbiguousResource) as error:
         state = (
@@ -794,14 +814,39 @@ def assess_australian(
             if isinstance(error, NotAdmitted)
             else Availability.INCOMPATIBLE
         )
-        return assess_with_rules(
-            request,
-            registries,
-            (),
-            qualification_reference=f"Australian applicability unavailable: {error}",
-            absent_zone_availability={(method, season): state for method in methods for season in seasons},
-            base=base,
-        )
+        loaded = (state, f"Australian applicability unavailable: {error}")
+
+    def assess(request: AssessmentRequest) -> RuleAssessmentRun:
+        if request.durations_s != durations_s:
+            raise ValueError("Request durations differ from prepared Australian rules")
+        methods = request.methods or tuple(Method)
+        seasons = request.seasons or (ANNUAL, WINTER)
+        request = replace(request, methods=methods, seasons=seasons)
+        if isinstance(loaded, tuple):
+            availability, reference = loaded
+            return assess_with_rules(
+                request,
+                registries,
+                (),
+                qualification_reference=reference,
+                absent_zone_availability={(method, season): availability for method in methods for season in seasons},
+                base=base,
+            )
+        return _assess_loaded(request, registries, loaded, case_options, default_options, base)
+
+    return assess
+
+
+def _assess_loaded(
+    request: AssessmentRequest,
+    registries: RegistrySet,
+    loaded: AustralianRules,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None,
+    default_options: CandidateOptions | None,
+    base: Path,
+) -> RuleAssessmentRun:
+    methods, seasons = request.methods, request.seasons
+    assert methods is not None and seasons is not None
     # Role-wide external domains cannot yet express the regional GSAM area/duration
     # bands. Preserve their eligibility decisions, but do not dispatch GSAM from
     # these rules. Explicit independently qualified spatial rules can instead use

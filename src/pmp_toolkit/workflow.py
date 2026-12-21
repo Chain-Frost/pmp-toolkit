@@ -771,6 +771,39 @@ def assess_with_rules(
     )
 
 
+def polygon_overrides(
+    *,
+    area_evidence: str | None,
+    mean_elevation_m: float | None,
+    eaf: float | None,
+    smooth_fraction: float | None,
+    rough_fraction: float | None,
+    input_evidence: str | None,
+) -> tuple[ManualOverride, ...]:
+    """Bind explicit inputs to GSDM, preserving evidence for each override."""
+    inputs = (
+        ("mean_elevation_m", mean_elevation_m, "m"),
+        ("eaf", eaf, "dimensionless"),
+        ("smooth_fraction", smooth_fraction, "dimensionless"),
+        ("rough_fraction", rough_fraction, "dimensionless"),
+    )
+    overrides: list[ManualOverride] = []
+    for name, value, unit in inputs:
+        if value is not None:
+            if area_evidence is None:
+                raise ValueError("GSDM factor inputs require a native calculation, not eligibility only")
+            if input_evidence is None:
+                raise ValueError("Explicit evidence is required for user-supplied GSDM factors")
+            overrides.append(
+                ManualOverride(
+                    ParameterValue(name, value, unit, input_evidence),
+                    "User-supplied GSDM factor input",
+                    Method.GSDM,
+                )
+            )
+    return tuple(overrides)
+
+
 def assess_polygon(
     path: Path | str,
     registries: RegistrySet,
@@ -799,32 +832,19 @@ def assess_polygon(
     Multiple selected features describe one union, not independent catchments.
     No engineering adoption, storm choice or climate adjustment is inferred.
     """
-    inputs = (
-        ("mean_elevation_m", mean_elevation_m, "m"),
-        ("eaf", eaf, "dimensionless"),
-        ("smooth_fraction", smooth_fraction, "dimensionless"),
-        ("rough_fraction", rough_fraction, "dimensionless"),
-    )
-    overrides: list[ManualOverride] = []
-    for name, value, unit in inputs:
-        if value is not None:
-            if area_evidence is None:
-                raise ValueError("GSDM factor inputs require a native calculation, not eligibility only")
-            if input_evidence is None:
-                raise ValueError("Explicit evidence is required for user-supplied GSDM factors")
-            overrides.append(
-                ManualOverride(
-                    ParameterValue(name, value, unit, input_evidence),
-                    "User-supplied GSDM factor input",
-                    Method.GSDM,
-                )
-            )
     request = AssessmentRequest(
         VectorCatchment(str(path), layer, id_field, feature_ids),
         methods=methods,
         seasons=seasons,
         durations_s=durations_s,
-        overrides=tuple(overrides),
+        overrides=polygon_overrides(
+            area_evidence=area_evidence,
+            mean_elevation_m=mean_elevation_m,
+            eaf=eaf,
+            smooth_fraction=smooth_fraction,
+            rough_fraction=rough_fraction,
+            input_evidence=input_evidence,
+        ),
         packs=registries.packs,
     )
     options = None if area_evidence is None else CandidateOptions(FactorRoute.NATIVE, area_evidence)

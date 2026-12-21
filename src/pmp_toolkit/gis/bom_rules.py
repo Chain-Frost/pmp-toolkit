@@ -3,10 +3,9 @@
 # GIS library type information is incomplete, as in the shared GIS foundation.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from functools import partial
 from hashlib import sha256
 from math import hypot, isfinite
 from pathlib import Path
@@ -16,7 +15,7 @@ import shapely
 from pyproj import CRS, Transformer
 from shapely.geometry import GeometryCollection, LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import polygonize_full, transform
+from shapely.ops import polygonize_full
 
 from pmp_toolkit.core.models import (
     Applicability,
@@ -40,7 +39,7 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
 from pmp_toolkit.gis.applicability import ZoneRule, region_within_coverage
-from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, to_area_polygon, validate_polygon
+from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, apply_transform, to_area_polygon, validate_polygon
 from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRun, assess_with_rules
@@ -296,7 +295,7 @@ def _line(geometry: BaseGeometry) -> LineString | MultiLineString:
 def _project_line(geometry: BaseGeometry) -> LineString | MultiLineString:
     # Same source-edge resolution and PROJ operation policy as the shared polygon path.
     transformer = Transformer.from_crs(CRS.from_epsg(4283), AREA_CRS, always_xy=True, allow_ballpark=False)
-    return _line(transform(partial(transformer.transform, errcheck=True), shapely.segmentize(_line(geometry), 0.01)))
+    return _line(apply_transform(shapely.segmentize(_line(geometry), 0.01), transformer))
 
 
 def _bound_layers(
@@ -655,6 +654,14 @@ def _wa_transition_rules(
     if qualification.wa_tropical_zone != "coastal":
         raise NotAdmitted("WA transition requires the corrected Coastal GTSMR interpretation")
     region = regions[ZoneRole.WA_TRANSITION]
+    if not region_within_coverage(region, coverage):
+        # The projected union can have small gaps along the source edge.
+        # Subtract only the overhang. Re-intersecting the entire boundary
+        # can introduce slivers outside the original WA polygon.
+        clipped = _union(_polygons(region.difference(region.difference(coverage))))
+        if not region_within_coverage(clipped, region):
+            raise IncompatibleResource("Clipped transition exceeds the WA source region")
+        region = clipped  # ZoneRule independently checks the unchanged coverage.
     rules = [
         ZoneRule(
             Method.GTSMR,
@@ -775,16 +782,36 @@ def assess_australian(
     treating data absence as scientific inapplicability. Default annual/winter
     discovery avoids duplicating the coastal annual/summer source table.
     """
+    assess = prepare_australian_assessment(
+        registries,
+        qualification_bytes,
+        expected_sha256=expected_sha256,
+        durations_s=request.durations_s,
+        case_options=case_options,
+        default_options=default_options,
+        base=base,
+    )
+    return assess(request)
+
+
+def prepare_australian_assessment(
+    registries: RegistrySet,
+    qualification_bytes: bytes | None = None,
+    *,
+    expected_sha256: str | None = None,
+    durations_s: tuple[int, ...] | None = None,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
+    default_options: CandidateOptions | None = None,
+    base: Path = Path("."),
+) -> Callable[[AssessmentRequest], RuleAssessmentRun]:
+    """Bind one verified rule set to a fixed duration selection for independent requests."""
     if case_options is not None and default_options is not None:
         raise ValueError("Choose explicit case options or one default factor route")
     if default_options is not None and default_options.zone is not None:
         raise ValueError("Automatic assessment determines zones from qualified rules")
-    methods = request.methods or tuple(Method)
-    seasons = request.seasons or (ANNUAL, WINTER)
-    request = replace(request, methods=methods, seasons=seasons)
     try:
         loaded = load_australian_rules(
-            registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=request.durations_s
+            registries, qualification_bytes, expected_sha256=expected_sha256, durations_s=durations_s
         )
     except (MissingResource, NotAdmitted, IncompatibleResource, AmbiguousResource) as error:
         state = (
@@ -794,14 +821,39 @@ def assess_australian(
             if isinstance(error, NotAdmitted)
             else Availability.INCOMPATIBLE
         )
-        return assess_with_rules(
-            request,
-            registries,
-            (),
-            qualification_reference=f"Australian applicability unavailable: {error}",
-            absent_zone_availability={(method, season): state for method in methods for season in seasons},
-            base=base,
-        )
+        loaded = (state, f"Australian applicability unavailable: {error}")
+
+    def assess(request: AssessmentRequest) -> RuleAssessmentRun:
+        if request.durations_s != durations_s:
+            raise ValueError("Request durations differ from prepared Australian rules")
+        methods = request.methods or tuple(Method)
+        seasons = request.seasons or (ANNUAL, WINTER)
+        request = replace(request, methods=methods, seasons=seasons)
+        if isinstance(loaded, tuple):
+            availability, reference = loaded
+            return assess_with_rules(
+                request,
+                registries,
+                (),
+                qualification_reference=reference,
+                absent_zone_availability={(method, season): availability for method in methods for season in seasons},
+                base=base,
+            )
+        return _assess_loaded(request, registries, loaded, case_options, default_options, base)
+
+    return assess
+
+
+def _assess_loaded(
+    request: AssessmentRequest,
+    registries: RegistrySet,
+    loaded: AustralianRules,
+    case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None,
+    default_options: CandidateOptions | None,
+    base: Path,
+) -> RuleAssessmentRun:
+    methods, seasons = request.methods, request.seasons
+    assert methods is not None and seasons is not None
     # Role-wide external domains cannot yet express the regional GSAM area/duration
     # bands. Preserve their eligibility decisions, but do not dispatch GSAM from
     # these rules. Explicit independently qualified spatial rules can instead use

@@ -2,7 +2,7 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-[Toolkit 0.1.0](docs/RELEASE.md#toolkit-010) uses
+[Toolkit 0.1.1 candidate](docs/RELEASE.md#toolkit-011) uses
 [Hydrology Datapack v1.2](docs/DATAPACK.md#install-datapack-v12).
 The single `complete` profile supplies 27 resources covering the PMP
 baseline, GSAM, ARR climate data and Western Australian design rainfall.
@@ -40,9 +40,9 @@ adjustment, runoff, flood AEP or flood certification.
 ## Install and assess
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
-[software verification and installation](docs/RELEASE.md#toolkit-010) and
+[software verification and installation](docs/RELEASE.md#toolkit-011) and
 [v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions.
-Check [#89](https://github.com/Chain-Frost/pmp-toolkit/issues/89) for release status and wheel hashes.
+Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for release status and wheel hashes.
 The [dev4 preview](docs/RELEASE.md#install-the-v2-preview-dev4) remains available separately.
 For a real polygon, use the [source-backed assessment example](docs/CLI.md#public-profile-assessment).
 For copyable commands, a constructed GSDM polygon control, explicit GSAM

@@ -374,7 +374,9 @@ If interrupted, inspect the run and release before retrying the failed job.
 Only a matching complete draft on unchanged main can be resumed. Never move a
 tag or overwrite a draft. An already published version is skipped by selection.
 The owner dispatch workflow remains available for recovery with exact verified
-pins. Run `python .github/scripts/test_standard_release.py` for offline checks.
+pins. It checks the successful Windows job for the exact acceptance ZIP
+attempt, even if a subsequent publication step failed or was cancelled.
+Run `python .github/scripts/test_standard_release.py` for offline checks.
 
 ## Automatic Toolkit development publication (#77)
 

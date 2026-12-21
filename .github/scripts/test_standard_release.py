@@ -143,7 +143,7 @@ class StandardReleaseTests(unittest.TestCase):
             "acceptance_sha256": "b" * 64,
         }
         event.write_text(json.dumps({"inputs": inputs}))
-        self.api.return_value = {
+        run = {
             "head_repository": {"full_name": standard.REPO},
             "head_sha": SHA,
             "head_branch": "main",
@@ -153,6 +153,7 @@ class StandardReleaseTests(unittest.TestCase):
             "status": "completed",
             "run_attempt": 3,
         }
+        self.api.side_effect = lambda endpoint: self.recovery_response(endpoint, run)
         with patch.dict(
             os.environ,
             GITHUB_EVENT_PATH=str(event),
@@ -171,9 +172,47 @@ class StandardReleaseTests(unittest.TestCase):
                     standard.approval(SHA, TAG)
             with self.assertRaises(RuntimeError):
                 standard.approval(SHA, "v0.1.1")
-            self.api.return_value["head_sha"] = "old"
+            run["head_sha"] = "old"
             with self.assertRaises(RuntimeError):
                 standard.approval(SHA, TAG)
+
+    def recovery_response(self, endpoint, run):
+        prefix = f"repos/{standard.REPO}/actions/runs/2"
+        artifact = {"name": "pmp-release-acceptance-3", "expired": False, "digest": "sha256:" + "b" * 64}
+        job = {
+            "name": "acceptance / Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)",
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": SHA,
+            "run_attempt": 3,
+        }
+        return {
+            prefix: run,
+            f"{prefix}/artifacts?per_page=100": {"artifacts": [artifact]},
+            f"{prefix}/attempts/3/jobs?per_page=100": {"jobs": [job]},
+        }[endpoint]
+
+    def test_recover_after_only_publication_failed(self):
+        for outcome in ("failure", "cancelled"):
+            run = {"conclusion": outcome, "run_attempt": 4}
+            with patch.object(standard, "completed_run", return_value=run):
+                self.api.side_effect = lambda endpoint: self.recovery_response(endpoint, run)
+                self.assertEqual(standard.accepted_attempt("2", SHA, "b" * 64), "3")
+                with self.assertRaises(RuntimeError):
+                    standard.accepted_attempt("2", SHA, "a" * 64)
+                with self.assertRaises(RuntimeError):
+                    standard.successful_run("2", SHA, "ci", "push")
+                for key, value in (("conclusion", "failure"), ("run_attempt", 2), ("head_sha", "wrong")):
+
+                    def invalid(endpoint):
+                        result = self.recovery_response(endpoint, run)
+                        if "jobs" in result:
+                            result["jobs"][0][key] = value
+                        return result
+
+                    self.api.side_effect = invalid
+                    with self.assertRaises(RuntimeError):
+                        standard.accepted_attempt("2", SHA, "b" * 64)
 
     def test_stale_digest(self):
         item = {"name": "candidate", "expired": False, "digest": "sha256:" + "c" * 64}

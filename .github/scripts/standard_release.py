@@ -37,7 +37,7 @@ def check_main(sha: str) -> None:
     require(api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"] == sha, "Main moved")
 
 
-def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
+def completed_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
     require(bool(re.fullmatch("[0-9]+", run_id)), "Expected numeric run ID")
     run = api(f"repos/{REPO}/actions/runs/{run_id}")
     require(
@@ -46,11 +46,46 @@ def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str
         and run["head_branch"] == "main"
         and run["path"] == f".github/workflows/{workflow}.yml"
         and run["event"] == event
-        and run["conclusion"] == "success"
         and run["status"] == "completed",
         "Untrusted run or stale approval",
     )
     return run
+
+
+def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
+    run = completed_run(run_id, sha, workflow, event)
+    require(run["conclusion"] == "success", "Unsuccessful workflow")
+    return run
+
+
+def accepted_attempt(run_id: str, sha: str, digest: str) -> str:
+    """Recovery pins the successful acceptance attempt even if publication later failed."""
+    run = completed_run(run_id, sha, "auto-publish", "workflow_run")
+    require(run["conclusion"] in {"success", "failure", "cancelled", "timed_out"}, "Unexpected release outcome")
+    endpoint = f"repos/{REPO}/actions/runs/{run_id}"
+    artifacts = api(f"{endpoint}/artifacts?per_page=100")["artifacts"]
+    matches = [item for item in artifacts if not item["expired"] and item["digest"] == f"sha256:{digest}"]
+    require(len(matches) == 1, "Expected exactly one matching acceptance ZIP")
+    attempt = acceptance_attempt(matches[0]["name"], int(run["run_attempt"]))
+    jobs = api(f"{endpoint}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+    name = "acceptance / Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)"
+    checks = [job for job in jobs if job["name"] == name]
+    require(
+        len(checks) == 1
+        and checks[0]["head_sha"] == sha
+        and str(checks[0]["run_attempt"]) == attempt
+        and checks[0]["status"] == "completed"
+        and checks[0]["conclusion"] == "success",
+        "Expected successful Windows acceptance for the exact artifact attempt",
+    )
+    return attempt
+
+
+def acceptance_attempt(name: str, latest: int) -> str:
+    match = re.fullmatch(r"pmp-release-acceptance-([1-9][0-9]*)", name)
+    if not match or int(match[1]) > latest:
+        raise RuntimeError("Invalid acceptance attempt")
+    return match[1]
 
 
 def approval(sha: str, tag: str) -> tuple[str, str, str, str]:
@@ -64,8 +99,8 @@ def approval(sha: str, tag: str) -> tuple[str, str, str, str]:
     inputs = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))["inputs"]
     require(inputs["candidate_sha"] == sha and inputs["confirm_tag"] == tag, "Approval differs from checkout")
     run_id = inputs["acceptance_run"]
-    run = successful_run(run_id, sha, "auto-publish", "workflow_run")
-    return inputs["build_run"], run_id, str(run["run_attempt"]), inputs["acceptance_sha256"]
+    digest = inputs["acceptance_sha256"]
+    return inputs["build_run"], run_id, accepted_attempt(run_id, sha, digest), digest
 
 
 def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -209,7 +244,7 @@ def record_publication(tag: str, build: dict[str, Any], run_id: str, digest: str
         f"## [PMP Toolkit {tag}]({url}/releases/tag/{tag}) published and verified",
         "",
         f"Owner-merged commit `{build['source_commit']}`, tree `{build['source_tree']}`.",
-        f"[Main build]({url}/actions/runs/{build['build_run_id']}) ? "
+        f"[Main build]({url}/actions/runs/{build['build_run_id']}) | "
         f"[Windows acceptance and publication]({url}/actions/runs/{run_id})",
         "",
         f"- Build ZIP {build['artifact_id']} SHA-256 `{build['artifact_sha256']}`",
@@ -250,10 +285,7 @@ def main() -> None:
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
         if automatic:
             # Retrying only the write job reuses the successful acceptance job's artifact.
-            match = re.fullmatch(r"pmp-release-acceptance-([1-9][0-9]*)", os.environ["ACCEPTANCE_NAME"])
-            if not match or int(match[1]) > int(attempt):
-                raise RuntimeError("Invalid acceptance attempt")
-            attempt = match[1]
+            attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(attempt))
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
     elif checking_record or sys.argv[1:] == ["publish-record"]:
         sha, build_id, run_id, attempt, digest = recorded_approval(main_sha, tag)

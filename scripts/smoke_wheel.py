@@ -31,6 +31,7 @@ PACKAGE_FILES = {
     "rainfall/temporal.py",
     "rainfall/climate.py",
     "rainfall/seasonal.py",
+    "rainfall/rare.py",
     "rainfall/scenario_data.py",
     "rainfall/gtsmr_spatial.py",
     "rainfall/spatial.py",
@@ -191,6 +192,11 @@ def main() -> None:
                 "assert checked.parent_target_verified and checked.total_volume_m3 == 6000; "
                 "assert model_export_report_data(checked).appendix.evidence['use'] == 'design_candidate'; "
                 "from pmp_toolkit.rainfall.climate import RATE_NODES_S; "
+                "from pmp_toolkit.rainfall.rare import AnnualRainfall, DurationAnchors, estimate_rainfall; "
+                "basis = AnnualRainfall('CRCCH 98/9', 360, 'historical', 1/2778000, 'section 4.4'); "
+                "rows = (DurationAnchors(24, 207.1, 228.8, 810, 'Table 4.1', 'Table 4.1'),); "
+                "first, last = estimate_rainfall(basis, rows, (1e-5, basis.pmp_aep)); "
+                "assert abs(first.depth_mm - 428.66390094010245) <= 1e-9 and last.depth_mm == 810; "
                 "from pmp_toolkit.rainfall.seasonal import gsdm_monthly_depth; "
                 "assert 9000 not in RATE_NODES_S and callable(gsdm_monthly_depth); "
                 "from pmp_toolkit.climate_reporting import "

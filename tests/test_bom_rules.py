@@ -58,6 +58,7 @@ from pmp_toolkit.gis.bom_rules import (
     ZoneRole,
     _method_rules,  # pyright: ignore[reportPrivateUsage]
     _qualification,  # pyright: ignore[reportPrivateUsage]
+    _wa_transition_rules,  # pyright: ignore[reportPrivateUsage]
     assess_australian,
     assess_wa_transition,
     load_australian_rules,
@@ -482,6 +483,30 @@ def test_tropical_region_is_clipped_to_independently_derived_coverage(
     assert tropical.region.equals(coverage)
     assert tropical.region.covers(interior)
     assert tropical.region.difference(coverage).is_empty
+
+
+def test_wa_transition_preserves_coverage_hole_and_clips_overhang(
+    prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
+) -> None:
+    registries, _, document = prepared
+    qualification = _qualification({**document, "wa_tropical_zone": "coastal"})
+    resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
+    outer = box(0, -3_000_000, 10_000, -2_990_000)
+    hole = box(5_000, -2_995_000, 7_000, -2_993_000)
+    coverage = Polygon(outer.exterior, [hole.exterior])
+    wa = box(1_000, -2_999_000, 10_000.1, -2_991_000)
+    regions: dict[ZoneRole, Polygonal] = {ZoneRole.WA_TRANSITION: wa}
+    rules = _wa_transition_rules(regions, coverage, qualification, resource)
+    assert len(rules) == 2
+    for rule in rules:
+        assert rule.method is Method.GTSMR and rule.zone_id == "coastal"
+        assert rule.coverage is coverage
+        assert rule.region.equals(wa.intersection(coverage))
+        assert rule.region.difference(wa).is_empty
+        assert not rule.region.covers(hole.centroid)
+        assert rule.region.difference(coverage).is_empty
+    with pytest.raises(IncompatibleResource, match="No qualified polygon coverage"):
+        _wa_transition_rules({ZoneRole.WA_TRANSITION: hole}, coverage, qualification, resource)
 
 
 @pytest.mark.parametrize("role", [ZoneRole.COASTAL, ZoneRole.INLAND])

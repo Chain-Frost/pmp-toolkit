@@ -654,6 +654,14 @@ def _wa_transition_rules(
     if qualification.wa_tropical_zone != "coastal":
         raise NotAdmitted("WA transition requires the corrected Coastal GTSMR interpretation")
     region = regions[ZoneRole.WA_TRANSITION]
+    if not region_within_coverage(region, coverage):
+        # The projected union can have small gaps along the source edge.
+        # Subtract only the overhang. Re-intersecting the entire boundary
+        # can introduce slivers outside the original WA polygon.
+        clipped = _union(_polygons(region.difference(region.difference(coverage))))
+        if not region_within_coverage(clipped, region):
+            raise IncompatibleResource("Clipped transition exceeds the WA source region")
+        region = clipped  # ZoneRule independently checks the unchanged coverage.
     rules = [
         ZoneRule(
             Method.GTSMR,

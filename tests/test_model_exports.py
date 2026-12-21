@@ -19,7 +19,9 @@ from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.rainfall import model_exports
 from pmp_toolkit.rainfall.model_exports import (
     GrossStorm,
+    ParentGrossTarget,
     SubareaRainfall,
+    design_storm_from_spatial_depths,
     prepare_rorb_inputs,
     render_rorb_stm,
     render_tuflow_csv,
@@ -532,3 +534,61 @@ def test_spatial_consumer_preserves_already_adjusted_depth_and_volume() -> None:
                 selection=selected,
                 timestep_seconds=450,
             )
+
+
+def test_batch_reopens_independent_spatial_temporal_exports(tmp_path: Path) -> None:
+    """Two sites reuse the same subarea IDs. An invalid parent between them must leave no output."""
+    # Independent targets: A = 4 mm over 2 km², B = 12 mm over 3 km².
+    # The second event doubles both depths once, changes the clock and ends dry.
+    parents = (
+        ParentGrossTarget("001", "historical", "first control", 1800, 5, 8.8),
+        ParentGrossTarget("invalid", "historical", "volume mismatch", 1800, 5, 9),
+        ParentGrossTarget("002", "scenario", "second control", 3600, 5, 17.6),
+    )
+    for parent in parents:
+        scenario = parent.depth_kind == "scenario"
+        factor = 2 if scenario else 1
+        areas = (
+            SubareaGrossDepth("B", "b", 3, 18, normalisation_factor=2, climate_factor=factor),
+            SubareaGrossDepth("A", "a", 2, 4, normalisation_factor=2, climate_factor=factor),
+        )
+        cumulative = (0.0, 0.5, 0.5, 1.0, 1.0) if scenario else (0.0, 0.0, 0.25, 0.25, 1.0)
+        pattern = TemporalPattern(
+            parent.event_id, "gsdm", None, None, "synthetic", (0.0, 0.25, 0.5, 0.75, 1.0), cumulative
+        )
+        selection = SelectedPattern(Method.GSDM, None, None, parent.duration_seconds, 5, pattern)
+        step = parent.duration_seconds // 4
+        if parent.event_id == "invalid":
+            with pytest.raises(ValueError, match="gross volume.*parent target"):
+                design_storm_from_spatial_depths(
+                    parent=parent, subareas=areas, selection=selection, timestep_seconds=step
+                )
+            continue
+        storm = design_storm_from_spatial_depths(
+            parent=parent, subareas=areas, selection=selection, timestep_seconds=step
+        )
+        assert storm.parent_target_verified and storm.event_id == parent.event_id
+        render_rorb_stm(storm, ("A", "B"), 200, title=storm.event_id).write_stm(tmp_path / f"{storm.event_id}.stm")
+        render_tuflow_csv(storm, (("B", "Rain_B"), ("A", "Rain_A"))).write_csv(tmp_path / f"{storm.event_id}.csv")
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["001.csv", "001.stm", "002.csv", "002.stm"]
+    for site, seconds, expected_a, expected_b, volumes, tail in (
+        ("001", 450, (0, 1, 0, 3), (0, 3, 0, 9), (0, 11000, 0, 33000), True),
+        ("002", 900, (4, 0, 4, 0), (12, 0, 12, 0), (44000, 0, 44000, 0), False),
+    ):
+        payload = (tmp_path / f"{site}.stm").read_bytes()
+        lines = payload.decode().splitlines()
+        assert lines[0] == site and Fraction(lines[2].split(",")[0]) * 3600 == seconds
+        assert lines[3] == "0,4"
+        totals = parse_design_stm(payload).model.depths_mm
+        assert totals == (sum(expected_a), sum(expected_b))
+        weights = tuple(Fraction(w) for w in lines[5].split(",")[:-1])
+        for total, expected in zip(totals, (expected_a, expected_b), strict=True):
+            assert tuple(Fraction(total) * w / sum(weights) for w in weights) == expected
+
+        with (tmp_path / f"{site}.csv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        assert tuple(Fraction(r["Time_hours"]) * 3600 for r in rows) == tuple(i * seconds for i in range(5 + int(tail)))
+        for key, values in (("Rain_A", expected_a), ("Rain_B", expected_b)):
+            assert tuple(Fraction(r[key]) for r in rows) == (0, *values, *((0,) if tail else ()))
+        assert tuple((2 * Fraction(r["Rain_A"]) + 3 * Fraction(r["Rain_B"])) * 1000 for r in rows[1:5]) == volumes

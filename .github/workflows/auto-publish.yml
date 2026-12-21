@@ -39,11 +39,40 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: Select an unused reviewed version or the accepted dev2 draft
+      - name: Select candidate, approval record or development preview
         id: selection
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release_publish.py select
+
+      - name: Validate the owner approval and original archives without writes
+        if: steps.selection.outputs.mode == 'record'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/standard_release.py check-record
+
+  publish-standard:
+    needs: select
+    if: >-
+      needs.select.outputs.mode == 'record' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Recheck approval and publish the original accepted standard build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/standard_release.py publish-record
 
   acceptance:
     needs: select

@@ -1,4 +1,4 @@
-"""Publish only a verified GitHub development preview."""
+"""Select the release path and publish only verified development previews."""
 
 from __future__ import annotations
 
@@ -58,6 +58,29 @@ def outputs(**values: str) -> None:
             stream.write(f"{key}={value}\n")
 
 
+def approval_file(tag: str) -> Path:
+    return ROOT / ".github" / "standard-approvals" / f"{tag}.json"
+
+
+def approval_parent(sha: str, tag: str) -> str | None:
+    """Only a single added approval file may distinguish main from its candidate."""
+    path = approval_file(tag)
+    if not path.is_file():
+        return None
+    commit = api(f"repos/{REPO}/commits/{sha}")
+    files = commit["files"]
+    if len(files) != 1 or files[0]["filename"] != path.relative_to(ROOT).as_posix():
+        return None
+    require(
+        files[0]["status"] == "added"
+        and len(commit["parents"]) == 1
+        and not path.is_symlink()
+        and not path.parent.is_symlink(),
+        "Expected one new approval file in a squash merge",
+    )
+    return commit["parents"][0]["sha"]
+
+
 def select() -> None:
     source = checked_trigger()
     sha = source["head_sha"]
@@ -74,6 +97,10 @@ def select() -> None:
     standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
     require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
+    if standard and approval_parent(sha, tag) is not None:
+        # Also permit a failed attestation check to be retried on this exact merge.
+        outputs(mode="record")
+        return
     release = release_for_tag(tag)
     ref = exact_tag(tag)
     bootstrap = read_json(BOOTSTRAP)
@@ -94,6 +121,7 @@ def select() -> None:
         print(f"{tag} is already published; no replacement or replay.")
         outputs(mode="skip")
         return
+    require(not standard or not approval_file(tag).exists(), "Stale or mixed approval change")
     check_tag_policy()
     if version == bootstrap["version"]:
         # The read-only token may not see drafts. The publish job verifies the pinned draft.

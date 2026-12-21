@@ -162,9 +162,53 @@ with Path("assessment.json").open("x", encoding="utf-8") as output:
 
 ## 3. Multiple independent catchments and duration envelopes
 
-Reuse the opened registry set rather than building data providers for each
-catchment. Use one assessment per independent catchment; supplying several
-feature IDs in one call instead describes their combined polygon.
+### Try two adjoining polygons
+
+[catchments.geojson](../examples/catchments.geojson) contains two invented
+GDA94 tributaries with a shared boundary and text IDs. The matching
+[catchments.csv](../examples/catchments.csv) deliberately reverses the
+feature order. Its elevation adjustment factors and terrain fractions
+are synthetic test inputs. Keep them out of project assessments.
+
+From the repository root, point `--config` at your installed
+[Datapack project](DATAPACK.md#install-datapack-v12). Use new output paths.
+
+```powershell
+pmp-toolkit assess-polygon examples/catchments.geojson --config project.json --id-field site_id --features-csv examples/catchments.csv --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Invented tributaries" --summary-csv summary.csv > assessments.json
+```
+
+Check the decisions for `002` first, then `001`. Compare areas and durations
+with the JSON. If a grid lacks coverage or no valid grid centre falls
+inside a small polygon, retain the refusal. The example tests GIS selection
+and reporting and supplies no adopted depths. To try a GeoPackage, export
+the layer in QGIS as `catchments` with the original CRS and text IDs, change
+the input path to the new GeoPackage and add `--layer catchments`.
+
+### Apply the workflow to a project layer
+
+For separate assessments of A and B in the same layer, save the following
+example as `terrain.csv`. Replace the invented values and evidence references
+with reviewed inputs. Keep feature IDs as text when editing in a spreadsheet.
+
+```csv
+feature_id,mean_elevation_m,smooth_fraction,rough_fraction,input_evidence
+A,1200,0.6,0.4,Project terrain assessment revision 1 A
+B,350,0.9,0.1,Project terrain assessment revision 1 B
+```
+
+```powershell
+pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --features-csv terrain.csv --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Project GIS revision 1" --summary-csv project-summary.csv > assessments.json
+```
+
+Inspect `rows` in `assessments.json` in CSV order. An exit of 8 retains
+successful assessments alongside blocked or invalid rows. Check each
+`exit_code` and the decisions in each returned `run`. A catchment inside
+another remains independent. Repeating `--feature-id` in a single call
+instead combines the selected features. See the [CSV input and output
+contract](CLI.md#independent-polygons-from-a-csv).
+
+For Python workflows, reuse the opened registry set and call
+`assess_polygon` once for each independent catchment.
 
 ```python
 from pmp_toolkit.core.models import CalculationStatus

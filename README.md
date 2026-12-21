@@ -43,7 +43,7 @@ ARR worked-example discrepancies remain open.
 ## Install and assess
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
-[software verification and installation](docs/RELEASE.md#toolkit-011) and
+[software verification and installation](docs/RELEASE.md#current-standard-release) and
 [v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions.
 Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for release status and wheel hashes.
 The [dev4 preview](docs/RELEASE.md#install-the-v2-preview-dev4) remains available separately.

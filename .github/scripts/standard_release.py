@@ -172,6 +172,19 @@ def metadata(tag: str, sha: str) -> tuple[str, str]:
         f"See https://github.com/{REPO}/blob/{sha}/docs/RELEASE_READINESS.md for scientific limits. "
         "Preliminary rainfall results require engineering review."
     )
+    # Preserve exact historical notes for verification and recovery of the cutover.
+    if tag not in {"v0.1.0", "v0.1.1"}:
+        wheel = f"pmp_toolkit-{tag[1:]}-py3-none-any.whl"
+        url = f"https://github.com/{REPO}"
+        notes += (
+            f"\n\n[Download the wheel]({url}/releases/download/{tag}/{wheel})"
+            f" · [Verified hashes]({url}/issues/1) · [Data installation]({url}/blob/{sha}/docs/DATAPACK.md)"
+            "\n\nIn a fresh Python environment, verify the download before installing.\n\n```sh\n"
+            f"gh release verify {tag} --repo {REPO}\n"
+            f"gh release verify-asset {tag} {wheel} --repo {REPO}\n"
+            f'python -m pip install "./{wheel}[gis,reports,models]"\n'
+            "python -m pip check\npmp-toolkit --version\n```"
+        )
     return title, notes
 
 

@@ -10,7 +10,7 @@ recommendations.
 
 ## 1. Select data once
 
-Install the [verified Toolkit wheel](RELEASE.md#toolkit-011) with `gis,reports`
+Install the [verified Toolkit wheel](RELEASE.md#current-standard-release) with `gis,reports`
 (and `models` for exports). Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12)
 and run these examples from the extracted `datapack/toolkit` folder.
 The supplied `project.json` selects the same `complete` profile for GSDM,

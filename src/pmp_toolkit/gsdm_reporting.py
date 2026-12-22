@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
-import tempfile
 from dataclasses import asdict, dataclass
 from math import fsum, isclose, isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pmp_toolkit._publication import staged_output
 from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv, report_json_record
 
 if TYPE_CHECKING:
@@ -409,26 +408,6 @@ def gsdm_grid_report_data(
     )
 
 
-def _destination(destination: Path, suffix: str) -> None:
-    if destination.suffix.lower() != suffix:
-        raise ValueError(f"Expected a {suffix} destination")
-    if destination.exists():
-        raise FileExistsError(destination)
-    if not destination.parent.is_dir():
-        raise ValueError("Destination directory must exist")
-
-
-def _publish(staged: Path, destination: Path) -> None:
-    with staged.open("rb") as source:
-        with destination.open("xb") as output:
-            try:
-                shutil.copyfileobj(source, output)
-            except BaseException:
-                output.close()
-                destination.unlink()
-                raise
-
-
 # Rasterio and pyogrio do not provide complete type information.
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
 def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
@@ -437,15 +416,15 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
     The grid is never transformed or resampled. Request a different grid CRS
     from the spatial calculation API before constructing this report.
     """
-    _destination(destination, ".tif")
+    if destination.suffix.lower() != ".tif":
+        raise ValueError("Expected a .tif destination")
     grid = report.result
     _validate_grid(grid, report.spatial_result)
     try:
         import rasterio  # pyright: ignore[reportMissingTypeStubs]
     except ImportError as error:
         raise RuntimeError("Install pmp-toolkit[gis] to export GeoTIFF") from error
-    with tempfile.TemporaryDirectory(prefix="pmp-tiff-", dir=destination.parent) as directory:
-        staged = Path(directory) / "rainfall.tif"
+    with staged_output(destination) as staged:
         with rasterio.open(
             staged,
             "w",
@@ -482,7 +461,6 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
                 provenance_json=_json(_spatial_record(report.spatial_result, report.event_reference)),
                 depth_interpretation="covered-cell means and full-cell equivalent are separate named bands",
             )
-        _publish(staged, destination)
     return destination
 
 
@@ -499,7 +477,8 @@ def write_gsdm_geopackage(
     values. An explicit output CRS changes coordinates only.
     """
     _text(event_reference, "Event reference")
-    _destination(destination, ".gpkg")
+    if destination.suffix.lower() != ".gpkg":
+        raise ValueError("Expected a .gpkg destination")
     try:
         import numpy as np
         import shapely
@@ -564,8 +543,7 @@ def write_gsdm_geopackage(
         "gross_volume_mm_km2": np.array([result.gross_volume_mm_km2], dtype=np.float64),
         "event_reference": np.array([event_reference], dtype=object),
     }
-    with tempfile.TemporaryDirectory(prefix="pmp-gpkg-", dir=destination.parent) as directory:
-        staged = Path(directory) / "spatial.gpkg"
+    with staged_output(destination) as staged:
         for layer, geometries, fields in (
             ("gsdm_rings", rings, ring_fields),
             ("gsdm_contours", contours, contour_fields),
@@ -582,5 +560,4 @@ def write_gsdm_geopackage(
                 crs=target.to_wkt(),
                 layer_metadata=metadata,
             )
-        _publish(staged, destination)
     return destination

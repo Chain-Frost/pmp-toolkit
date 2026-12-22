@@ -1,12 +1,11 @@
 """Auditable spatial reports and optional GIS output; no rainfall calculation."""
 
 import json
-import shutil
-import tempfile
 from dataclasses import asdict, dataclass
 from math import isfinite
 from pathlib import Path
 
+from pmp_toolkit._publication import staged_output
 from pmp_toolkit.rainfall.gtsmr_spatial import GTSMRSpatialResult, NativeTAFDistribution, NativeTAFReceipt
 from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv
 
@@ -198,10 +197,6 @@ def write_gtsmr_geopackage(
         raise ValueError("Event reference must be nonblank")
     if destination.suffix.lower() != ".gpkg":
         raise ValueError("Expected a .gpkg destination")
-    if destination.exists():
-        raise FileExistsError(destination)
-    if not destination.parent.is_dir():
-        raise ValueError("Destination directory must exist")
     try:
         import numpy as np
         import shapely
@@ -282,8 +277,7 @@ def write_gtsmr_geopackage(
         "normalization_factor": np.array([distribution.normalization_factor] * count, dtype=np.float64),
     }
     # Stage a complete GeoPackage before exclusive publication; never truncate an existing destination.
-    with tempfile.TemporaryDirectory(prefix="pmp-gpkg-", dir=destination.parent) as directory:
-        staged = Path(directory) / "subareas.gpkg"
+    with staged_output(destination) as staged:
         write(
             staged,
             np.array(geometries, dtype=object),
@@ -294,12 +288,4 @@ def write_gtsmr_geopackage(
             geometry_type="MultiPolygon",
             crs=target.to_wkt(),
         )
-        with staged.open("rb") as source:
-            with destination.open("xb") as output:
-                try:
-                    shutil.copyfileobj(source, output)
-                except BaseException:
-                    output.close()
-                    destination.unlink()
-                    raise
     return destination

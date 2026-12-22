@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from math import fsum, isclose, isfinite, isnan
 from typing import TYPE_CHECKING
 
+from pmp_toolkit.core.validation import require_text as _text
 from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods import gsam
@@ -29,11 +30,6 @@ def _number(value: object, name: str, *, allow_zero: bool = False) -> float:
     if not isfinite(result) or result < 0 or (result == 0 and not allow_zero):
         raise ValueError(f"{name} must be finite and {'nonnegative' if allow_zero else 'positive'}")
     return result
-
-
-def _text(value: object, name: str) -> None:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be nonblank text")
 
 
 def _require_inputs(selected_depth: object, subareas: object) -> None:

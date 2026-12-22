@@ -948,6 +948,16 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         "--run-json",
         str(tmp_path / "run.json"),
     ]
+    invalid = args.copy()
+    invalid[args.index("--result-json") + 1] = str(tmp_path / "invalid.txt")
+    assert main(invalid) == 2
+    assert not report.exists() and not (tmp_path / "run.json").exists()
+    canonical.write_bytes(b"keep")
+    assert main(args) == 7
+    assert canonical.read_bytes() == b"keep"
+    assert not report.exists() and not (tmp_path / "run.json").exists()
+    canonical.unlink()
+    capsys.readouterr()
     assert main(args) == 0
     output = json.loads(capsys.readouterr().out)
     assert output["kind"] == "australian_rule_assessment"
@@ -1407,7 +1417,7 @@ def test_wa_transition_polygon_cli(
 
 
 def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from pmp_toolkit.gis import bom_rules
+    from pmp_toolkit.gis import bom_rules, vector
 
     config, _ = _native_project(tmp_path)
     gpkg = tmp_path / "sites.gpkg"
@@ -1453,9 +1463,15 @@ def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[
         "B,,0.9,0.5,0.5,worksheet B\n",
         encoding="utf-8-sig",
     )
-    with patch.object(bom_rules, "load_australian_rules", wraps=load_australian_rules) as load:
+    with (
+        patch.object(bom_rules, "load_australian_rules", wraps=load_australian_rules) as load,
+        patch.object(vector, "read", wraps=vector.read) as read_layer,
+        patch.object(vector, "file_digest", wraps=vector.file_digest) as digest,
+    ):
         assert main([*args, *table, *area]) == 8
         load.assert_called_once()
+        read_layer.assert_called_once()
+        assert digest.call_count == 2  # One GeoPackage hash before resolution, one before acceptance.
     output = json.loads(capsys.readouterr().out)
     assert output["kind"] == "australian_rule_assessment_batch"
     rows = output["rows"]
@@ -1625,3 +1641,50 @@ def test_example_feature_summary(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert "EAF" in first["diagnostics"] and not first["adjusted_mm"]
     assert error["feature_id"] == "'=1+2" and error["exit_code"] == "2" and error["reason"]
     assert len(valid) == 2 and all(r["adjusted_mm"] for r in valid)
+
+
+def test_session_reuse_and_batch_equivalence(tmp_path: Path) -> None:
+    from pmp_toolkit import AssessmentSession
+    from pmp_toolkit.gis import bom_rules
+    from pmp_toolkit.reporting import write_assessment
+
+    config, _ = _native_project(tmp_path)
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    source = examples / "catchments.geojson"
+    with AssessmentSession.open(config, allow_synthetic=True) as session:
+        with patch.object(bom_rules, "load_australian_rules", wraps=load_australian_rules) as load:
+            runs = [
+                session.assess_polygon(
+                    source,
+                    id_field="site_id",
+                    feature_ids=(identifier,),
+                    methods=(Method.GSDM,),
+                    seasons=(ANNUAL,),
+                    durations_s=(3600,),
+                )
+                for identifier in ("002", "001")
+            ]
+            load.assert_called_once()
+        parameters = tmp_path / "ids.csv"
+        parameters.write_text("feature_id\n002\nabsent\n001\n", encoding="utf-8")
+        batch = session.assess_batch(
+            source,
+            parameters=parameters,
+            id_field="site_id",
+            methods=(Method.GSDM,),
+            seasons=(ANNUAL,),
+            durations_s=(3600,),
+        )
+        assert [row.feature_id for row in batch.rows] == ["002", "absent", "001"]
+        assert batch.rows[1].exit_code == 2 and batch.rows[1].error
+        assert [row.run for row in batch.rows if row.run is not None] == runs
+        assert all(not case.depths for run in runs for case in run.cases)
+        batch.write_summary(tmp_path / "summary.csv")
+        with pytest.raises(FileExistsError):
+            batch.write_summary(tmp_path / "summary.csv")
+        runs[0].write_json(tmp_path / "result.json")
+        assert result_from_json((tmp_path / "result.json").read_text()) == runs[0].result
+        runs[0].write_docx(tmp_path / "report.docx")
+        assert is_zipfile(tmp_path / "report.docx")
+        record = write_assessment(runs[0], run_json=tmp_path / "audit.json")
+        assert json.loads((tmp_path / "audit.json").read_text()) == record

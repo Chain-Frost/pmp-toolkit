@@ -58,7 +58,11 @@ def main() -> None:
     for check in assessment.checks:
         print(check.duration_seconds / hour, "h", check.peak.depth_mm, "mm", check.status)
     gross = result.for_export()
-    print(render_rorb_stm(gross, ("A",), 5, title="Synthetic GSAM example").payload.decode("ascii"))
+    print(
+        render_rorb_stm(
+            gross, ("A",), len(gross.time_edges_seconds) - 1, title="Synthetic GSAM example"
+        ).payload.decode("ascii")
+    )
     print(render_tuflow_csv(gross, (("A", "Rain_A"),)).to_csv())
 
 

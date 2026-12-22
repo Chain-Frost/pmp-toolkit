@@ -2,9 +2,13 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from math import isfinite
 from re import fullmatch
-from typing import Literal, cast
+from typing import Literal
+
+from pmp_toolkit.core.validation import require_instance as _instance
+from pmp_toolkit.core.validation import require_items as _items
+from pmp_toolkit.core.validation import require_number as _number
+from pmp_toolkit.core.validation import require_positive_int as _positive_int
 
 
 class Method(StrEnum):
@@ -72,34 +76,6 @@ class Footprint(StrEnum):
 def _text(value: object, name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a nonblank string")
-
-
-def _number(value: object, name: str, *, nonnegative: bool = False) -> None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite real number")
-    try:
-        finite = isfinite(value)
-    except OverflowError:
-        finite = False
-    if not finite or (nonnegative and value < 0):
-        raise ValueError(f"{name} is outside its numeric domain")
-
-
-def _positive_int(value: object, name: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer")
-
-
-def _instance(value: object, expected: type[object], name: str) -> None:
-    if type(value) is not expected:
-        raise ValueError(f"{name} must be a {expected.__name__}")
-
-
-def _items(value: object, expected: type[object], name: str) -> None:
-    if not isinstance(value, tuple):
-        raise ValueError(f"{name} must be an immutable tuple")
-    for item in cast(tuple[object, ...], value):
-        _instance(item, expected, name)
 
 
 def _unique_texts(values: tuple[str, ...], name: str) -> None:

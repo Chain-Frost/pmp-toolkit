@@ -1,4 +1,4 @@
-# Proposed architecture
+# Architecture
 
 The software is a standalone Python package, distribution `pmp-toolkit`, import `pmp_toolkit`, CLI `pmp-toolkit`. No GUI in initial scope. Python 3.11–3.14 target subject to dependency compatibility; use modern built-in type annotations valid on 3.11. Separate pure numerical code from optional geospatial/reporting dependencies and third-party data.
 
@@ -18,25 +18,26 @@ The `Chain-Frost/hydrology-datapack` repository (#28) owns the canonical prepare
 
 Prefer official numerical and spatial assets over chart/map digitisation. Distinguish transcription, digitisation, format conversion and reconstruction in provenance; preserve source values, mask, cell alignment and documented CRS. Do not resample or downcast solely to improve storage. Flag uncertain PDF-derived boundaries; preserve overlapping zones. The GSDM storm ellipse template uses local metric coordinates rather than national georeferencing. Every prepared resource binds its source publication/edition/figure/table/file, source and output hashes, conversion method, validation, applicable copyright/licence/disclaimer and rights disposition. Expose these via CLI/API/reports. See [resource specification](DATA_RESOURCES.md).
 
-## Modules
-```text
-src/pmp_toolkit/
-  core/           # request/result schemas, units, validation, provenance
-  inputs/         # vector, coordinates, manual, batch
-  datasets/       # registry, manifests, providers and validators
-  data/           # admitted prepared JSON and compact GIS resources; manifests/notices
-  gis/            # area, CRS, grids, coverage, terrain, zones
-  methods/        # selection, gsdm/, gtsmr/, future gsam/ and wctas/
-  rainfall/       # envelope, temporal, spatial, seasonal, climate
-  workflows/      # assessment, comparison, batch
-  exports/        # CSV, JSON, GIS, PyRORB and TUFLOW
-  reporting/      # worksheets, plots, maps
-  cli.py
-                  # canonical conversion tools live in the separate datapack repository
-tests/{unit,integration,regression,reference_cases,fixtures}/
-docs/
-examples/
-```
+## Runtime modules
+
+| Module | Responsibility |
+| --- | --- |
+| `core/` | Immutable contracts, JSON codecs and primitive validation |
+| `data/` | Pinned registries, local installation, schemas and resource access |
+| `gis/` | Catchments, source identity, vector batches and qualified spatial rules |
+| `methods/` | Separate GSDM, GTSMR and GSAM engines |
+| `rainfall/` | Envelopes, climate, distributions and gross model exports |
+| `workflow.py` | Group duration decisions, assess each case and assemble the auditable run |
+| `session.py` | Project selection, session-scoped rule reuse and independent feature assessments |
+| `reporting.py` and method-specific reporting modules | Worksheet data, Word rendering, JSON projection and GIS output |
+| `_publication.py` | Exclusive file publication and rollback |
+| `cli.py` | Parse user inputs and emit command records |
+
+The [session example](PRACTICAL_WORKFLOW.md#reuse-a-python-assessment-session)
+uses the same batch implementation as the CLI. The distribution build includes
+Python sources, the typing marker and named transport schemas. Keep the
+independent archive inventory in `scripts/smoke_wheel.py` current when adding modules.
+Canonical conversion tools remain in Hydrology Datapack.
 
 ## Scientific boundaries
 GSDM: Section 4 of BoM 2003 describes terrain-weighted DDA depth multiplied by moisture and elevation adjustments. Durations <=1 h share terrain values. Point-to-1 km² interpolation and log-depth/linear-duration interpolation are source-specific. 3–6 h geographic limits, area limits and southern seasonal restrictions must be qualified. Terrain classification uses 50 m relief within 400 m and 20 km influence of generally rough terrain; "common" is not an exact DEM threshold. Automated roughness is a reviewable candidate with manual override.

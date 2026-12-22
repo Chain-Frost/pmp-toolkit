@@ -118,15 +118,14 @@ calculated cases. Keep the original input geometry with the record. Use a
 separate `--result-json` file as input to `scenario`. Both files use the
 existing versioned formats and require distinct new paths.
 
-Equivalent Python, retaining the typed records and numerical values:
+Equivalent Python on builds containing PMP-R7 and PMP-R8, retaining the typed records and numerical values:
 
 ```python
 from pathlib import Path
 
-from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import Method, Season, SeasonKind
 from pmp_toolkit.data.config import read_project_config
-from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
+from pmp_toolkit.reporting import write_assessment
 from pmp_toolkit.workflow import assess_polygon
 
 registries = read_project_config(Path("project.json")).open_registries()
@@ -152,12 +151,13 @@ for case in run.result.cases:
     for depth in case.depths:
         print(depth.duration_s, depth.adjusted_mm, depth.preliminary_rounded_mm, depth.adopted_mm)
 
-report = rule_assessment_report_data(run)
-with Path("assessment.docx").open("xb") as output:
-    output.write(render_docx(report))
-with Path("assessment.json").open("x", encoding="utf-8") as output:
-    output.write(result_to_json(run.result))
-# report.depth_rows, run.decisions and run.candidates retain numeric evidence.
+record = write_assessment(
+    run,
+    report_docx=Path("assessment.docx"),
+    result_json=Path("assessment.json"),
+    run_json=Path("assessment-run.json"),
+)
+# run.decisions and run.candidates retain numeric evidence.
 ```
 
 ## 3. Multiple independent catchments and duration envelopes
@@ -207,32 +207,60 @@ another remains independent. Repeating `--feature-id` in a single call
 instead combines the selected features. See the [CSV input and output
 contract](CLI.md#independent-polygons-from-a-csv).
 
-For Python workflows, reuse the opened registry set and call
-`assess_polygon` once for each independent catchment.
+### Reuse a Python assessment session
+
+On builds containing PMP-R7, use the same CSV and version-1 JSON configuration
+as the CLI. The session opens pinned registries once. Each batch indexes one
+vector layer and checks its source files again before returning results.
+A changed source invalidates the batch. A missing feature or invalid terrain
+value affects just its own row. Duplicate identifiers invalidate the table.
 
 ```python
-from pmp_toolkit.core.models import CalculationStatus
+from pathlib import Path
 
-# Example per-catchment inputs; replace with actual independently checked values.
-terrain = {"A": (1200, 0.6, 0.4), "B": (350, 0.9, 0.1)}
-results = {}
-for identifier, (elevation, smooth, rough) in terrain.items():
-    results[identifier] = assess_polygon(
-        path,
-        registries,
+from pmp_toolkit import AssessmentSession
+from pmp_toolkit.core.models import Method, Season, SeasonKind
+from pmp_toolkit.reporting import write_assessment
+
+with AssessmentSession.open("project.json") as session:
+    batch = session.assess_batch(
+        "catchments.gpkg",
+        parameters="terrain.csv",
         layer="catchments",
         id_field="catchment_id",
-        feature_ids=(identifier,),
         methods=(Method.GSDM,),
-        seasons=(annual,),
+        seasons=(Season(SeasonKind.ANNUAL),),
         durations_s=(3600, 7200),
-        mean_elevation_m=elevation,
-        smooth_fraction=smooth,
-        rough_fraction=rough,
-        area_evidence=f"Project GIS revision 1: {identifier}",
-        input_evidence=f"Project terrain assessment revision 1: {identifier}",
+        area_evidence="Project GIS revision 1",
     )
+    batch.write_summary("python-summary.csv")
+    for row in batch.rows:
+        if row.run is None:
+            print(row.feature_id, row.error)
+            continue
+        for case in row.run.cases:
+            print(row.feature_id, case.case_id, case.calculation)
+        if row.feature_id == "A":
+            write_assessment(
+                row.run,
+                result_json=Path("a-result.json"),
+                run_json=Path("a-run.json"),
+                report_docx=Path("a-report.docx"),
+            )
 ```
+
+Use `session.assess_polygon(...)` for a single catchment. It takes the same
+polygon inputs as `workflow.assess_polygon` with the registry and qualification
+bound to the session. Matching durations, area evidence and base directory
+reuse the prepared rules until context exit. Omit area evidence for eligibility
+only. A new session reads updated project selections.
+
+`run.write_json("result.json")` writes the canonical result for replay.
+`run.write_docx("worksheet.docx")` writes a single worksheet. For related
+outputs, use one `write_assessment` call as above. It checks destinations,
+stages every file and rolls back files it created if publication fails.
+Existing files are never overwritten. A crash or power failure can interrupt
+publication between files. Use distinct paths for each run.
 
 For long-duration tropical calculations use the native GTSMR route; GSDM
 terrain inputs are not required for this method. The rule mapping determines
@@ -355,7 +383,7 @@ boundary vertices and exact partition coverage are required.
 ```python
 from pyproj import CRS
 
-from pmp_toolkit.core.models import Applicability, VectorCatchment
+from pmp_toolkit.core.models import Applicability, CalculationStatus, VectorCatchment
 from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import (

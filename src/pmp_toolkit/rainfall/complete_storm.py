@@ -125,7 +125,7 @@ def compose_complete_storm(
 
 # BoM HRS6 (1999), Appendix B, Tables B.1 and B.2. Map burst hours
 # to hours prior at start. Only ordinary Toolkit GSAM durations intersect.
-_HRS6_START_HOURS = {
+HRS6_START_HOURS = {
     "coastal": {24: 33, 36: 27, 48: 21, 72: 15, 96: 9},
     "inland": {24: 21, 36: 18, 48: 15, 72: 6},
 }
@@ -163,7 +163,7 @@ def compose_hrs6_storm(
     if zone not in ("coastal", "inland") or spatial_basis not in ("uniform", "burst"):
         raise ValueError("Explicit HRS6 zone and spatial basis required")
     hours, remainder = divmod(target.duration_seconds, 3600)
-    start = _HRS6_START_HOURS[zone].get(hours)
+    start = HRS6_START_HOURS[zone].get(hours)
     if remainder or start is None:
         raise ValueError("Unsupported HRS6 zone and GSAM burst duration")
     require_tuple(increments_percent)

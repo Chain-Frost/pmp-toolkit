@@ -118,15 +118,14 @@ calculated cases. Keep the original input geometry with the record. Use a
 separate `--result-json` file as input to `scenario`. Both files use the
 existing versioned formats and require distinct new paths.
 
-Equivalent Python, retaining the typed records and numerical values:
+Equivalent Python on builds containing PMP-R7 and PMP-R8, retaining the typed records and numerical values:
 
 ```python
 from pathlib import Path
 
-from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import Method, Season, SeasonKind
 from pmp_toolkit.data.config import read_project_config
-from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
+from pmp_toolkit.reporting import write_assessment
 from pmp_toolkit.workflow import assess_polygon
 
 registries = read_project_config(Path("project.json")).open_registries()
@@ -152,12 +151,13 @@ for case in run.result.cases:
     for depth in case.depths:
         print(depth.duration_s, depth.adjusted_mm, depth.preliminary_rounded_mm, depth.adopted_mm)
 
-report = rule_assessment_report_data(run)
-with Path("assessment.docx").open("xb") as output:
-    output.write(render_docx(report))
-with Path("assessment.json").open("x", encoding="utf-8") as output:
-    output.write(result_to_json(run.result))
-# report.depth_rows, run.decisions and run.candidates retain numeric evidence.
+record = write_assessment(
+    run,
+    report_docx=Path("assessment.docx"),
+    result_json=Path("assessment.json"),
+    run_json=Path("assessment-run.json"),
+)
+# run.decisions and run.candidates retain numeric evidence.
 ```
 
 ## 3. Multiple independent catchments and duration envelopes
@@ -219,7 +219,7 @@ value affects just its own row. Duplicate identifiers invalidate the table.
 from pathlib import Path
 
 from pmp_toolkit import AssessmentSession
-from pmp_toolkit.core.models import CalculationStatus, Method, Season, SeasonKind
+from pmp_toolkit.core.models import Method, Season, SeasonKind
 from pmp_toolkit.reporting import write_assessment
 
 with AssessmentSession.open("project.json") as session:
@@ -383,7 +383,7 @@ boundary vertices and exact partition coverage are required.
 ```python
 from pyproj import CRS
 
-from pmp_toolkit.core.models import Applicability, VectorCatchment
+from pmp_toolkit.core.models import Applicability, CalculationStatus, VectorCatchment
 from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import (

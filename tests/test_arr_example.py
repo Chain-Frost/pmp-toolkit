@@ -167,11 +167,11 @@ def test_arr_equations_8_3_1_to_6_directly() -> None:
         first = second / 4 ** (target / 10)
         row = DurationAnchors(24, first, second, pmp, "constructed", "constructed")
         estimates = estimate_rainfall(basis, (row,), tuple(1 / y for y in years))
-        sgc = (log10(second) - log10(first)) / (log10(2000) - log10(1000))
-        sgap = (log10(pmp) - log10(second)) / zd
+        sgc = (1 - log10(first) / log10(second)) / (log10(2000) - log10(1000))
+        sgap = (log10(pmp) / log10(second) - 1) / zd
         for y, result in zip(years, estimates, strict=True):
             gy = (log10(y) - log10(2000)) / zd
-            ry = 1 + zd / log10(second) * (sgc * gy + (sgap - sgc) * gy**2)
+            ry = 1 + zd * (sgc * gy + (sgap - sgc) * gy**2)
             assert result.shape_ratio is not None and abs(result.shape_ratio - target) <= 1e-13
             assert result.depth_mm is not None and abs(result.depth_mm - second**ry) <= 1e-9
 

@@ -18,9 +18,10 @@ does not establish the credibility of its areal inputs or its suitability for a 
 gives equations 8.3.1–6. The independent check uses their base-10 form directly,
 including the published exponent. Multiplying that exponent by log₁₀(X₂)
 gives a quadratic log depth in the normalised log-frequency coordinate g.
-Its slope with respect to log₁₀(Y) at g = 0 is Sgc and at g = 1 is
-2 Sgap − Sgc. For positive Sgap and the supported Sgc/Sgap range of
-0.25–2, neither endpoint slope is negative. The derivative is linear,
+ARR defines Sgc and Sgap on the exponent scale. The slopes of log₁₀(depth)
+with respect to log₁₀(Y) are Sgc × log₁₀(X₂) at g = 0 and
+(2 Sgap − Sgc) × log₁₀(X₂) at g = 1. For PMP above X₂ and the supported
+Sgc/Sgap range of 0.25–2, both slopes are nonnegative. The derivative is linear,
 so depth cannot decline anywhere in the interval. The form also gives
 X₂ and PMP at the two endpoints. Cancelling log₁₀(X₂) before evaluation
 extends this result continuously to X₂ = 1 mm, where the printed exponent

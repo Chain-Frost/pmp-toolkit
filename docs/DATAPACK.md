@@ -34,22 +34,30 @@ software-only updates do not require new data assets.
 
 ## Install Datapack v1.2
 
-Use the [latest verified Toolkit wheel](RELEASE.md#current-standard-release) or
-the [published dev4 preview](RELEASE.md#install-the-v2-preview-dev4).
-From a clean working folder with the environment active, download and
-check the [v1.2 bundle](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.2.0).
-The [published bundle digest](https://github.com/Chain-Frost/hydrology-datapack/blob/ede8279c518b0e25a30682a5ed3eb19340257824/docs/CONSOLIDATED_RELEASE.md)
-covers the supplied configuration and detached index.
+Use the [current Toolkit wheel](RELEASE.md#current-standard-release).
+[Datapack release v1.3.0](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.0)
+provides the same complete **1.2.0** profile as individual files. Existing verified
+installations need no update. Keep the pack version and filenames unchanged.
+The following PowerShell commands use the
+[recorded asset hashes](https://github.com/Chain-Frost/hydrology-datapack/blob/fad88bba6ba7d7161013be1a0fbc5757d20dbfdf/.github/releases/v1.3.0.json).
+Start in a fresh directory with your Python environment active.
 
 ```powershell
 $ErrorActionPreference = "Stop"
-$zip = "hydrology-datapack-v1.2.zip"
-Invoke-WebRequest -Uri "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.2.0/$zip" -OutFile $zip
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "b2ae9d088bf168d9cc2cbffc943a47d605740def551bd762689dd1f2619ae4ea") {
-    throw "Unexpected Datapack v1.2 digest"
+$release = "https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.0"
+$files = @{
+    "project.json" = "a24f4f97f36be59ba0ee80a772b2952b8b81fd5eda48e8355c8d5bd31db96512"
+    "hydrology-datapack-1.2.0-complete.index.json" = "4a65214dd7181972a2d942f27505428d63e5b3a8e91f9fba21305aeff1bed94a"
+    "hydrology-datapack-1.2.0-complete.zip" = "14bf74949ce72c1338f29a429c0608495d0378bded1fbd0d45fac55ef005d8f0"
 }
-Expand-Archive -LiteralPath $zip -DestinationPath datapack
+New-Item -ItemType Directory -Path datapack/toolkit | Out-Null
 Set-Location datapack/toolkit
+foreach ($name in $files.Keys) {
+    Invoke-WebRequest -Uri "$release/$name" -OutFile $name
+    if ((Get-FileHash $name -Algorithm SHA256).Hash -ne $files[$name]) {
+        throw "Unexpected digest for $name"
+    }
+}
 pmp-toolkit data install hydrology-datapack-1.2.0-complete.zip --config project.json
 if ($LASTEXITCODE -ne 0) { throw "Datapack installation failed" }
 pmp-toolkit data verify --config project.json
@@ -58,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw "Datapack verification failed" }
 
 Stay in `datapack/toolkit` for the [worked examples](PRACTICAL_WORKFLOW.md).
 Keep `project.json`, its index and the `installed` folder together.
-The installer reads the inner ZIP directly. Leave it sealed.
+The installer reads the profile ZIP directly. Leave it sealed.
 For a separate project layout, the [repository example](../examples/hydrology-project.json)
 pins the same index under `downloads/` and selects `datapacks-1.2.0/`.
 

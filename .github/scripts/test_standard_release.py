@@ -58,7 +58,8 @@ class StandardReleaseTests(unittest.TestCase):
         self.assertIn(f"/download/v0.1.27/{wheel}", notes)
         self.assertIn(f"verify-asset v0.1.27 {wheel}", notes)
         self.assertIn(f"./{wheel}[gis,reports,models]", notes)
-        self.assertNotIn("verify-asset", standard.metadata("v0.1.1", SHA)[1])
+        for historical in ("v0.1.0", "v0.1.1", "v0.1.2"):
+            self.assertNotIn("verify-asset", standard.metadata(historical, SHA)[1])
 
     def test_cross_platform_receipt_order(self):
         names = [

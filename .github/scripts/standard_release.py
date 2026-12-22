@@ -173,7 +173,7 @@ def metadata(tag: str, sha: str) -> tuple[str, str]:
         "Preliminary rainfall results require engineering review."
     )
     # Preserve exact historical notes for verification and recovery of the cutover.
-    if tag not in {"v0.1.0", "v0.1.1"}:
+    if tag not in {"v0.1.0", "v0.1.1", "v0.1.2"}:
         wheel = f"pmp_toolkit-{tag[1:]}-py3-none-any.whl"
         url = f"https://github.com/{REPO}"
         notes += (

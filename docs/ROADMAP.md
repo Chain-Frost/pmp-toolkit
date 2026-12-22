@@ -30,7 +30,21 @@ See [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1). This table record
 | Future | #21 | Deferred backlog | Explicit promotion | Deferred |
 | Local | #22 | Settings and private source custody | Owner/local access | Complete — custody/admin |
 
-## Release boundaries
+## Current work and release boundaries
+
+Use [current releases](RELEASE.md#current-standard-release) and the [workflow matrix](WORKFLOW_REGRESSION.md).
+The initial programme table records the original work packages. The entries below distinguish
+supported work in this checkout from extensions that require additional evidence.
+
+| Work | Disposition |
+|---|---|
+| #97 and #98 | [Named-site screening](APPLICABILITY.md) and [historical transcription comparison](HISTORICAL.md) implemented. Nationwide tiling and automatic document extraction are outside this delivery. |
+| #71 | [Complete storms](MODEL_EXPORTS.md#automatic-gsam-pre-burst) implemented for authorised data. Public admission depends on [Datapack #29](https://github.com/Chain-Frost/hydrology-datapack/issues/29). |
+| #62 | [Equation checks pass](validation/numerical-dispositions.md). The inconsistent published example keeps the annual API experimental. |
+| #19, #54 | Retain ordinary preliminary GSAM and the three-hour GSDM automatic limit. New geographic domains require independent evidence. |
+| #9 and draft #33, #70, #99–103 | Deferred under [future work](FUTURE.md). Retain manual terrain inputs and the registered validation branches in [status](STATUS.md). |
+
+### Historical development releases
 
 The [dev4 workflow](https://github.com/Chain-Frost/pmp-toolkit/actions/runs/50571577484)
 pairs the v2 installer with [Datapack v1.2](DATAPACK.md#install-datapack-v12).
@@ -40,7 +54,7 @@ records the earlier scientific and installation scope.
 
 ## Proposed first standard release (0.1.1)
 
-Track candidate evidence against the [release readiness checklist](RELEASE_READINESS.md).
+The [first standard release](RELEASE.md#toolkit-011) passed. These were its [acceptance criteria](RELEASE_READINESS.md).
 
 - Record the exact candidate, wheel, source distribution, dependency versions
   and data pins. Check supported imports, API and CLI on Python 3.11–3.14.

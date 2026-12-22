@@ -95,6 +95,19 @@ class BatchResult:
 
     rows: tuple[FeatureResult, ...]
 
+    @property
+    def exit_code(self) -> int:
+        """Match the CLI while retaining each individual row's status."""
+        return 8 if any(row.exit_code for row in self.rows) else 0
+
+    def record(self) -> dict[str, object]:
+        """Return the versioned assess-polygon --features-csv JSON document."""
+        return {
+            "kind": "australian_rule_assessment_batch",
+            "schema_version": 1,
+            "rows": [row.record() for row in self.rows],
+        }
+
     def write_summary(self, destination: Path | str) -> None:
         """Write the same spreadsheet-safe CSV as assess-polygon --summary-csv."""
         with (

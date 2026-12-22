@@ -220,6 +220,7 @@ def _resolve(
         raise ValueError("Native averaging requires a real resolved polygon")
 
     import shapely
+    from pyproj import CRS
     from pyproj.exceptions import ProjError
     from shapely.errors import GEOSException
 
@@ -228,6 +229,15 @@ def _resolve(
     try:
         if request.methods == (Method.GSAM,) and resolved.source_geometry is not None and resolved.source_crs_wkt:
             native = reproject_polygon(resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS)
+        elif (
+            request.methods == (Method.GTSMR,)
+            and resolved.source_geometry is not None
+            and resolved.source_crs_wkt
+            and CRS.from_wkt(resolved.source_crs_wkt) == CRS.from_user_input(engine.NATIVE_GRID_CRS)
+        ):
+            # Replay the exact native TAF footprint in the spatial stage.
+            # An equal-area round trip can move vertices across grid centres.
+            native = resolved.source_geometry
         else:
             native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)
         return receipt, shapely.to_wkt(native, rounding_precision=-1)

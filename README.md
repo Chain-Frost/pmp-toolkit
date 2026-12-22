@@ -3,7 +3,7 @@
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
 [PMP Toolkit](https://github.com/Chain-Frost/pmp-toolkit/releases/latest) uses
-[Hydrology Datapack v1.2](docs/DATAPACK.md#install-datapack-v12).
+[Hydrology Datapack’s complete 1.2.0 profile](docs/DATAPACK.md#install-datapack-v12), also distributed with release v1.3.0.
 The single `complete` profile supplies 27 resources covering the PMP
 baseline, GSAM, ARR climate data and Western Australian design rainfall.
 The installer requires v2 manifests and indices. Earlier v1 packs require the
@@ -41,13 +41,22 @@ adjustment, runoff, flood AEP or flood certification.
 The [experimental annual rare rainfall API](docs/RARE_RAINFALL.md) calculates intermediate AEPs.
 ARR worked-example discrepancies remain open.
 
+For [named-site screening maps](docs/APPLICABILITY.md), use the Python GIS API.
+[Historical comparison](docs/HISTORICAL.md) accepts manually transcribed values.
+[Automatic GSAM pre-burst generation](docs/MODEL_EXPORTS.md#automatic-gsam-pre-burst)
+requires a separately authorised profile. The public complete profile alone
+cannot provide those intervals.
+
 ## Install and assess
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 [software verification and installation](docs/RELEASE.md#current-standard-release) and
 [v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions.
 Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for release status and wheel hashes.
-The [dev4 preview](docs/RELEASE.md#install-the-v2-preview-dev4) remains available separately.
+See [workflow regression examples](docs/WORKFLOW_REGRESSION.md) for the tested cases and
+[known numerical differences](docs/validation/numerical-dispositions.md) before comparing results.
+For native GDA94 GTSMR polygons with edges on grid centres, repeat older assessments
+from the original geometry. [Read the correction](docs/RELEASE_READINESS.md#native-gtsmr-polygons).
 For a real polygon, use the [source-backed assessment example](docs/CLI.md#public-profile-assessment).
 For copyable commands, a constructed GSDM polygon control, explicit GSAM
 preliminary replay and staged engineering workflow, see the

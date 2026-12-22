@@ -1,4 +1,22 @@
-# PMP Toolkit 0.1.1 readiness
+# Release readiness
+
+Use the [current installation instructions](RELEASE.md#current-standard-release),
+[workflow checks](WORKFLOW_REGRESSION.md) and [numerical review](validation/numerical-dispositions.md).
+The public data profile covers burst patterns. Automatic GSAM pre-bursts
+require separately authorised data and independent longer-duration checks.
+
+## Native GTSMR polygons
+
+The PMP8 correction preserves an EPSG:4283 source polygon when sampling
+native GTSMR grids. Earlier releases could move a boundary across a cell
+centre when projecting to equal area and back. Recheck affected assessments
+from the original source geometry and compare EPW, DAF and TAF centre counts.
+In the synthetic boundary regression the corrected count is four instead of
+three and the preliminary estimate changes from 110 to 100 mm. This example
+gives no general correction factor. Area still uses EPSG:9473. Saving a
+reprojected polygon can change its edges and cannot recover the original.
+
+## Historical 0.1.1 readiness
 
 [0.1.1 passed publication verification](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7904094948).
 For subsequent [automatic releases](RELEASE.md#automatic-standard-releases), the owner merge authorises GitHub publication after successful CI and installed acceptance.

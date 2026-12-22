@@ -3,6 +3,7 @@
 # Rasterio lacks complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import csv
 import json
 from collections.abc import Iterator
 from copy import deepcopy
@@ -13,6 +14,7 @@ from typing import Literal
 import numpy as np
 import pytest
 import rasterio
+from docx import Document
 from pyogrio.raw import read
 from pyproj import CRS, Geod
 from pyrorb.rorb_codec import parse_design_stm
@@ -57,9 +59,20 @@ from pmp_toolkit.methods.gtsmr import (
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
-from pmp_toolkit.rainfall.model_exports import render_rorb_stm, render_tuflow_csv, storm_from_spatial_depths
+from pmp_toolkit.rainfall.model_exports import (
+    ParentGrossTarget,
+    design_storm_from_spatial_depths,
+    render_rorb_stm,
+    render_tuflow_csv,
+    storm_from_spatial_depths,
+)
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
-from pmp_toolkit.reporting import candidate_report_data, envelope_run_report_data
+from pmp_toolkit.reporting import (
+    candidate_report_data,
+    envelope_run_report_data,
+    render_docx,
+    rule_assessment_report_data,
+)
 from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data, write_gtsmr_geopackage
 from pmp_toolkit.workflow import (
     CandidateOptions,
@@ -518,10 +531,10 @@ def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
     return parent, (("north", north), ("south", south))
 
 
-def _geodetic_area(top: float, bottom: float) -> float:
+def _geodetic_area(top: float, bottom: float, width: float = 0.01) -> float:
     # Independent GRS80 polygon-area check on the small synthetic rectangles.
     # Split each horizontal edge into 100 equal segments to follow parallels.
-    longitudes = [140 + i * 0.01 / 100 for i in range(101)]
+    longitudes = [140 + i * width / 100 for i in range(101)]
     area, _ = Geod(ellps="GRS80").polygon_area_perimeter(
         longitudes + list(reversed(longitudes)), [top] * 101 + [bottom] * 101
     )
@@ -694,7 +707,18 @@ def test_spatial_taf_multipart_and_hole(tmp_path: Path) -> None:
     assert hole.distribution.raw_volume_imbalance_m3 == 0
 
 
-def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("zone", "season_kind", "table", "epw"),
+    [
+        ("coastal", SeasonKind.ANNUAL, TableKind.COASTAL_ANNUAL, ANNUAL_EPW_ID),
+        ("inland", SeasonKind.ANNUAL, TableKind.INLAND_ANNUAL, ANNUAL_EPW_ID),
+        ("swwa", SeasonKind.WINTER, TableKind.SWWA_WINTER, WINTER_EPW_ID),
+    ],
+)
+def test_qualified_rule_native_gtsmr_dispatch(
+    tmp_path: Path, zone: str, season_kind: SeasonKind, table: TableKind, epw: str
+) -> None:
+    """Invented zones, tables and patterns exercise routing and mass balance only."""
     root = tmp_path / "installed"
     _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
     _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
@@ -706,17 +730,18 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     install_pack(trusted, archive, root)
     zones = Registry(root, trusted, allow_synthetic=True)
     geometry = GeometryCatchment(
-        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.004,"
+        "140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.004,140.0001 -30.0001))",
         "EPSG:4283",
     )
     resolved = resolve_catchment(geometry)
     assert resolved.geometry is not None
     west, south, east, north = resolved.geometry.bounds
-    season = Season(SeasonKind.ANNUAL)
+    season = Season(season_kind)
     rule = ZoneRule(
         Method.GTSMR,
         season,
-        "coastal",
+        zone,
         box(west - 100, south - 100, east + 100, north + 100),
         box(west - 200, south - 200, east + 200, north + 200),
         (86400,),
@@ -728,7 +753,7 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     # The GTSMR fixture's minimum area is 1 km²; this source polygon is larger.
     assert 1 < resolved.area_km2 < 100
     request = AssessmentRequest(geometry, methods=(Method.GTSMR,), seasons=(season,), durations_s=(86400,))
-    options = {(Method.GTSMR, season, "coastal"): CandidateOptions(FactorRoute.NATIVE, "invented")}
+    options = {(Method.GTSMR, season, zone): CandidateOptions(FactorRoute.NATIVE, "invented")}
     registries = RegistrySet((numeric, spatial, zones))
     run = assess_with_rules(request, registries, (rule,), qualification_reference="invented", case_options=options)
     (case,) = run.result.cases
@@ -739,14 +764,14 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     assert case.resources[0] == rule.resource
     assert {resource.resource_id for resource in case.resources} == {
         DATASET,
-        resource_id(TableKind.COASTAL_ANNUAL),
-        ANNUAL_EPW_ID,
+        resource_id(table),
+        epw,
         DAF_ID,
         TAF_ID,
     }
     ((_, candidate),) = run.candidates
     assert candidate.gtsmr is not None
-    assert candidate.options.zone == "coastal"
+    assert candidate.options.zone == zone
     assert tuple(mean.centre_count for mean in candidate.gtsmr.grid_means) == (4, 4, 4)
     assert candidate.catchment == run.catchment
     refused = assess_with_rules(
@@ -755,6 +780,74 @@ def test_qualified_rule_native_gtsmr_dispatch(tmp_path: Path) -> None:
     assert refused.result.cases[0].availability is Availability.MISSING
     assert refused.result.cases[0].calculation is CalculationStatus.BLOCKED
     assert refused.result.cases[0].depths == ()
+
+    # The invented linear table falls by 100 mm over 99 km². Both EPW ratios
+    # are 1/2, DAF × mean TAF is 1. Neither the engine nor its subarea totals
+    # supply the independent area and depth references.
+    north_area = _geodetic_area(-30.0001, -30.004, 0.0098)
+    south_area = _geodetic_area(-30.004, -30.0099, 0.0098)
+    area = north_area + south_area
+    assert resolved.area_km2 == pytest.approx(area, rel=1e-6)
+    (depth,) = case.depths
+    assert depth.adjusted_mm == pytest.approx((200 - (area - 1) * 100 / 99) / 2, rel=1e-6)
+    assert depth.preliminary_rounded_mm == 100
+    report = tmp_path / "assessment.docx"
+    report.write_bytes(render_docx(rule_assessment_report_data(run)))
+    cells = {cell.text for tab in Document(str(report)).tables for row in tab.rows for cell in row.cells}
+    assert {epw, resource_id(table), TAF_ID} <= cells
+
+    # Explicitly select the preliminary value for a gross rainfall test only.
+    parent = ParentGrossTarget(
+        zone, "historical", "synthetic 24 h", 86400, resolved.area_km2, depth.preliminary_rounded_mm
+    )
+    spatial_run = distribute_from_registry(
+        registries,
+        SelectedGrossDepth(86400, parent.gross_depth_mm, parent.depth_reference),
+        catchment_wkt=geometry.wkt,
+        subareas=(
+            ("north", box(140.0001, -30.004, 140.0099, -30.0001).wkt),
+            ("south", box(140.0001, -30.0099, 140.0099, -30.004).wkt),
+        ),
+        crs=geometry.crs,
+        normalization_reference="synthetic area closure",
+        expected_catchment_taf=candidate.gtsmr.grid_means[2],
+    )
+    # Native TAFs 1 and 1.5 imply raw depths of 80 and 120 mm.
+    scale = 100 * area / (80 * north_area + 120 * south_area)
+    expected = (80 * scale, 120 * scale)
+    gpkg = write_gtsmr_geopackage(spatial_run, tmp_path / "design.gpkg", event_reference=zone)
+    metadata, _, _, columns = read(gpkg, layer="gtsmr_subareas")
+    fields = dict(zip(metadata["fields"], columns, strict=True))
+    assert list(fields["identifier"]) == ["north", "south"]
+    assert list(fields["normalized_depth_mm"]) == pytest.approx(expected, rel=1e-6)
+
+    pattern = TemporalPattern(
+        "synthetic", "individual", 100, 86400, "invented", (0, 0.25, 0.5, 0.75, 1), (0, 0.25, 0.25, 0.75, 1)
+    )
+    storm = design_storm_from_spatial_depths(
+        parent=parent,
+        subareas=spatial_run.gross_subareas,
+        selection=SelectedPattern(Method.GTSMR, zone, season_kind, 86400, resolved.area_km2, pattern),
+        timestep_seconds=21600,
+    )
+    stm, boundary = tmp_path / "design.stm", tmp_path / "design.csv"
+    render_rorb_stm(storm, ("south", "north"), 200, title=zone).write_stm(stm)
+    render_tuflow_csv(storm, (("north", "N"), ("south", "S"))).write_csv(boundary)
+    payload = stm.read_bytes()
+    totals = tuple(map(float, parse_design_stm(payload).model.depths_mm))
+    assert totals == pytest.approx(expected[::-1], rel=1e-6)
+    lines = payload.decode().splitlines()
+    assert float(lines[2].split(",")[0]) == 6
+    weights = tuple(float(w) for w in lines[5].split(",")[:-1])
+    fractions = (0.25, 0, 0.5, 0.25)
+    assert tuple(w / sum(weights) for w in weights) == pytest.approx(fractions, rel=1e-12)
+    with boundary.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [float(r["Time_hours"]) for r in rows] == [0, 6, 12, 18, 24, 30]
+    for key, total in zip(("S", "N"), totals, strict=True):
+        assert [float(r[key]) for r in rows] == pytest.approx([0, *(f * total for f in fractions), 0], rel=1e-12)
+    volumes = [(north_area * float(r["N"]) + south_area * float(r["S"])) * 1000 for r in rows[1:5]]
+    assert volumes == pytest.approx([100_000 * area * f for f in fractions], rel=1e-6)
 
 
 @pytest.mark.parametrize("normalize", [False, True])
@@ -848,3 +941,25 @@ def test_spatial_geopackage_roundtrip(
     with pytest.raises(FileExistsError):
         write_gtsmr_geopackage(result, path, event_reference="duplicate")
     assert file_digest(path) == before
+
+
+def test_native_gtsmr_keeps_grid_centre_on_source_boundary(tmp_path: Path) -> None:
+    """A notch places the 50 mm EPW centre on the eastern edge at 140.0075°E."""
+    _, registry = install_fixture(tmp_path, tmp_path / "installed", crs="EPSG:4283")
+    geometry = GeometryCatchment(
+        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0024,"
+        "140.0075 -30.0024,140.0075 -30.0026,140.0099 -30.0026,"
+        "140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
+        "EPSG:4283",
+    )
+    request = AssessmentRequest(
+        geometry, methods=(Method.GTSMR,), seasons=(Season(SeasonKind.ANNUAL),), durations_s=(86400,)
+    )
+    run = calculate_candidate(
+        request, RegistrySet((registry,)), CandidateOptions(FactorRoute.NATIVE, "synthetic", "coastal")
+    )
+    assert run.gtsmr is not None
+    epw, daf, taf = run.gtsmr.grid_means
+    assert (epw.centre_count, daf.centre_count, taf.centre_count) == (4, 4, 4)
+    assert (epw.mean, daf.mean, taf.mean) == (60, 0.8, 1.25)
+    assert run.depths[0].preliminary_rounded_mm == 100

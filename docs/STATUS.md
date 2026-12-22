@@ -1,7 +1,12 @@
 # Current capability status
 
 This is a capability index, not a new acceptance register.
-**V2 software** — [0.1.1](RELEASE.md#toolkit-011) retains the dev4 installer and
+For installation use the [current standard release](RELEASE.md#current-standard-release).
+The [workflow matrix](WORKFLOW_REGRESSION.md) and [numerical review](validation/numerical-dispositions.md)
+describe supported cases and open differences in this checkout.
+See the [GTSMR correction](RELEASE_READINESS.md#native-gtsmr-polygons) before reusing older results.
+
+**V2 software** — the [first standard release](RELEASE.md#toolkit-011) retains the dev4 installer and
 [corrects projected coastal containment](https://github.com/Chain-Frost/pmp-toolkit/pull/88). It supports the
 [complete v1.2 profile](DATAPACK.md#install-datapack-v12), including
 transport of spatial NetCDF files. Consumers interpret the WA IFD values.

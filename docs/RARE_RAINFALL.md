@@ -1,5 +1,7 @@
 # Annual rare-to-extreme rainfall
 
+See the [numerical review and outstanding differences](validation/numerical-dispositions.md) for the equation checks and retained source discrepancies.
+
 **Experimental Python API ([#62](https://github.com/Chain-Frost/pmp-toolkit/issues/62)).**
 The equation checks pass. The published ARR example remains unresolved.
 Keep these estimates out of adopted designs, automatic PMP envelopes and flood calculations.

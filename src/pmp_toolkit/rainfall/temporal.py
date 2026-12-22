@@ -276,6 +276,17 @@ def decode_temporal(value: object) -> PatternCatalog:
     )
 
 
+def gsam_standard_area(catchment_area_km2: float, standard_area_km2: float | None = None) -> float:
+    """Apply GSAM Table 4.1, assigning exact midpoint ties to the higher standard area."""
+    area = _number(catchment_area_km2)
+    if not 1 <= area <= 40_000:
+        raise ValueError("Outside the GSAM area domain")
+    selected = min(_GSAM_AREAS, key=lambda candidate: (abs(candidate - area), -candidate))
+    if standard_area_km2 is not None and _number(standard_area_km2) != selected:
+        raise ValueError("Explicit GSAM standard area conflicts with Table 4.1")
+    return selected
+
+
 def select_pattern(
     catalog: PatternCatalog,
     *,
@@ -289,7 +300,7 @@ def select_pattern(
     """Select the nearest declared standard area, then an exact pattern identity.
 
     Geographic method applicability and adopted depth are the caller's responsibility.
-    Exact midpoint ties require an explicit engineering decision rather than silent selection.
+    GTSMR exact midpoint ties require explicit selection. GSAM follows Table 4.1.
     """
     duration = _seconds(duration_seconds)
     area = _number(catchment_area_km2)
@@ -304,28 +315,25 @@ def select_pattern(
         group = catalog.groups[0]
         standard_area = None
     else:
-        area_limit = 40_000 if catalog.method is Method.GSAM else 150_000
-        if not 1 <= area <= area_limit:
-            raise ValueError(f"Outside the {catalog.method.value.upper()} area domain")
         matches = tuple(g for g in catalog.groups if g.duration_seconds == duration and g.season == season)
         if len(matches) != 1:
             raise ValueError("Unsupported duration/season group")
         group = matches[0]
-        distance = min(abs(a - area) for a in group.standard_areas_km2)
-        nearest = tuple(a for a in group.standard_areas_km2 if abs(a - area) == distance)
         if catalog.method is Method.GSAM:
-            # Guidebook Table 4.1 assigns exact midpoints to the higher area.
-            standard_area = max(nearest)
-            if standard_area_km2 is not None and _number(standard_area_km2) != standard_area:
-                raise ValueError("Explicit GSAM standard area conflicts with Table 4.1")
-        elif standard_area_km2 is not None:
-            standard_area = _number(standard_area_km2)
-            if standard_area not in nearest:
-                raise ValueError("Explicit standard area must be a nearest area")
-        elif len(nearest) != 1:
-            raise ValueError("Equidistant standard areas require explicit selection")
+            standard_area = gsam_standard_area(area, standard_area_km2)
         else:
-            standard_area = nearest[0]
+            if not 1 <= area <= 150_000:
+                raise ValueError("Outside the GTSMR area domain")
+            distance = min(abs(a - area) for a in group.standard_areas_km2)
+            nearest = tuple(a for a in group.standard_areas_km2 if abs(a - area) == distance)
+            if standard_area_km2 is not None:
+                standard_area = _number(standard_area_km2)
+                if standard_area not in nearest:
+                    raise ValueError("Explicit standard area must be a nearest area")
+            elif len(nearest) != 1:
+                raise ValueError("Equidistant standard areas require explicit selection")
+            else:
+                standard_area = nearest[0]
     patterns = tuple(p for p in group.patterns if p.pattern_id == pattern_id and p.standard_area_km2 == standard_area)
     if len(patterns) != 1:
         raise ValueError("Pattern unavailable at selected standard area")

@@ -1643,7 +1643,7 @@ def test_example_feature_summary(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert len(valid) == 2 and all(r["adjusted_mm"] for r in valid)
 
 
-def test_session_reuse_and_batch_equivalence(tmp_path: Path) -> None:
+def test_session_reuse_and_batch_equivalence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from pmp_toolkit import AssessmentSession
     from pmp_toolkit.gis import bom_rules
     from pmp_toolkit.reporting import write_assessment
@@ -1680,6 +1680,40 @@ def test_session_reuse_and_batch_equivalence(tmp_path: Path) -> None:
         assert [row.run for row in batch.rows if row.run is not None] == runs
         assert all(not case.depths for run in runs for case in run.cases)
         batch.write_summary(tmp_path / "summary.csv")
+        cli_summary = tmp_path / "cli.csv"
+        args = [
+            "assess-polygon",
+            str(source),
+            "--config",
+            str(config),
+            "--allow-synthetic",
+            "--features-csv",
+            str(parameters),
+            "--id-field",
+            "site_id",
+            "--method",
+            "gsdm",
+            "--season",
+            "annual",
+            "--duration-s",
+            "3600",
+            "--eligibility-only",
+            "--summary-csv",
+            str(cli_summary),
+        ]
+        assert main(args) == batch.exit_code == 8
+        document = json.loads(capsys.readouterr().out)
+        assert document == batch.record()
+        assert set(document) == {"kind", "schema_version", "rows"}
+        assert document["kind"] == "australian_rule_assessment_batch" and document["schema_version"] == 1
+        assert set(document["rows"][0]) == {"line", "feature_id", "exit_code", "run"}
+        assert set(document["rows"][1]) == {"line", "feature_id", "exit_code", "status", "message"}
+        assert cli_summary.read_bytes() == (tmp_path / "summary.csv").read_bytes()
+        assert cli_summary.read_text(encoding="utf-8").splitlines()[0] == (
+            "line,feature_id,exit_code,status,area_km2,case_id,method,season,zone_id,duration_s,applicability,"
+            "case_availability,case_calculation,review,raw_depths_mm,adjusted_mm,preliminary_rounded_mm,"
+            "candidate_mm,adopted_mm,reason,diagnostics"
+        )
         with pytest.raises(FileExistsError):
             batch.write_summary(tmp_path / "summary.csv")
         runs[0].write_json(tmp_path / "result.json")

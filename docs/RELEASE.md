@@ -4,6 +4,16 @@ The [central acceptance register (#20)](https://github.com/Chain-Frost/pmp-toolk
 is authoritative. This procedure does not itself allocate a release version,
 admit data, publish a package or establish engineering fitness.
 
+## Current standard release
+
+Open the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest).
+The publisher generates the wheel link and verification and installation
+commands from the accepted version. Match the tag and SHA-256 with the
+[publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
+before installing. If the receipt is pending, wait for verification.
+Use the [complete profile](DATAPACK.md#install-datapack-v12) for data.
+The first release below predates generated installation commands.
+
 ## Toolkit 0.1.1
 
 [v0.1.1](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.1) is the first immutable standard release.
@@ -356,7 +366,7 @@ merge or include `[skip release]` in the final merge message.
 
 1. CI counts first-parent commits since the last change to `.github/release-base`
    and adds that count to the base patch number. The cutover keeps the published
-   0.1.1 intact. The next merge builds 0.1.2. Skipped or superseded commits can
+   0.1.1 intact. Skipped or superseded commits can
    leave gaps. For a new series change both the base and the project version
    together. Explicit development versions retain their separate path.
 2. In a full clean checkout, `python .github/scripts/release_publish.py stamp`

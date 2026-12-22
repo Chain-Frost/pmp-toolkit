@@ -52,6 +52,15 @@ class StandardReleaseTests(unittest.TestCase):
         self.download = self.enterContext(patch.object(standard, "download_and_verify"))
         self.enterContext(patch.object(standard, "check_tag_policy"))
 
+    def test_release_instructions_follow_the_accepted_version(self):
+        _, notes = standard.metadata("v0.1.27", SHA)
+        wheel = "pmp_toolkit-0.1.27-py3-none-any.whl"
+        self.assertIn(f"/download/v0.1.27/{wheel}", notes)
+        self.assertIn(f"verify-asset v0.1.27 {wheel}", notes)
+        self.assertIn(f"./{wheel}[gis,reports,models]", notes)
+        for historical in ("v0.1.0", "v0.1.1", "v0.1.2"):
+            self.assertNotIn("verify-asset", standard.metadata(historical, SHA)[1])
+
     def test_cross_platform_receipt_order(self):
         names = [
             "build-receipt.json",

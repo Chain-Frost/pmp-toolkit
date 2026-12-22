@@ -1,4 +1,22 @@
-# PMP Toolkit 0.1.1 readiness
+# Release readiness
+
+Use the [current installation instructions](RELEASE.md#current-standard-release),
+[workflow checks](WORKFLOW_REGRESSION.md) and [numerical review](validation/numerical-dispositions.md).
+The public data profile covers burst patterns. Automatic GSAM pre-bursts
+require separately authorised data and independent longer-duration checks.
+
+## Native GTSMR polygons
+
+The PMP8 correction preserves an EPSG:4283 source polygon when sampling
+native GTSMR grids. Earlier releases could move a boundary across a cell
+centre when projecting to equal area and back. Recheck affected assessments
+from the original source geometry and compare EPW, DAF and TAF centre counts.
+In the synthetic boundary regression the corrected count is four instead of
+three and the preliminary estimate changes from 110 to 100 mm. This example
+gives no general correction factor. Area still uses EPSG:9473. Saving a
+reprojected polygon can change its edges and cannot recover the original.
+
+## Historical 0.1.1 readiness
 
 [0.1.1 passed publication verification](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7904094948).
 For subsequent [automatic releases](RELEASE.md#automatic-standard-releases), the owner merge authorises GitHub publication after successful CI and installed acceptance.
@@ -15,4 +33,4 @@ The [release criteria](ROADMAP.md#proposed-first-standard-release-011) apply to 
 
 ## Scope limits
 
-Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence, specialist domains and pre-burst rainfall remain deferred. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.
+Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence, specialist domains and public distribution of the [GSAM pre-burst profile](MODEL_EXPORTS.md#automatic-gsam-pre-burst) remain deferred. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.

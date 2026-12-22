@@ -8,6 +8,12 @@ from math import log, log10
 
 from pmp_toolkit.rainfall.rare import AnnualRainfall, DurationAnchors, PointRainfall, estimate_rainfall
 
+TABLE_8_8_3 = (
+    (12, 140.3, 157.5, 510.0, (203.1, 263.8, 296.0, 388.7)),
+    (24, 190.4, 210.7, 630.0, (266.1, 335.7, 370.9, 467.3)),
+    (48, 268.0, 296.7, 810.0, (375.2, 470.0, 516.4, 638.2)),
+)
+
 
 def _reference_depth(first: float, second: float, pmp: float, years: int) -> float:
     """Evaluate the unique quadratic in log space via its three basis weights."""
@@ -19,17 +25,12 @@ def _reference_depth(first: float, second: float, pmp: float, years: int) -> flo
 def test_arr_book_8_table_8_8_3() -> None:
     source = "ARR 2019 Book 8 v4.2 Table 8.8.3"
     basis = AnnualRainfall("ARR worked example", 439.0, "as published", 1 / 2280000, source)
-    data = (
-        (12, 140.3, 157.5, 510.0, (203.1, 263.8, 296.0, 388.7)),
-        (24, 190.4, 210.7, 630.0, (266.1, 335.7, 370.9, 467.3)),
-        (48, 268.0, 296.7, 810.0, (375.2, 470.0, 516.4, 638.2)),
-    )
-    durations = tuple(DurationAnchors(hours, a, b, pmp, source, source) for hours, a, b, pmp, _ in data)
+    durations = tuple(DurationAnchors(hours, a, b, pmp, source, source) for hours, a, b, pmp, _ in TABLE_8_8_3)
     years = (10000, 50000, 100000, 500000)
     results = estimate_rainfall(basis, durations, tuple(1 / y for y in years))
-    assert len(results) == len(years) * len(data)
+    assert len(results) == len(years) * len(TABLE_8_8_3)
     within_print_precision: list[tuple[int, int]] = []
-    for index, (hours, a, b, pmp, published) in enumerate(data):
+    for index, (hours, a, b, pmp, published) in enumerate(TABLE_8_8_3):
         for offset, (y, printed) in enumerate(zip(years, published, strict=True)):
             result = results[index * len(years) + offset]
             assert result.anchors == durations[index]
@@ -108,7 +109,17 @@ def test_arr_arf_versions_and_mixed_endpoint_failure() -> None:
         (48, 298.7, 332.0, 810, (278.5, 308.9), (268.0, 296.7), (1.041, 1.081, 1.097, 1.135)),
     )
     years = (10000, 50000, 100000, 500000, 2280000)
-    for hours, p, q, pmp, modern, legacy, ratios in rows:
+    # Reconstructed 1:100,000 depths and the recorded endpoint failure in
+    # docs/RARE_RAINFALL.md, to half the last displayed decimal place.
+    controls = {
+        12: (298.171, 302.304, 295.997, 505.932),
+        24: (400.118, 380.516, 370.803, 580.487),
+        48: (539.847, 522.476, 516.442, 772.671),
+    }
+    mixed_residuals: list[float] = []
+    for row_data, printed in zip(rows, TABLE_8_8_3, strict=True):
+        hours, p, q, pmp, modern, legacy, ratios = row_data
+        assert (hours, *legacy, pmp) == printed[:4]
         first, old_first = _example_arfs(hours, 1000)
         second, old_second = _example_arfs(hours, 2000)
         assert abs(p * first - modern[0]) <= 0.05 and abs(q * second - modern[1]) <= 0.05
@@ -119,8 +130,59 @@ def test_arr_arf_versions_and_mixed_endpoint_failure() -> None:
         for y, result in zip(years, results, strict=True):
             expected = _reference_depth(p * first, q * second, pmp, y)
             assert result.depth_mm is not None and abs(result.depth_mm - expected) <= 1e-9
-        for result, ratio in zip(results[:-1], ratios, strict=True):
+        for result, ratio, target in zip(results[:-1], ratios, printed[-1], strict=True):
             assert result.depth_mm is not None
-            assert abs(log(result.depth_mm) / log(q * second) - ratio) <= 0.0005
+            exponent = log(result.depth_mm) / log(q * second)
+            assert abs(exponent - ratio) <= 0.0005
+            mixed_residuals.append(abs((q * old_second) ** exponent - target))
         assert results[-1].depth_mm == pmp
-        assert (q * old_second) ** (log(pmp) / log(q * second)) < pmp - 1
+        current_depth, old_depth, mixed_depth, mixed_endpoint = controls[hours]
+        current = results[2].depth_mm
+        assert current is not None and abs(current - current_depth) <= 0.0005
+        historical = _reference_depth(p * old_first, q * old_second, pmp, 100_000)
+        assert abs(historical - old_depth) <= 0.0005
+        # Mixed conventions approximate intermediate values but lose the required endpoint.
+        for depth, expected in ((current, mixed_depth), (pmp, mixed_endpoint)):
+            mixed = (q * old_second) ** (log(depth) / log(q * second))
+            assert abs(mixed - expected) <= 0.0005
+        assert mixed_endpoint < pmp - 1
+    # Preserve the recorded diagnostic. The 0.05 mm print criterion remains unchanged.
+    assert max(mixed_residuals) <= 0.119
+    assert sum(error <= 0.05 for error in mixed_residuals) == 7
+
+
+def test_arr_equations_8_3_1_to_6_directly() -> None:
+    """Independent decimal-log replay before algebraic cancellation in the API.
+
+    Hold X2 and the gap fixed. Construct X1 from each desired shape using
+    ten doublings of Y. Compare within 1e-9 mm, as for the published cases.
+    """
+    basis = AnnualRainfall("shape controls", 488.28125, "synthetic")
+    endpoint = 2_048_000
+    assert basis.pmp_aep == 1 / endpoint
+    years = (2000, 5000, 10_000, 100_000, 1_000_000, endpoint)
+    second, pmp = 100, 400
+    zd = log10(endpoint) - log10(2000)
+    for target in (0.25, 0.5, 1.0, 1.5, 2.0):
+        first = second / 4 ** (target / 10)
+        row = DurationAnchors(24, first, second, pmp, "constructed", "constructed")
+        estimates = estimate_rainfall(basis, (row,), tuple(1 / y for y in years))
+        sgc = (1 - log10(first) / log10(second)) / (log10(2000) - log10(1000))
+        sgap = (log10(pmp) / log10(second) - 1) / zd
+        for y, result in zip(years, estimates, strict=True):
+            gy = (log10(y) - log10(2000)) / zd
+            ry = 1 + zd * (sgc * gy + (sgap - sgc) * gy**2)
+            assert result.shape_ratio is not None and abs(result.shape_ratio - target) <= 1e-13
+            assert result.depth_mm is not None and abs(result.depth_mm - second**ry) <= 1e-9
+
+
+def test_arr_unit_invariance_at_singular_reference_depth() -> None:
+    """The printed RY is undefined at X2 = 1. The log-depth limit is finite."""
+    basis = AnnualRainfall("unit control", 1000, "synthetic")
+    # Equal slopes. Each doubling of the AEP denominator multiplies depth by 1.1.
+    years = (2000, 4000, 8000, 16000)
+    for scale in (1.0, 100.0):
+        row = DurationAnchors(24, scale / 1.1, scale, scale * 500 ** log(1.1, 2), "constructed", "constructed")
+        estimates = estimate_rainfall(basis, (row,), tuple(1 / y for y in years))
+        for exponent, result in enumerate(estimates):
+            assert result.depth_mm is not None and abs(result.depth_mm - scale * 1.1**exponent) <= 1e-9

@@ -3,6 +3,7 @@
 # Rasterio lacks complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import csv
 import json
 from copy import deepcopy
 from dataclasses import replace
@@ -12,6 +13,9 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 import rasterio
+from docx import Document
+from pyogrio.raw import read
+from pyrorb.rorb_codec import parse_direct_design_stm
 from rasterio.transform import Affine
 from shapely.geometry import box
 
@@ -47,7 +51,14 @@ from pmp_toolkit.methods.gsam import (
     calculate_with_native_factors,
 )
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_gsam_from_registry
-from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
+from pmp_toolkit.rainfall.model_exports import (
+    ParentGrossTarget,
+    design_storm_from_spatial_depths,
+    render_rorb_stm,
+    render_tuflow_csv,
+)
+from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern
+from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data, write_gtsmr_geopackage
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, assess_with_rules, calculate_candidate
 from scripts.synthetic_pack import make_pack, stage_synthetic
 
@@ -348,7 +359,50 @@ def test_gsam_cli_preliminary_with_pinned_config_and_report(tmp_path: Path, caps
     assert result["run"]["applicability"] == "not_assessed"
     assert result["depths"][0]["adjusted_mm"] == candidate.depths[0].adjusted_mm
     assert result["depths"][0]["preliminary_rounded_mm"] == candidate.depths[0].preliminary_rounded_mm
-    assert report.is_file()
+    cells = {cell.text for table in Document(str(report)).tables for row in table.rows for cell in row.cells}
+    assert {TAF_ID, ANNUAL_EPW_ID, AUTUMN_EPW_ID} <= cells
+
+    # The synthetic summer estimate is 400 × (60.6 / 80.8) × 1.5 = 450 mm.
+    # Autumn is 500 × (35.5 / 71) × 1.5 = 375 mm. Retain the larger for this test.
+    (depth,) = candidate.depths
+    assert depth.preliminary_rounded_mm == 450 and depth.adopted_mm is None
+    target = ParentGrossTarget(
+        "gsam", "historical", "invented", 86400, candidate.catchment.area_km2, depth.preliminary_rounded_mm
+    )
+    spatial = distribute_gsam_from_registry(
+        registries,
+        SelectedGrossDepth(86400, target.gross_depth_mm, target.depth_reference),
+        catchment_wkt=POLYGON,
+        subareas=(("parent", POLYGON),),
+        crs="EPSG:4283",
+        eligibility_reference="invented",
+        normalization_reference="invented normalization",
+        expected_catchment_taf=candidate.gsam[0].grid_means[2],
+    )
+    path = write_gtsmr_geopackage(spatial, tmp_path / "parent.gpkg", event_reference=target.event_id)
+    metadata, _, _, columns = read(path, layer="gtsmr_subareas")
+    fields = dict(zip(metadata["fields"], columns, strict=True))
+    assert list(fields["identifier"]) == ["parent"]
+    assert list(fields["normalized_depth_mm"]) == pytest.approx([450], rel=1e-12)
+
+    times = tuple(i / 8 for i in range(9))
+    pattern = TemporalPattern("avm", "avm", 100, 86400, "synthetic", times, (0, 0, 0.25, 0.5, 0.5, 0.5, 0.75, 1, 1))
+    storm = design_storm_from_spatial_depths(
+        parent=target,
+        subareas=spatial.gross_subareas,
+        selection=SelectedPattern(Method.GSAM, "coastal", SeasonKind.ANNUAL, 86400, target.area_km2, pattern),
+        timestep_seconds=10800,
+    )
+    stm, csv_path = tmp_path / "control.stm", tmp_path / "control.csv"
+    render_rorb_stm(storm, ("parent",), 200, title="GSAM").write_stm(stm)
+    render_tuflow_csv(storm, (("parent", "Rain"),)).write_csv(csv_path)
+    expected = (0, 112.5, 112.5, 0, 0, 112.5, 112.5, 0)
+    direct = parse_direct_design_stm(stm.read_bytes()).model
+    assert tuple(map(float, direct.interval_depths_mm)) == expected
+    with csv_path.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert tuple(float(row["Time_hours"]) for row in rows) == tuple(range(0, 25, 3))
+    assert tuple(float(row["Rain"]) for row in rows) == (0, *expected)
 
 
 def test_gsam_spatial_parent_bound_and_eligibility(tmp_path: Path) -> None:

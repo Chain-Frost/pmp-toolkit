@@ -176,3 +176,84 @@ these synthetic tests. Owner-local verification must bind the held edition,
 actual attributes, overlap/precedence, blank record interpretation, coverage,
 seasonal and distance convention, and representative catchments before
 qualifying an actual record. Issue #20 retains scientific acceptance.
+
+## Named-site screening maps
+
+Use the optional GIS dependencies and an installed, verified profile containing
+the national rules and both vector layers. This example uses the project file
+from the [installation guide](DATAPACK.md#install-datapack-v12) and illustrative
+coordinates in Western Australia and Queensland. Run it offline from the
+directory containing your configured project file.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.core.models import Footprint, Method, Season, SeasonKind
+from pmp_toolkit.data.config import read_project_config
+from pmp_toolkit.gis.screening import ScreeningSite, write_screening_map
+
+registries = read_project_config(Path("project.json")).open_registries()
+sites = (
+    ScreeningSite("Perth", 115.86, -31.95),
+    ScreeningSite("Brisbane", 153.025, -27.47),
+    ScreeningSite("WA-interior", 124.0, -28.0),
+    ScreeningSite("Offshore", 115.0, -31.95),
+    ScreeningSite("Reserved", 114.0, -20.0, sampled=False),
+)
+annual = write_screening_map(
+    Path("annual"),
+    registries,
+    sites,
+    crs="EPSG:7844",
+    area_km2=100.0,
+    footprint=Footprint.POINT_SAMPLE,
+    season=Season(SeasonKind.ANNUAL),
+    durations_s=(10800, 86400),
+)
+winter = write_screening_map(
+    Path("winter"),
+    registries,
+    sites,
+    crs="EPSG:7844",
+    area_km2=100.0,
+    footprint=Footprint.POINT_SAMPLE,
+    season=Season(SeasonKind.WINTER),
+    durations_s=(86400,),
+    methods=(Method.GTSMR,),
+)
+```
+
+Open `screening.qgs` in each new folder. Keep the GeoPackage beside the project.
+Each layer filters one method, zone, season, duration in seconds, area and
+footprint. Toggle layers individually to compare coincident observations.
+The built-in QGIS legend describes the reason for each result. Inspect the
+attributes or `screening.csv` to see every simultaneous candidate. Space
+between named points has no inferred coverage.
+
+- For spreadsheet safety, the CSV prefixes labels starting with an
+  apostrophe, `=`, `+`, `-` or `@` with one apostrophe. Use the GeoPackage,
+  JSON or Python results for original site IDs, including leading zeros.
+- Supply x then y, using one supported CRS per run. All site IDs must be unique
+  within and across partitions. Coordinates must fall inside the supported
+  Australian working rectangle even for unsampled sites. A valid point outside
+  source coverage retains that uncertainty. Invalid coordinates, missing packs
+  or failed verification abort the bundle. Use a new output directory.
+- Point samples retain the existing near-boundary and coverage reasons.
+  `Footprint.CIRCLE` supplies approximate overlap and coverage fractions at
+  the stated positive area. Its marker shows the representative coordinate.
+  Inspect the fractions separately. The circle remains an approximation even
+  at full overlap. No nearest-zone substitution, terrain inference or area
+  interpolation between sites is performed.
+- `sampled=False` reserves a named location. Its rows carry `unsampled`
+  independently of an unavailable duration, absent rule or exclusion.
+  Combine named-site batches by sorting on `site_id` and `scenario_id`
+  with the same verified profile and parameters. This operation has no grid,
+  cell spacing or inferred origin.
+- `screening.json` records input coordinates, sampling assumptions, rule
+  qualification and resource hashes. The output CRS is EPSG:9473.
+  Only zones present in the qualified rules can appear by name. In particular,
+  an absent Inland GSAM rule or a WA coverage gap cannot qualify Inland GSAM.
+  A missing long-duration GSDM rule stays unassessed.
+- The outputs are for screening only. No polygon eligibility, adopted depth,
+  PMP estimate or flood result follows from them. Review source permissions
+  before sharing derived maps. No national layer is bundled.

@@ -10,9 +10,9 @@ recommendations.
 
 ## 1. Select data once
 
-Install the [verified Toolkit wheel](RELEASE.md#toolkit-011) with `gis,reports`
+Install the [verified Toolkit wheel](RELEASE.md#current-standard-release) with `gis,reports`
 (and `models` for exports). Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12)
-and run these examples from the extracted `datapack/toolkit` folder.
+and run these examples from the `datapack/toolkit` folder.
 The supplied `project.json` selects the same `complete` profile for GSDM,
 GTSMR and ordinary GSAM. Keep all paths relative to this folder.
 No source checkout or original reference files are needed.
@@ -445,9 +445,14 @@ def partition_storm(
         )
         for identifier in ("north", "south")
     )
+    candidate = dict(long_run.candidates)[case_id].gtsmr
+    if candidate is None or len(candidate.grid_means) != 3:
+        raise ValueError("Select a native GTSMR assessment with EPW, DAF and TAF receipts")
+    _, _, parent_taf = candidate.grid_means
     distribution = distribute_from_registry(
         registries,
         selected,
+        expected_catchment_taf=parent_taf,
         catchment_wkt=native_wkt(parent),
         subareas=tuple((identifier, native_wkt(child)) for identifier, child in children),
         crs="EPSG:4283",

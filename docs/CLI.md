@@ -141,6 +141,16 @@ feature_id
 pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field site_id --features-csv sites.csv --method gsdm --season annual --duration-s 3600 --eligibility-only
 ```
 
+In Python, `AssessmentSession.assess_batch` returns a `BatchResult`.
+Use `batch.record()` for the same JSON object as the CLI and `batch.exit_code`
+for its aggregate process status. The v1 document contains `kind`
+(`australian_rule_assessment_batch`), `schema_version` (1) and ordered `rows`.
+Each row carries `line`, `feature_id`, `exit_code` and either `run` or an error
+with `status` and `message`. Coverage failures can also include `coverage`.
+A batch status of 8 means at least one row has a nonzero code. Inspect
+each row before using its result. This document differs from the single
+[assessment result envelope](COMMON_CONTRACTS.md#wire-schema).
+
 Add `--summary-csv summary.csv` to write a new UTF-8 file alongside
 the full JSON on stdout. This option requires `--features-csv`. An existing
 file is never overwritten. Choose a different file for stdout redirection.

@@ -30,6 +30,9 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/complete_storm.py",
+    "rainfall/consistency.py",
+    "rainfall/design.py",
+    "rainfall/gsam_preburst.py",
     "rainfall/_gross.py",
     "rainfall/temporal.py",
     "rainfall/climate.py",
@@ -43,6 +46,7 @@ PACKAGE_FILES = {
     "core/models.py",
     "core/codec.py",
     "reporting.py",
+    "historical.py",
     "climate_reporting.py",
     "model_reporting.py",
     "plotting.py",
@@ -56,6 +60,7 @@ PACKAGE_FILES = {
     "gis/batch.py",
     "gis/applicability.py",
     "gis/bom_rules.py",
+    "gis/screening.py",
     "data/__init__.py",
     "data/contract.py",
     "data/installer.py",
@@ -125,6 +130,7 @@ def main() -> None:
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "
                 "assert result_from_json(result_to_json(result)) == result; "
+                "from pmp_toolkit.historical import HISTORY_HEADER; assert HISTORY_HEADER[0] == 'schema'; "
                 "from pmp_toolkit.reporting import assessment_report_data, candidate_report_data; "
                 "assert callable(candidate_report_data); "
                 "from pmp_toolkit.plotting import depth_duration_figure; "
@@ -168,6 +174,11 @@ def main() -> None:
                 "complete = compose_complete_storm(preburst=pre, burst=burst, dry_gap_seconds=300, "
                 "applicability_reference='synthetic'); "
                 "assert complete.gross_storm.total_volume_m3 == 12000 and complete.burst_start_seconds == 600; "
+                "from pmp_toolkit.rainfall.design import generate_design_storm; "
+                "from pmp_toolkit.rainfall.consistency import check_storm_consistency; "
+                "limit = replace(target, duration_seconds=900, gross_depth_mm=7); "
+                "checked = check_storm_consistency(complete, limits=(limit,), required_durations_seconds=(900,), "
+                "basis_reference='synthetic'); assert checked.require_pass() == complete.gross_storm; "
                 "from pmp_toolkit.model_reporting import model_export_report_data; "
                 "model_report = model_export_report_data(storm); "
                 "assert model_report.storm is storm and model_report.intervals_csv == storm.to_csv(); "

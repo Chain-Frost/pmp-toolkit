@@ -351,6 +351,51 @@ Do not normalise to 100%. The burst begins immediately afterwards and ends
 57 h from the start of the complete storm.
 
 This API checks the supplied clock and arithmetic. It performs no lookup or
-authentication of the percentages. Automatic data selection is tracked in
+authentication of the percentages. Separate profile preparation is tracked in
 [Hydrology Datapack #29](https://github.com/Chain-Frost/hydrology-datapack/issues/29).
 Keep the original input record and the returned component receipts.
+
+### Automatic GSAM pre-burst
+
+Use `pmp_toolkit.rainfall.design.generate_design_storm` with a `StormRequest`,
+installed burst registries and an explicit `event_id`. Keep the eligibility
+record described above. The returned `run` preserves the original temporal
+selection and `burst` preserves its physical rainfall. Optional `subareas`
+must conserve the independently chosen parent area and volume.
+
+| Mode | Additional inputs |
+| --- | --- |
+| `burst_only` (default) | None |
+| `complete_storm` | Separate `preburst_registries`, explicit `spatial_basis` of `uniform` or `burst`, and `basis_reference` |
+| `custom_preburst` | A separately checked `custom_preburst` gross event, optional integer `dry_gap_seconds` and a `basis_reference` covering both applicability and comparison |
+
+Automatic generation requires an authorised, verified v2 `bom-gsam-preburst`
+profile from [Datapack #30](https://github.com/Chain-Frost/hydrology-datapack/pull/30).
+The public v1.2 bundle provides the burst AVM only. Use separate installed roots
+and trusted index pins. The [offline example](../examples/gsam_complete_storm.py)
+requires the models extra and two installed profiles.
+
+```sh
+python examples/gsam_complete_storm.py --burst ROOT INDEX SHA256 --preburst PRE_ROOT PRE_INDEX PRE_SHA256
+```
+
+The example uses hypothetical depths. Replace them with independently
+established site values for an assessment. The workbook's leading zero marks
+the origin. Each subsequent row contributes one three-hour interval.
+The receipt preserves the source locator, hashes and cumulative rounding
+differences. No ARF or loss is applied. Review initial losses and catchment
+wetness before routing to avoid counting antecedent wetting twice.
+
+For both complete modes supply independent `limits` and any additional
+`required_durations_seconds`. Inspect `result.consistency` and its `storm`
+components. Use `result.for_export()` for the checked gross input to either
+adapter. Existing lower-level writers accept arbitrary gross storms and do
+not perform these checks. See [comparison rules](STORM_CONSISTENCY.md).
+
+The automatic rule includes every standard longer GSAM duration fully
+covered by the event. Coastal 24 h requires 36 and 48 h, Inland 24 h requires
+36 h, and both 36 h bursts require 48 h. For 48, 72 and 96 h bursts there
+is no longer standard window inside the record. Export stays on hold unless
+a separately justified longer comparison fits. A missing limit, incomplete
+window or empty check set cannot establish consistency. The Toolkit never
+extends the record with assumed dry weather or invents an intermediate PMP.

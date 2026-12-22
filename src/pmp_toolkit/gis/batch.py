@@ -192,7 +192,7 @@ _SUMMARY_FIELDS = (
 )
 
 
-def _spreadsheet_text(value: object) -> object:
+def spreadsheet_text(value: object) -> object:
     """Keep formula-like input inert when a spreadsheet opens the summary."""
     if isinstance(value, str) and value.lstrip().startswith(("'", "=", "+", "-", "@")):
         return "'" + value
@@ -210,16 +210,16 @@ class FeatureSummary:
         self.writer.writerow(
             dict(
                 line=line,
-                feature_id=_spreadsheet_text(identifier),
+                feature_id=spreadsheet_text(identifier),
                 exit_code=code,
                 status=status,
-                reason=_spreadsheet_text(message),
+                reason=spreadsheet_text(message),
             )
         )
 
     def assessment(self, line: int, identifier: str, code: int, run: RuleAssessmentRun) -> None:
         common: dict[str, object] = dict(
-            line=line, feature_id=_spreadsheet_text(identifier), exit_code=code, status="assessed"
+            line=line, feature_id=spreadsheet_text(identifier), exit_code=code, status="assessed"
         )
         for case in run.result.cases:
             decisions = [
@@ -236,7 +236,7 @@ class FeatureSummary:
                         "case_id": case.case_id,
                         "method": case.method.value,
                         "season": case.season.kind.value,
-                        "zone_id": _spreadsheet_text(case.zone_id),
+                        "zone_id": spreadsheet_text(case.zone_id),
                         "duration_s": decision.duration_s if decision else None,
                         "applicability": (decision.applicability if decision else case.applicability).value,
                         "case_availability": case.availability.value,
@@ -249,7 +249,7 @@ class FeatureSummary:
                         "preliminary_rounded_mm": depth.preliminary_rounded_mm if depth else None,
                         "candidate_mm": depth.candidate_mm if depth else None,
                         "adopted_mm": depth.adopted_mm if depth else None,
-                        "reason": _spreadsheet_text(decision.reason) if decision else None,
-                        "diagnostics": _spreadsheet_text(diagnostics),
+                        "reason": spreadsheet_text(decision.reason) if decision else None,
+                        "diagnostics": spreadsheet_text(diagnostics),
                     }
                 )

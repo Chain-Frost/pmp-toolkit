@@ -469,10 +469,8 @@ def _assess_features(args: _Arguments, path: Path) -> int:
     )
     if args.summary_csv is not None:
         batch.write_summary(args.summary_csv)
-    _print_json(
-        {"kind": "australian_rule_assessment_batch", "schema_version": 1, "rows": [row.record() for row in batch.rows]}
-    )
-    return 8 if any(row.exit_code for row in batch.rows) else 0
+    _print_json(batch.record())
+    return batch.exit_code
 
 
 def _dimensions(

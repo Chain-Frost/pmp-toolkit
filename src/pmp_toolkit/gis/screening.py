@@ -15,6 +15,7 @@ from pyogrio.raw import write
 from pmp_toolkit.core.models import Footprint, ManualCatchment, Method, PointAreaCatchment, Season
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.gis.applicability import ApplicabilityDecision, evaluate_candidates
+from pmp_toolkit.gis.batch import spreadsheet_text
 from pmp_toolkit.gis.bom_rules import load_australian_rules
 from pmp_toolkit.gis.catchments import AREA_CRS, resolve_catchment, resolve_point_area
 
@@ -143,7 +144,8 @@ def _write_outputs(
     with (folder / "screening.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=names)
         writer.writeheader()
-        writer.writerows(records)
+        for record in records:
+            writer.writerow({key: spreadsheet_text(value) for key, value in record.items()})
     columns = [
         np.array(
             [record[name] for record in records],

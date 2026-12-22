@@ -43,6 +43,23 @@ def test_named_screening_reopens_and_agrees_with_individual_decisions(tmp_path: 
             durations_s=(86400,),
         )
 
+    labels = ("=1+2", "+site", "-west", "@east", "'=literal", "001")
+    labelled = screen("labels", tuple(ScreeningSite(label, 140.4, -31) for label in labels))
+    folder = tmp_path / "labels"
+    with (folder / "screening.csv").open(encoding="utf-8", newline="") as stream:
+        assert {row["site_id"] for row in csv.DictReader(stream)} == {
+            "'=1+2",
+            "'+site",
+            "'-west",
+            "'@east",
+            "''=literal",
+            "001",
+        }
+    metadata, _, _, attributes = read(folder / "screening.gpkg")
+    assert set(dict(zip(metadata["fields"], attributes, strict=True))["site_id"]) == set(labels)
+    provenance = json.loads((folder / "screening.json").read_text(encoding="utf-8"))
+    assert {site["site_id"] for site in provenance["sites"]} == {r.site_id for r in labelled} == set(labels)
+
     rows = screen("all", SITES)
     tiles = screen("first", SITES[:3]) + screen("second", SITES[3:-1]) + screen("held", SITES[-1:])
     assert tuple(sorted(tiles, key=lambda row: (row.site_id, row.scenario_id))) == rows

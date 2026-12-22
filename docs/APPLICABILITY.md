@@ -230,6 +230,9 @@ The built-in QGIS legend describes the reason for each result. Inspect the
 attributes or `screening.csv` to see every simultaneous candidate. Space
 between named points has no inferred coverage.
 
+- For spreadsheet safety, the CSV prefixes labels starting with an
+  apostrophe, `=`, `+`, `-` or `@` with one apostrophe. Use the GeoPackage,
+  JSON or Python results for original site IDs, including leading zeros.
 - Supply x then y, using one supported CRS per run. All site IDs must be unique
   within and across partitions. Coordinates must fall inside the supported
   Australian working rectangle even for unsampled sites. A valid point outside

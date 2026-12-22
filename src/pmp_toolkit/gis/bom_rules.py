@@ -40,6 +40,7 @@ from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
 from pmp_toolkit.gis.applicability import ZoneRule, region_within_coverage
 from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, apply_transform, to_area_polygon, validate_polygon
+from pmp_toolkit.gis.vector import VectorBatch
 from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRun, assess_with_rules
@@ -803,8 +804,12 @@ def prepare_australian_assessment(
     case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None = None,
     default_options: CandidateOptions | None = None,
     base: Path = Path("."),
+    vector_batch: VectorBatch | None = None,
 ) -> Callable[[AssessmentRequest], RuleAssessmentRun]:
-    """Bind one verified rule set to a fixed duration selection for independent requests."""
+    """Bind one verified rule set to a fixed duration selection for independent requests.
+
+    When sharing a vector batch, call its verify() after the last row and before publishing results.
+    """
     if case_options is not None and default_options is not None:
         raise ValueError("Choose explicit case options or one default factor route")
     if default_options is not None and default_options.zone is not None:
@@ -838,8 +843,9 @@ def prepare_australian_assessment(
                 qualification_reference=reference,
                 absent_zone_availability={(method, season): availability for method in methods for season in seasons},
                 base=base,
+                vector_batch=vector_batch,
             )
-        return _assess_loaded(request, registries, loaded, case_options, default_options, base)
+        return _assess_loaded(request, registries, loaded, case_options, default_options, base, vector_batch)
 
     return assess
 
@@ -851,6 +857,7 @@ def _assess_loaded(
     case_options: Mapping[tuple[Method, Season, str], CandidateOptions] | None,
     default_options: CandidateOptions | None,
     base: Path,
+    vector_batch: VectorBatch | None,
 ) -> RuleAssessmentRun:
     methods, seasons = request.methods, request.seasons
     assert methods is not None and seasons is not None
@@ -877,6 +884,7 @@ def _assess_loaded(
         case_options=options,
         base=base,
         automatic_gsdm_limit=True,
+        vector_batch=vector_batch,
     )
     # GSDM also uses method-zone coverage; all assessed cases retain the
     # installed qualification resource if that route was selected.

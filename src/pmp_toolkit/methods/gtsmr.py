@@ -7,6 +7,8 @@ from math import isfinite, log10
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference, SeasonKind
+from pmp_toolkit.core.validation import require_instance as _instance
+from pmp_toolkit.core.validation import require_items as _items
 from pmp_toolkit.data.raster import NativePointMean, native_point_mean
 from pmp_toolkit.data.registry import RegistrySet
 
@@ -78,18 +80,6 @@ def _text(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be nonblank text")
     return value
-
-
-def _instance(value: object, expected: type[object], name: str) -> None:
-    if type(value) is not expected:
-        raise ValueError(f"{name} must be a {expected.__name__}")
-
-
-def _items(value: object, expected: type[object], name: str) -> None:
-    if not isinstance(value, tuple):
-        raise ValueError(f"{name} must be an immutable tuple")
-    for item in cast(tuple[object, ...], value):
-        _instance(item, expected, name)
 
 
 def _object(value: object, fields: set[str]) -> dict[str, object]:

@@ -7,12 +7,10 @@ from collections.abc import Sequence
 from dataclasses import asdict, replace
 from hashlib import sha256
 from importlib.metadata import version
-from io import StringIO
-from math import isfinite
 from pathlib import Path
-from typing import cast
 
-from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json, result_to_json
+from pmp_toolkit._publication import staged_output
+from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -28,16 +26,13 @@ from pmp_toolkit.core.models import (
 from pmp_toolkit.data.config import ProjectConfig, data_root, pack_reference, read_project_config
 from pmp_toolkit.data.contract import (
     AmbiguousResource,
-    IncompatibleResource,
     MissingResource,
-    NotAdmitted,
     PackError,
     TrustedIndex,
     read_json,
     read_limited,
 )
 from pmp_toolkit.data.installer import install_pack
-from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.methods.gsam import AreaInterpolation
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
@@ -52,6 +47,9 @@ from pmp_toolkit.rainfall.climate import (
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, SSPS, load_projections, load_rates
+from pmp_toolkit.reporting import report_json_record as _json_record
+from pmp_toolkit.reporting import write_assessment
+from pmp_toolkit.session import AssessmentSession, FeatureTable, assessment_status, error_record, error_status
 from pmp_toolkit.workflow import (
     CandidateOptions,
     CandidateRun,
@@ -63,7 +61,6 @@ from pmp_toolkit.workflow import (
     calculate_candidate,
     fit_candidate_envelope,
     generate_storm,
-    polygon_overrides,
 )
 
 _MAX_INPUT = 4 * 1024**2
@@ -289,18 +286,6 @@ def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> 
     )
 
 
-def _json_record(value: object) -> object:
-    """Preserve nonfinite raster NoData sentinels as explicit strings, not invalid JSON."""
-    if isinstance(value, dict):
-        return {
-            key: str(item) if key == "nodata" and isinstance(item, float) and not isfinite(item) else _json_record(item)
-            for key, item in cast(dict[str, object], value).items()
-        }
-    if isinstance(value, (list, tuple)):
-        return [_json_record(item) for item in cast(list[object] | tuple[object, ...], value)]
-    return value
-
-
 def _candidate_record(run: CandidateRun) -> dict[str, object]:
     return {
         "kind": "preliminary_candidate",
@@ -322,8 +307,8 @@ def _calculate(args: _Arguments) -> int:
             document = render_docx(candidate_report_data(run))
         except RuntimeError as error:
             raise ValueError(str(error)) from error
-        with args.report_docx.expanduser().open("xb") as output:
-            output.write(document)
+        with staged_output(args.report_docx.expanduser()) as output:
+            output.write_bytes(document)
     _print_json(_candidate_record(run))
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
 
@@ -342,42 +327,8 @@ def _emit_assessment(
     result_json: Path | None,
     run_json: Path | None = None,
 ) -> int:
-    record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": _json_record(asdict(run))}
-    if run_json is not None:
-        run_json = run_json.expanduser()
-        if run_json.suffix.lower() != ".json":
-            raise ValueError("Full assessment destination must have a .json suffix")
-        if result_json is not None and run_json.resolve() == result_json.expanduser().resolve():
-            raise ValueError("Full assessment and scenario result require separate files")
-        if run_json.exists():
-            raise FileExistsError(run_json)
-    if report_docx is not None:
-        from pmp_toolkit.reporting import render_docx, rule_assessment_report_data
-
-        if report_docx.suffix.lower() != ".docx":
-            raise ValueError("Assessment report destination must have a .docx suffix")
-        try:
-            document = render_docx(rule_assessment_report_data(run))
-        except RuntimeError as error:
-            raise ValueError(str(error)) from error
-        with report_docx.expanduser().open("xb") as output:
-            output.write(document)
-    if result_json is not None:
-        if result_json.suffix.lower() != ".json":
-            raise ValueError("Canonical assessment destination must have a .json suffix")
-        with result_json.expanduser().open("x", encoding="utf-8") as output:
-            output.write(result_to_json(run.result))
-    if run_json is not None:
-        with run_json.open("x", encoding="utf-8") as output:
-            json.dump(record, output, sort_keys=True, indent=2, allow_nan=False)
-    _print_json(record)
-    return _assessment_status(run, calculate=calculate)
-
-
-def _assessment_status(run: RuleAssessmentRun, *, calculate: bool) -> int:
-    applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
-    complete = not calculate or all(case.calculation is CalculationStatus.COMPUTED for case in applicable)
-    return 0 if applicable and complete else 8
+    _print_json(write_assessment(run, report_docx=report_docx, result_json=result_json, run_json=run_json))
+    return assessment_status(run, calculate=calculate)
 
 
 def _wa_transition_requested(args: _Arguments) -> bool:
@@ -484,7 +435,6 @@ def _assess(args: _Arguments) -> int:
 
 def _assess_features(args: _Arguments, path: Path) -> int:
     """Reuse a single national rule selection without merging independent polygons."""
-    from pmp_toolkit.gis.batch import FeatureSummary, read_feature_batch
 
     if not args.id_field:
         raise ValueError("--features-csv requires --id-field")
@@ -500,76 +450,39 @@ def _assess_features(args: _Arguments, path: Path) -> int:
         for value in (args.mean_elevation_m, args.eaf, args.smooth_fraction, args.rough_fraction, args.input_evidence)
     ):
         raise ValueError("Supply GSDM factors and input evidence per row in --features-csv")
-    features = read_feature_batch(StringIO(_input_bytes(path.expanduser()).decode("utf-8-sig"), newline=""))
-    vector = VectorCatchment(str(args.polygon.expanduser().absolute()), args.layer, args.id_field)
-    template = AssessmentRequest(
-        vector,
-        methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
-        seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
-        durations_s=tuple(args.selected_durations or ()) or None,
-    )
-    evidence = args.assessment_area_evidence
-    options = None if evidence is None else CandidateOptions(FactorRoute.NATIVE, evidence)
-    try:
-        from pmp_toolkit.gis.bom_rules import prepare_australian_assessment
-    except ImportError as error:
-        raise PackError("Install pmp-toolkit[gis] to assess independent features") from error
-    assess = prepare_australian_assessment(
+    table = FeatureTable(path)
+    session = AssessmentSession(
         _open_registries(args),
-        _qualification_bytes(args),
+        qualification_bytes=_qualification_bytes(args),
         expected_sha256=args.qualification_sha256,
-        durations_s=template.durations_s,
-        default_options=options,
     )
-    rows: list[dict[str, object]] = []
-    failures = False
-    buffer = StringIO(newline="")
-    summary = FeatureSummary(buffer) if args.summary_csv is not None else None
-    for number, fields in features:
-        identifier = fields["feature_id"]
-        row: dict[str, object] = {"line": number, "feature_id": identifier}
-        try:
-            if fields.get("mean_elevation_m") and fields.get("eaf"):
-                raise ValueError("Supply mean_elevation_m or eaf, not both")
-            overrides = polygon_overrides(
-                area_evidence=evidence,
-                mean_elevation_m=_optional_number(fields, "mean_elevation_m"),
-                eaf=_optional_number(fields, "eaf"),
-                smooth_fraction=_optional_number(fields, "smooth_fraction"),
-                rough_fraction=_optional_number(fields, "rough_fraction"),
-                input_evidence=fields.get("input_evidence") or None,
-            )
-            if fields.get("input_evidence") and not overrides:
-                raise ValueError("Input evidence requires an explicit GSDM factor")
-            request = replace(template, catchment=replace(vector, feature_ids=(identifier,)), overrides=overrides)
-            run = assess(request)
-            code = _assessment_status(run, calculate=options is not None)
-            row["run"] = _json_record(asdict(run))
-            if summary is not None:
-                summary.assessment(number, identifier, code, run)
-        except (ValueError, OSError, RecursionError) as error:
-            code, status = _error_status(error)
-            row.update(_error_record(status, error))
-            if summary is not None:
-                summary.error(number, identifier, code, status, str(error))
-        row["exit_code"] = code
-        failures |= code != 0
-        rows.append(row)
+    methods, seasons, durations = _dimensions(args)
+    batch = session.assess_batch(
+        args.polygon,
+        parameters=table,
+        id_field=args.id_field,
+        layer=args.layer,
+        methods=methods,
+        seasons=seasons,
+        durations_s=durations,
+        area_evidence=args.assessment_area_evidence,
+    )
     if args.summary_csv is not None:
-        with args.summary_csv.expanduser().open("x", encoding="utf-8", newline="") as stream:
-            stream.write(buffer.getvalue())
-    _print_json({"kind": "australian_rule_assessment_batch", "schema_version": 1, "rows": rows})
-    return 8 if failures else 0
+        batch.write_summary(args.summary_csv)
+    _print_json(
+        {"kind": "australian_rule_assessment_batch", "schema_version": 1, "rows": [row.record() for row in batch.rows]}
+    )
+    return 8 if any(row.exit_code for row in batch.rows) else 0
 
 
-def _optional_number(fields: dict[str, str], name: str) -> float | None:
-    value = fields.get(name)
-    if not value:
-        return None
-    try:
-        return float(value)
-    except ValueError as error:
-        raise ValueError(f"Invalid numeric value for {name}") from error
+def _dimensions(
+    args: _Arguments,
+) -> tuple[tuple[Method, ...] | None, tuple[Season, ...] | None, tuple[int, ...] | None]:
+    return (
+        tuple(Method(value) for value in args.selected_methods or ()) or None,
+        tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
+        tuple(args.selected_durations or ()) or None,
+    )
 
 
 def _assess_polygon(args: _Arguments) -> int:
@@ -577,6 +490,7 @@ def _assess_polygon(args: _Arguments) -> int:
         return _assess_features(args, args.features_csv)
     if args.summary_csv is not None:
         raise ValueError("--summary-csv requires --features-csv")
+    methods, seasons, durations = _dimensions(args)
     if _wa_transition_requested(args):
         if any(
             value is not None
@@ -593,9 +507,9 @@ def _assess_polygon(args: _Arguments) -> int:
             VectorCatchment(
                 str(args.polygon.expanduser().absolute()), args.layer, args.id_field, tuple(args.feature_ids or ())
             ),
-            methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
-            seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
-            durations_s=tuple(args.selected_durations or ()) or None,
+            methods=methods,
+            seasons=seasons,
+            durations_s=durations,
         )
         options = (
             None
@@ -615,9 +529,9 @@ def _assess_polygon(args: _Arguments) -> int:
         layer=args.layer,
         id_field=args.id_field,
         feature_ids=tuple(args.feature_ids or ()),
-        methods=tuple(Method(value) for value in args.selected_methods or ()) or None,
-        seasons=tuple(Season(SeasonKind(value)) for value in args.selected_seasons or ()) or None,
-        durations_s=tuple(args.selected_durations or ()) or None,
+        methods=methods,
+        seasons=seasons,
+        durations_s=durations,
         mean_elevation_m=args.mean_elevation_m,
         eaf=args.eaf,
         smooth_fraction=args.smooth_fraction,
@@ -650,8 +564,8 @@ def _batch(args: _Arguments) -> int:
             rows.append({"line": number, "candidate": _candidate_record(run)})
             failures |= run.calculation is not CalculationStatus.COMPUTED
         except (ValueError, OSError, RecursionError) as error:
-            code, status = _error_status(error)
-            rows.append({"line": number, "exit_code": code, **_error_record(status, error)})
+            code, status = error_status(error)
+            rows.append({"line": number, "exit_code": code, **error_record(status, error)})
             failures = True
     _print_json({"kind": "preliminary_candidate_batch", "schema_version": 1, "rows": rows})
     return 8 if failures else 0
@@ -954,35 +868,8 @@ def _parser() -> ArgumentParser:
     return parser
 
 
-def _error_status(error: Exception) -> tuple[int, str]:
-    if isinstance(error, MissingResource):
-        return 3, "missing"
-    if isinstance(error, IncompatibleResource):
-        return 4, "incompatible"
-    if isinstance(error, AmbiguousResource):
-        return 5, "ambiguous"
-    if isinstance(error, NotAdmitted):
-        return 6, "not_admitted"
-    if isinstance(error, (PackError, OSError)):
-        return 7, "data_error"
-    return 2, "invalid_input"
-
-
-def _error_record(status: str, error: Exception) -> dict[str, object]:
-    record: dict[str, object] = {"status": status, "message": str(error)}
-    if isinstance(error, RasterCoverageError):
-        record["coverage"] = {
-            "status": "unavailable",
-            "centre_count": error.centre_count,
-            "valid_count": error.valid_count,
-            "nodata_count": error.nodata_count,
-            "invalid_count": error.invalid_count,
-        }
-    return record
-
-
 def _error(code: int, status: str, error: Exception) -> int:
-    print(json.dumps(_error_record(status, error), sort_keys=True), file=sys.stderr)
+    print(json.dumps(error_record(status, error), sort_keys=True), file=sys.stderr)
     return code
 
 
@@ -1013,6 +900,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             parser.print_help()
     except (ValueError, OSError, RecursionError) as error:
-        code, status = _error_status(error)
+        code, status = error_status(error)
         return _error(code, status, error)
     return 0

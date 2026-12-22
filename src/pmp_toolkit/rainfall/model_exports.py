@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Literal
 
 from packaging.version import Version
 
+from pmp_toolkit._publication import staged_output
 from pmp_toolkit.rainfall._gross import closes as _close
 from pmp_toolkit.rainfall._gross import nonnegative as _number
 from pmp_toolkit.rainfall._gross import rainfall_sum as _sum
@@ -217,9 +218,8 @@ class GrossStorm:
         """Create a new neutral CSV without overwriting an existing file."""
         if path.suffix.lower() != ".csv":
             raise ValueError("Neutral rainfall output requires a .csv extension")
-        payload = self.to_csv()
-        with path.open("x", encoding="utf-8", newline="") as stream:
-            stream.write(payload)
+        with staged_output(path) as staged:
+            staged.write_text(self.to_csv(), encoding="utf-8", newline="")
 
 
 def storm_from_series(
@@ -441,8 +441,8 @@ class RorbStormExport:
         """Write a new STM without overwriting any existing model file."""
         if path.suffix.lower() != ".stm":
             raise ValueError("RORB storm output requires a .stm extension")
-        with path.open("xb") as stream:
-            stream.write(self.payload)
+        with staged_output(path) as staged:
+            staged.write_bytes(self.payload)
 
 
 def _require_pyrorb(minimum: str, purpose: str) -> str:
@@ -518,7 +518,8 @@ class TuflowStormExport:
 
     def write_csv(self, path: Path) -> None:
         """Delegate exclusive creation to the canonical BC data writer."""
-        self.boundary.write_csv(path)
+        with staged_output(path) as staged:
+            self.boundary.write_csv(staged)
 
 
 def render_tuflow_csv(storm: GrossStorm, column_mapping: tuple[tuple[str, str], ...]) -> TuflowStormExport:

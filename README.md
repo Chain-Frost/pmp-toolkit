@@ -19,6 +19,7 @@ accepted evidence and remaining scientific limits.
 
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate-plus-area screening, explicit user-supplied factors and batch input.
 - GSDM and GTSMR depth candidates, source-backed applicability, seasonal cases, provisional duration envelopes, and temporal and spatial rainfall distributions.
+- [Optional GSAM pre-burst generation and longer-duration PMP checks](docs/MODEL_EXPORTS.md#automatic-gsam-pre-burst). Automatic selection requires a separate authorised Datapack profile.
 - ARR climate scenarios, auditable outputs, editable Word reports, GIS exports and gross rainfall model exports for PyRORB/RORB and TUFLOW.
 - Ordinary GSAM preliminary depths, explicit scoped applicability, annual design AVM,
   modified-TAF spatial distribution and gross exports have bounded acceptance

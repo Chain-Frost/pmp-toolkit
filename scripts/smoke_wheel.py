@@ -30,6 +30,9 @@ PACKAGE_FILES = {
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/complete_storm.py",
+    "rainfall/consistency.py",
+    "rainfall/design.py",
+    "rainfall/gsam_preburst.py",
     "rainfall/_gross.py",
     "rainfall/temporal.py",
     "rainfall/climate.py",
@@ -171,6 +174,11 @@ def main() -> None:
                 "complete = compose_complete_storm(preburst=pre, burst=burst, dry_gap_seconds=300, "
                 "applicability_reference='synthetic'); "
                 "assert complete.gross_storm.total_volume_m3 == 12000 and complete.burst_start_seconds == 600; "
+                "from pmp_toolkit.rainfall.design import generate_design_storm; "
+                "from pmp_toolkit.rainfall.consistency import check_storm_consistency; "
+                "limit = replace(target, duration_seconds=900, gross_depth_mm=7); "
+                "checked = check_storm_consistency(complete, limits=(limit,), required_durations_seconds=(900,), "
+                "basis_reference='synthetic'); assert checked.require_pass() == complete.gross_storm; "
                 "from pmp_toolkit.model_reporting import model_export_report_data; "
                 "model_report = model_export_report_data(storm); "
                 "assert model_report.storm is storm and model_report.intervals_csv == storm.to_csv(); "

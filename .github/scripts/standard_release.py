@@ -1,4 +1,4 @@
-"""Rehearse a standard candidate or publish it with exact, owner-approved pins."""
+"""Verify and publish standard builds from approved main merges or recovery pins."""
 
 import json
 import os
@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +24,11 @@ from release_publish import (
     ROOT,
     approval_file,
     approval_parent,
+    approved_merge,
     check_tag_policy,
     download_and_verify,
     release_for_tag,
+    release_version,
     verify_release,
 )
 
@@ -36,7 +37,7 @@ def check_main(sha: str) -> None:
     require(api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"] == sha, "Main moved")
 
 
-def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
+def completed_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
     require(bool(re.fullmatch("[0-9]+", run_id)), "Expected numeric run ID")
     run = api(f"repos/{REPO}/actions/runs/{run_id}")
     require(
@@ -45,11 +46,46 @@ def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str
         and run["head_branch"] == "main"
         and run["path"] == f".github/workflows/{workflow}.yml"
         and run["event"] == event
-        and run["conclusion"] == "success"
         and run["status"] == "completed",
         "Untrusted run or stale approval",
     )
     return run
+
+
+def successful_run(run_id: str, sha: str, workflow: str, event: str) -> dict[str, Any]:
+    run = completed_run(run_id, sha, workflow, event)
+    require(run["conclusion"] == "success", "Unsuccessful workflow")
+    return run
+
+
+def accepted_attempt(run_id: str, sha: str, digest: str) -> str:
+    """Recovery pins the successful acceptance attempt even if publication later failed."""
+    run = completed_run(run_id, sha, "auto-publish", "workflow_run")
+    require(run["conclusion"] in {"success", "failure", "cancelled", "timed_out"}, "Unexpected release outcome")
+    endpoint = f"repos/{REPO}/actions/runs/{run_id}"
+    artifacts = api(f"{endpoint}/artifacts?per_page=100")["artifacts"]
+    matches = [item for item in artifacts if not item["expired"] and item["digest"] == f"sha256:{digest}"]
+    require(len(matches) == 1, "Expected exactly one matching acceptance ZIP")
+    attempt = acceptance_attempt(matches[0]["name"], int(run["run_attempt"]))
+    jobs = api(f"{endpoint}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+    name = "acceptance / Hydrology Datapack v2 installed release acceptance (Windows 3.11 and 3.14)"
+    checks = [job for job in jobs if job["name"] == name]
+    require(
+        len(checks) == 1
+        and checks[0]["head_sha"] == sha
+        and str(checks[0]["run_attempt"]) == attempt
+        and checks[0]["status"] == "completed"
+        and checks[0]["conclusion"] == "success",
+        "Expected successful Windows acceptance for the exact artifact attempt",
+    )
+    return attempt
+
+
+def acceptance_attempt(name: str, latest: int) -> str:
+    match = re.fullmatch(r"pmp-release-acceptance-([1-9][0-9]*)", name)
+    if not match or int(match[1]) > latest:
+        raise RuntimeError("Invalid acceptance attempt")
+    return match[1]
 
 
 def approval(sha: str, tag: str) -> tuple[str, str, str, str]:
@@ -63,8 +99,8 @@ def approval(sha: str, tag: str) -> tuple[str, str, str, str]:
     inputs = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))["inputs"]
     require(inputs["candidate_sha"] == sha and inputs["confirm_tag"] == tag, "Approval differs from checkout")
     run_id = inputs["acceptance_run"]
-    run = successful_run(run_id, sha, "auto-publish", "workflow_run")
-    return inputs["build_run"], run_id, str(run["run_attempt"]), inputs["acceptance_sha256"]
+    digest = inputs["acceptance_sha256"]
+    return inputs["build_run"], run_id, accepted_attempt(run_id, sha, digest), digest
 
 
 def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -202,21 +238,54 @@ def publish(root: Path, tag: str, build: dict[str, Any], *, main_sha: str) -> No
         subprocess.run(["gh", "release", "verify-asset", tag, str(path), "--repo", REPO], check=True)
 
 
+def record_publication(tag: str, build: dict[str, Any], run_id: str, digest: str) -> None:
+    url = f"https://github.com/{REPO}"
+    body = [
+        f"## [PMP Toolkit {tag}]({url}/releases/tag/{tag}) published and verified",
+        "",
+        f"Owner-merged commit `{build['source_commit']}`, tree `{build['source_tree']}`.",
+        f"[Main build]({url}/actions/runs/{build['build_run_id']}) | "
+        f"[Windows acceptance and publication]({url}/actions/runs/{run_id})",
+        "",
+        f"- Build ZIP {build['artifact_id']} SHA-256 `{build['artifact_sha256']}`",
+        f"- Acceptance ZIP SHA-256 `{digest}`",
+        "",
+        "Verified immutable tag, release and four downloaded assets against the accepted build and attestations.",
+        "Existing scientific limits remain in force. No engineering adoption or data publication.",
+        "",
+        "| Asset | Bytes | SHA-256 |",
+        "|---|---:|---|",
+    ]
+    body.extend(f"| {item['filename']} | {item['bytes']} | `{item['sha256']}` |" for item in build["release_files"])
+    subprocess.run(
+        ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(body)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
 def main() -> None:
     require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main", "Main only")
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = release_version(ROOT)
     tag = f"v{version}"
     require(sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)), "Invalid checkout")
     main_sha = sha
+    automatic = sys.argv[1:] == ["publish-merge"]
     rehearsal = sys.argv[1:] == ["rehearse"]
     checking_record = sys.argv[1:] == ["check-record"]
-    if rehearsal:
+    if rehearsal or automatic:
         source = trusted_main_ci()
         require(sha == source["head_sha"], "Wrong trigger")
+        if automatic:
+            check_main(sha)
+            require(approved_merge(sha), "Release opted out")
         build_id = str(source["id"])
         run_id = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+        if automatic:
+            # Retrying only the write job reuses the successful acceptance job's artifact.
+            attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(attempt))
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
     elif checking_record or sys.argv[1:] == ["publish-record"]:
         sha, build_id, run_id, attempt, digest = recorded_approval(main_sha, tag)
@@ -230,6 +299,8 @@ def main() -> None:
             require(exact_tag(tag) is None and release_for_tag(tag) is None, "Already staged or tagged")
         elif not checking_record:
             publish(root, tag, build, main_sha=main_sha)
+            if automatic:
+                record_publication(tag, build, run_id, digest)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
             if main_sha != sha:
                 print(f"Owner approval commit `{main_sha}`", file=report)

@@ -49,6 +49,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify acceptance and publish the approved standard release
         env:
           GH_TOKEN: ${{ github.token }}

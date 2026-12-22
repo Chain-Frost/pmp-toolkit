@@ -81,6 +81,61 @@ def approval_parent(sha: str, tag: str) -> str | None:
     return commit["parents"][0]["sha"]
 
 
+def release_version(root: Path) -> str:
+    """Reproduce the build version from the checked-out first-parent history."""
+    base = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    marker = root / ".github/release-base"
+    if not marker.exists() or ".dev" in base:
+        return base
+    require(marker.read_text(encoding="utf-8").strip() == base, "Release base differs from pyproject")
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    require(git("rev-parse", "--is-shallow-repository") == "false", "Full history required")
+    anchor = git("log", "--first-parent", "-1", "--format=%H", "--", ".github/release-base")
+    require(bool(anchor), "Missing release base commit")
+    distance = int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
+    series, patch = base.rsplit(".", 1)
+    return f"{series}.{int(patch) + distance}"
+
+
+def stamp_version() -> None:
+    """Only modify the disposable build checkout, before building either distribution."""
+    path = ROOT / "pyproject.toml"
+    version = release_version(ROOT)
+    text, count = re.subn(r'^version = "[^"]+"', f'version = "{version}"', path.read_text(encoding="utf-8"), flags=re.M)
+    require(count == 1 and tomllib.loads(text)["project"]["version"] == version, "Cannot stamp release version")
+    path.write_text(text, encoding="utf-8")
+    print(f"Building PMP Toolkit {version}")
+
+
+def approved_merge(sha: str) -> bool:
+    """The owner's protected main merge is the release decision."""
+    prs = api(f"repos/{REPO}/commits/{sha}/pulls?per_page=100")
+    (number,) = [
+        pr["number"]
+        for pr in prs
+        if pr["merged_at"]
+        and pr["merge_commit_sha"] == sha
+        and pr["base"]["ref"] == "main"
+        and pr["base"]["repo"]["full_name"] == REPO
+    ]
+    pr = api(f"repos/{REPO}/pulls/{number}")
+    require(
+        pr["merged"]
+        and pr["merge_commit_sha"] == sha
+        and pr["base"]["ref"] == "main"
+        and pr["base"]["repo"]["full_name"] == REPO
+        and pr["merged_by"]["login"] == REPO.split("/")[0],
+        "Expected an owner-merged main PR",
+    )
+    message = api(f"repos/{REPO}/commits/{sha}")["commit"]["message"]
+    return "[skip release]" not in message.casefold() and all(
+        label["name"].casefold() != "skip-release" for label in pr["labels"]
+    )
+
+
 def select() -> None:
     source = checked_trigger()
     sha = source["head_sha"]
@@ -93,7 +148,7 @@ def select() -> None:
         any(pr["merged_at"] and pr["merge_commit_sha"] == sha and pr["base"]["ref"] == "main" for pr in prs),
         "Only an integrated main PR may select a release",
     )
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    version = release_version(ROOT)
     standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
     require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
@@ -119,6 +174,10 @@ def select() -> None:
                 "Published dev2 differs from the selected draft",
             )
         print(f"{tag} is already published; no replacement or replay.")
+        outputs(mode="skip")
+        return
+    if standard and not approved_merge(sha):
+        print("Release skipped by merge message or PR label.")
         outputs(mode="skip")
         return
     require(not standard or not approval_file(tag).exists(), "Stale or mixed approval change")
@@ -309,7 +368,9 @@ def publish() -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["select"]:
         select()
+    elif sys.argv[1:] == ["stamp"]:
+        stamp_version()
     elif sys.argv[1:] == ["publish"]:
         publish()
     else:
-        raise SystemExit("Expected select or publish")
+        raise SystemExit("Expected select, stamp or publish")

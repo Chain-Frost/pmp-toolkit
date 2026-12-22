@@ -1,7 +1,7 @@
 """Typed prepared climate and seasonal JSON resources; no embedded source values."""
 
-from typing import cast
-
+from pmp_toolkit.core.validation import json_array as _array
+from pmp_toolkit.core.validation import json_object
 from pmp_toolkit.data.contract import IncompatibleResource
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.rainfall.climate import Evidence, Period, ProjectionRow, ProjectionTable, RateRow, RateTable
@@ -21,18 +21,10 @@ ARR_REFERENCE = Period(1961, 1990)
 
 
 def _record(value: object, keys: str) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise ValueError("Expected a JSON object")
-    result = cast(dict[str, object], value)
+    result = json_object(value)
     if result.keys() != set(keys.split()):
         raise ValueError("Unexpected or missing prepared resource fields")
     return result
-
-
-def _array(value: object) -> list[object]:
-    if not isinstance(value, list):
-        raise ValueError("Expected a JSON array")
-    return cast(list[object], value)
 
 
 def _integer(value: object) -> int:

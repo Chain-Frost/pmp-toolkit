@@ -2,8 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from math import fsum, isclose, isfinite, log
-from typing import cast
+from math import fsum, isclose, log
 
 from pmp_toolkit.core.models import (
     AssessmentResult,
@@ -14,43 +13,15 @@ from pmp_toolkit.core.models import (
     ReviewStatus,
     Season,
 )
+from pmp_toolkit.core.validation import require_instance as require_instance
+from pmp_toolkit.core.validation import require_items as require_items
+from pmp_toolkit.core.validation import require_number as require_number
+from pmp_toolkit.core.validation import require_positive_int as require_positive_int
+from pmp_toolkit.core.validation import require_text as require_text
 from pmp_toolkit.rainfall.temporal import RainfallInterval, RainfallSeries
 
 # ARR v4.2 Table 1.6.5 duration classes, not a bundled rate table.
 RATE_NODES_S = (3600, 5400, 7200, 10800, 16200, 21600, 32400, 43200, 64800, 86400)
-
-
-def require_instance(value: object, expected: type[object], name: str) -> None:
-    if type(value) is not expected:
-        raise ValueError(f"{name} must be a {expected.__name__}")
-
-
-def require_items(value: object, expected: type[object], name: str) -> None:
-    if not isinstance(value, tuple):
-        raise ValueError(f"{name} must be an immutable tuple")
-    for item in cast(tuple[object, ...], value):
-        require_instance(item, expected, name)
-
-
-def require_number(value: object, name: str, *, nonnegative: bool = False) -> None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite real number")
-    try:
-        finite = isfinite(value)
-    except OverflowError:
-        finite = False
-    if not finite or (nonnegative and value < 0):
-        raise ValueError(f"{name} is outside its numeric domain")
-
-
-def require_positive_int(value: object, name: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer")
-
-
-def require_text(value: object, name: str) -> None:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be nonblank text")
 
 
 class RateChoice(StrEnum):

@@ -2,6 +2,7 @@
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
+from dataclasses import dataclass, replace
 from hashlib import file_digest
 from numbers import Integral
 from pathlib import Path
@@ -69,7 +70,15 @@ def _feature_id(value: object) -> str:
     raise ValueError("feature IDs must be nonblank text or integers")
 
 
-def resolve_vector(request: VectorCatchment) -> ResolvedCatchment:
+@dataclass(frozen=True, slots=True)
+class _Layer:
+    files: tuple[FileIdentity, ...]
+    name: str
+    crs: str
+    by_id: dict[str, object]
+
+
+def _read_layer(request: VectorCatchment) -> _Layer:
     path = Path(request.path)
     if path.suffix.lower() not in _VECTOR_DRIVERS or not path.is_file():
         raise ValueError("expected a local GeoPackage, Shapefile or GeoJSON file")
@@ -109,28 +118,54 @@ def resolve_vector(request: VectorCatchment) -> ResolvedCatchment:
         ids = tuple(_feature_id(value) for value in fields[0])
     if len(set(ids)) != len(ids):
         raise ValueError("feature ID field contains duplicates")
-    if request.feature_ids:
-        if not set(request.feature_ids) <= set(ids):
-            raise ValueError("one or more requested feature IDs do not exist")
+    return _Layer(before, layer, crs, dict(zip(ids, geometries, strict=True)))
+
+
+class VectorBatch:
+    """Index one stable source lazily. Verify it again before accepting any results."""
+
+    def __init__(self, source: VectorCatchment) -> None:
+        self._source = replace(source, feature_ids=())
+        self._layer: _Layer | None = None
+
+    def resolve(self, request: VectorCatchment) -> ResolvedCatchment:
+        if replace(request, feature_ids=()) != self._source:
+            raise ValueError("Vector request differs from the prepared source")
+        if self._layer is None:
+            self._layer = _read_layer(self._source)
+        layer = self._layer
         selected = request.feature_ids
-    else:
-        if len(ids) != 1:
-            raise ValueError("multiple features require explicit feature IDs")
-        selected = ids
-    by_id = dict(zip(ids, geometries, strict=True))
-    polygons: list[Polygonal] = []
-    for identifier in selected:
-        wkb = by_id[identifier]
-        if not isinstance(wkb, bytes):
-            raise ValueError("selected feature has no polygon geometry")
-        polygons.append(validate_polygon(shapely.from_wkb(wkb)))
-    if _identities(path) != before:
-        raise ValueError("vector source changed during resolution")
-    return resolve_selected_polygons(
-        tuple(polygons),
-        crs,
-        source_files=before,
-        layer=layer,
-        id_field=request.id_field,
-        feature_ids=selected,
-    )
+        if not selected:
+            if len(layer.by_id) != 1:
+                raise ValueError("multiple features require explicit feature IDs")
+            selected = tuple(layer.by_id)
+        elif any(identifier not in layer.by_id for identifier in selected):
+            raise ValueError("one or more requested feature IDs do not exist")
+
+        # Decode only selected features so a bad geometry cannot invalidate unrelated rows.
+        polygons: list[Polygonal] = []
+        for identifier in selected:
+            wkb = layer.by_id[identifier]
+            if not isinstance(wkb, bytes):
+                raise ValueError("selected feature has no polygon geometry")
+            polygons.append(validate_polygon(shapely.from_wkb(wkb)))
+        return resolve_selected_polygons(
+            tuple(polygons),
+            layer.crs,
+            source_files=layer.files,
+            layer=layer.name,
+            id_field=request.id_field,
+            feature_ids=selected,
+        )
+
+    def verify(self) -> None:
+        """Reject changed files, including Shapefile sidecars and active GeoPackage journals."""
+        if self._layer is not None and _identities(Path(self._source.path)) != self._layer.files:
+            raise ValueError("vector source changed during resolution")
+
+
+def resolve_vector(request: VectorCatchment) -> ResolvedCatchment:
+    batch = VectorBatch(request)
+    result = batch.resolve(request)
+    batch.verify()
+    return result

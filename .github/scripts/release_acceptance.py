@@ -110,6 +110,7 @@ def stage_software(root: Path, source: dict[str, Any], item: dict[str, Any]) -> 
     (wheel,) = stage.glob("*.whl")
     (sdist,) = stage.glob("*.tar.gz")
     version = wheel.name.removeprefix("pmp_toolkit-").removesuffix("-py3-none-any.whl")
+    require(receipt.get("build_version", version) == version, "Build version differs from receipt")
     require(sdist.name == f"pmp_toolkit-{version}.tar.gz", "Distribution versions disagree")
     for record in receipt["distributions"]:
         verify_file(stage / record["filename"], record["bytes"], record["sha256"])

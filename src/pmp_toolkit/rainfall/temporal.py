@@ -3,9 +3,10 @@
 from bisect import bisect_left
 from dataclasses import dataclass
 from math import fsum, isclose, isfinite
-from typing import cast
 
 from pmp_toolkit.core.models import Method, ResourceReference, SeasonKind
+from pmp_toolkit.core.validation import json_array as _array
+from pmp_toolkit.core.validation import json_object
 from pmp_toolkit.data.contract import IncompatibleResource
 from pmp_toolkit.data.registry import Registry
 
@@ -48,9 +49,7 @@ def _text(value: object) -> str:
 
 
 def _record(value: object, keys: str) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise ValueError("Expected a JSON object")
-    record = cast(dict[str, object], value)
+    record = json_object(value)
     if record.keys() != set(keys.split()):
         raise ValueError(f"Unexpected or missing fields: {record.keys() ^ set(keys.split())}")
     return record
@@ -59,12 +58,6 @@ def _record(value: object, keys: str) -> dict[str, object]:
 def _check_tuple(value: object) -> None:
     if not isinstance(value, tuple):
         raise ValueError("Pattern axes must be immutable tuples")
-
-
-def _array(value: object) -> list[object]:
-    if not isinstance(value, list):
-        raise ValueError("Expected a JSON array")
-    return cast(list[object], value)
 
 
 @dataclass(frozen=True, slots=True)

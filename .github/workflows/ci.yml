@@ -19,11 +19,14 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: "3.11"
       - run: python -m pip install --upgrade "pip>=25.1"
       - run: python -m pip install "build>=1.2,<2"
+      - name: Allocate the standard release version before building
+        run: python .github/scripts/release_publish.py stamp
       - run: python -m build
       - run: >-
           python -m pip download --only-binary=:all: --dest wheelhouse
@@ -57,6 +60,7 @@ jobs:
           sdist, = dist.glob("*.tar.gz")
           receipt = {
               "schema_version": 1,
+              "build_version": version("pmp-toolkit"),
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
               "source_tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],

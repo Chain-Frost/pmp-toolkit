@@ -13,6 +13,9 @@ from zipfile import ZipFile
 PACKAGE_FILES = {
     "__init__.py",
     "cli.py",
+    "session.py",
+    "_publication.py",
+    "core/validation.py",
     "py.typed",
     "methods/__init__.py",
     "methods/gsdm/__init__.py",
@@ -111,7 +114,7 @@ def main() -> None:
                 python,
                 "-I",
                 "-c",
-                "import pmp_toolkit, sysconfig; "
+                "import pmp_toolkit, sysconfig; from pmp_toolkit import AssessmentSession; "
                 "from importlib.metadata import version; from pathlib import Path; "
                 "site_packages = Path(sysconfig.get_path('purelib')).resolve(); "
                 "assert Path(pmp_toolkit.__file__).resolve().is_relative_to(site_packages); "

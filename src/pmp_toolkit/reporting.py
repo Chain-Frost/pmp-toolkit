@@ -7,9 +7,11 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from math import isfinite
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from pmp_toolkit.core.codec import result_to_record
+from pmp_toolkit._publication import staged_outputs
+from pmp_toolkit.core.codec import result_to_json, result_to_record
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
 from pmp_toolkit.rainfall.temporal import RainfallSeries
@@ -659,3 +661,34 @@ def rule_assessment_report_data(run: RuleAssessmentRun) -> ReportData:
         evidence,
         tuple(sections),
     )
+
+
+def write_assessment(
+    run: RuleAssessmentRun,
+    *,
+    report_docx: Path | None = None,
+    result_json: Path | None = None,
+    run_json: Path | None = None,
+) -> dict[str, object]:
+    """Publish requested files together and return the complete audit record."""
+    record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": report_json_record(asdict(run))}
+    if run_json is not None and run_json.suffix.lower() != ".json":
+        raise ValueError("Full assessment destination must have a .json suffix")
+    if report_docx is not None and report_docx.suffix.lower() != ".docx":
+        raise ValueError("Assessment report destination must have a .docx suffix")
+    if result_json is not None and result_json.suffix.lower() != ".json":
+        raise ValueError("Canonical assessment destination must have a .json suffix")
+    destinations = [path.expanduser() for path in (report_docx, result_json, run_json) if path is not None]
+    with staged_outputs(*destinations) as staged:
+        if report_docx is not None:
+            try:
+                document = render_docx(rule_assessment_report_data(run))
+            except RuntimeError as error:
+                raise ValueError(str(error)) from error
+            staged[report_docx.expanduser()].write_bytes(document)
+        if result_json is not None:
+            staged[result_json.expanduser()].write_text(result_to_json(run.result), encoding="utf-8")
+        if run_json is not None:
+            with staged[run_json.expanduser()].open("x", encoding="utf-8") as output:
+                json.dump(record, output, sort_keys=True, indent=2, allow_nan=False)
+    return record

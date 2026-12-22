@@ -9,12 +9,8 @@ from typing import Protocol
 from shapely.geometry.base import BaseGeometry
 
 from pmp_toolkit.core.models import Applicability, Availability, Method, ResourceReference, Season
+from pmp_toolkit.core.validation import require_instance as _require_type
 from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, ResolvedCatchment, to_area_polygon
-
-
-def _require_type(value: object, expected: type[object], name: str) -> None:
-    if type(value) is not expected:
-        raise ValueError(f"{name} must be a {expected.__name__}")
 
 
 def region_within_coverage(region: Polygonal, coverage: Polygonal) -> bool:

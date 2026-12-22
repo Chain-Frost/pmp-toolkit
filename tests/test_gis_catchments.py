@@ -3,6 +3,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 import csv
+from dataclasses import replace
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -24,6 +25,7 @@ from pmp_toolkit.gis.catchments import (
     resolve_point_area,
     validate_partition,
 )
+from pmp_toolkit.gis.vector import VectorBatch
 
 X, Y = 1_147_000, -4_213_000
 
@@ -170,6 +172,23 @@ def test_vector_file_identity_and_explicit_selection(tmp_path: Path, extension: 
         resolve_catchment(VectorCatchment(str(path), id_field="cid", feature_ids=("missing",)))
     if extension != "geojson":
         assert result.area_km2 == pytest.approx(2.0)
+
+
+def test_vector_batch_preserves_isolation_and_rejects_changed_sidecar(tmp_path: Path) -> None:
+    path = tmp_path / "sites.shp"
+    invalid = Polygon([(X, Y), (X + 100, Y + 100), (X + 100, Y), (X, Y + 100), (X, Y)])
+    _write_vector(path, "ESRI Shapefile", [invalid, box(X, Y, X + 100, Y + 100)], ["bad", "001"])
+    source = VectorCatchment(str(path), id_field="cid")
+    batch = VectorBatch(source)
+    with pytest.raises(ValueError):
+        batch.resolve(replace(source, feature_ids=("bad",)))
+    with pytest.raises(ValueError, match="prepared source"):
+        batch.resolve(replace(source, layer="another"))
+    selected = replace(source, feature_ids=("001",))
+    assert batch.resolve(selected) == resolve_catchment(selected)
+    path.with_suffix(".cpg").write_text("changed", encoding="ascii")
+    with pytest.raises(ValueError, match="changed during resolution"):
+        batch.verify()
 
 
 def test_vector_multilayer_and_missing_crs(tmp_path: Path) -> None:

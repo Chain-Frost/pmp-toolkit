@@ -3,15 +3,17 @@
 from dataclasses import dataclass
 
 from pmp_toolkit.core.models import Method, Season, SeasonKind
-from pmp_toolkit.rainfall.climate import (
-    Evidence,
-    HistoricalDepth,
+from pmp_toolkit.core.validation import (
     require_instance,
     require_items,
     require_number,
     require_positive_int,
-    require_review,
     require_text,
+)
+from pmp_toolkit.rainfall.climate import (
+    Evidence,
+    HistoricalDepth,
+    require_review,
 )
 
 

@@ -48,7 +48,11 @@ preliminary at one hour. They compare the synthetic raw depth
 `240 − 40 log10(area in km²)` and the adjustment by EPW / 104.5 with
 relative tolerance 1e-12. Edge and vertex centres count, including hole
 boundaries. Hole interiors do not count. A selected masked cell must
-prevent the mean. The [numerical register](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
+prevent the mean. Equivalent ESRI GDA94 WKT must reproduce the four-centre
+selection for both methods. The [CSV batch control](../tests/test_feature_batch.py)
+requires 4, 3 and 4 centres for the exact, just outside and just inside
+boundaries, with a distinct digest for each source polygon.
+The [numerical register](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
 identifies previous assessments for review.
 
 For GSAM the synthetic summer and autumn values are 450 and 375 mm. The

@@ -360,10 +360,11 @@ unpublished v2 data.
 
 The [build version helper](../.github/scripts/build_version.py) uses the same
 first-parent calculation for development installs and CI. A source build or
-editable install adds `+g<12-digit-commit>` and, for a modified checkout,
-`.dirty`. A shallow checkout reports `0+g<commit>.shallow` with a dirty
+editable install adds `+g<12-hex-commit>` and, for a modified checkout,
+`.dirty`. A feature branch can count more first-parent commits than its eventual
+squash merge. Only the stamped main build determines the published version.
+A shallow checkout reports `0+g<commit>.shallow` with a dirty
 suffix when applicable. Unavailable Git provenance gives `0+unknown`.
-The number before the plus sign on a feature branch is provisional.
 Reinstall after changing an editable checkout because the metadata describes
 installation time. Use a verified release wheel for an engineering record.
 

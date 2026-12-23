@@ -75,7 +75,7 @@ from pmp_toolkit.workflow import (
     fit_candidate_envelope,
 )
 from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
-from tests.native_fixtures import NOTCH_WKT, install_fixture, install_gsdm
+from tests.native_fixtures import NOTCH_WKT, install_fixture, install_gsdm, partition
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
 
@@ -396,14 +396,6 @@ def test_cli_native_coverage_refusal(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "candidate" not in row
 
 
-def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
-    # Node the parent at the endpoints of the shared edge before area projection.
-    parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"
-    north = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140 {split},140 -30))"
-    south = f"POLYGON ((140 {split},140.01 {split},140.01 -30.01,140 -30.01,140 {split}))"
-    return parent, (("north", north), ("south", south))
-
-
 def _geodetic_area(top: float, bottom: float, width: float = 0.01) -> float:
     # Independent GRS80 polygon-area check on the small synthetic rectangles.
     # Split each horizontal edge into 100 equal segments to follow parallels.
@@ -417,7 +409,7 @@ def _geodetic_area(top: float, bottom: float, width: float = 0.01) -> float:
 def test_spatial_taf_native_receipts_and_fractional_physical_volume(spatial_registry: Registry) -> None:
     registry = spatial_registry
     registries = RegistrySet((registry,))
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     depth = SelectedGrossDepth(86400, 100, "synthetic historical")
     result = distribute_from_registry(
         registries,
@@ -503,7 +495,7 @@ def test_spatial_taf_shared_boundary_and_refusals(spatial_registry: Registry) ->
     registry = spatial_registry
     registries = RegistrySet((registry,))
     depth = SelectedGrossDepth(86400, 100, "synthetic")
-    parent, children = _partition(-30.0025)
+    parent, children = partition(-30.0025)
     result = distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     assert result.shared_boundary_centre_excess == 2
     assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
@@ -518,7 +510,7 @@ def test_spatial_taf_shared_boundary_and_refusals(spatial_registry: Registry) ->
         )
     with pytest.raises(PackError, match="CRS"):
         distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326")
-    parent, children = _partition(-30.001)
+    parent, children = partition(-30.001)
     with pytest.raises(RasterCoverageError, match="No native"):
         distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     outside = "POLYGON ((140 -30,140.02 -30,140.02 -30.01,140 -30.01,140 -30))"
@@ -533,7 +525,7 @@ def test_spatial_taf_invalid_native_data(tmp_path: Path, values: tuple[float, fl
     _, registry = install_fixture(
         tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=values
     )
-    parent, children = _partition(-30.005)
+    parent, children = partition(-30.005)
     with pytest.raises((RasterCoverageError, ValueError), match="masked|TAF"):
         distribute_from_registry(
             RegistrySet((registry,)),
@@ -726,7 +718,7 @@ def test_qualified_rule_native_gtsmr_dispatch(
 @pytest.mark.parametrize("normalize", [False, True])
 def test_spatial_taf_to_model_exports_preserves_selected_scenario(spatial_registry: Registry, normalize: bool) -> None:
     registry = spatial_registry
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     selected_depth = SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%")
     result = distribute_from_registry(
         RegistrySet((registry,)),
@@ -782,7 +774,7 @@ def test_spatial_geopackage_roundtrip(
     tmp_path: Path, spatial_registry: Registry, normalize: bool, output_crs: str | None
 ) -> None:
     registry = spatial_registry
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     result = distribute_from_registry(
         RegistrySet((registry,)),
         SelectedGrossDepth(86400, 125, "synthetic depth", "synthetic scenario"),

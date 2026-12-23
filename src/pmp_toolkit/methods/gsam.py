@@ -6,8 +6,8 @@ from math import floor, isfinite, log1p
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, GeometryCatchment, RawDepth, ResourceReference
-from pmp_toolkit.data.raster import NativePointMean, native_point_means
-from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.data.raster import NativePointMean, native_factor_means
+from pmp_toolkit.data.registry import RegistrySet
 
 # HRS4, chapter 4; corroborated by the published two-season worksheets.
 SUMMER_STANDARD_EPW_MM = 80.8
@@ -361,16 +361,14 @@ def sample_native_factors(
 ) -> tuple[CatchmentFactors, tuple[NativePointMean, ...]]:
     """Sample the three duration-independent factors using the same native polygon."""
 
-    grouped: dict[Registry, list[str]] = {}
-    for identifier, units in ((ANNUAL_EPW_ID, "mm"), (AUTUMN_EPW_ID, "mm"), (TAF_ID, "dimensionless")):
-        registry = registries.resolve(identifier)
-        item = registry.metadata(identifier)
-        if item["units"] != units or item.get("crs") != NATIVE_GRID_CRS:
-            raise ValueError(f"unexpected units or CRS for {identifier}")
-        grouped.setdefault(registry, []).append(identifier)
-    receipts: dict[str, NativePointMean] = {}
-    for registry, identifiers in grouped.items():
-        receipts.update(native_point_means(registry, tuple(identifiers), GRID_SCHEMA, wkt=wkt, crs=crs))
+    receipts = native_factor_means(
+        registries,
+        {ANNUAL_EPW_ID: "mm", AUTUMN_EPW_ID: "mm", TAF_ID: "dimensionless"},
+        GRID_SCHEMA,
+        wkt=wkt,
+        crs=crs,
+        required_crs=NATIVE_GRID_CRS,
+    )
     if any(receipt.dtype != "float64" or receipt.crs != NATIVE_GRID_CRS for receipt in receipts.values()):
         raise ValueError("GSAM requires source-precision Float64 in adopted EPSG:4283")
     summer, autumn, taf = receipts[ANNUAL_EPW_ID], receipts[AUTUMN_EPW_ID], receipts[TAF_ID]

@@ -9,7 +9,7 @@ from typing import cast
 from pmp_toolkit.core.models import DepthEstimate, RawDepth, ResourceReference, SeasonKind
 from pmp_toolkit.core.validation import require_instance as _instance
 from pmp_toolkit.core.validation import require_items as _items
-from pmp_toolkit.data.raster import NativePointMean, native_point_mean
+from pmp_toolkit.data.raster import NativePointMean, native_factor_means
 from pmp_toolkit.data.registry import RegistrySet
 
 TABLE_SCHEMA = "gtsmr.depth-area-v1"
@@ -357,16 +357,6 @@ def calculate_with_manual_factors(
     return RegistryCalculation(calculate_preliminary(table, area_km2, factors, durations_s=durations_s), reference, ())
 
 
-def _grid_mean(registries: RegistrySet, identifier: str, units: str, wkt: str, crs: str) -> NativePointMean:
-    registry = registries.resolve(identifier)
-    if registry.metadata(identifier).get("units") != units:
-        raise ValueError(f"Unexpected units for {identifier}")
-    result = native_point_mean(registry, identifier, GRID_SCHEMA, wkt=wkt, crs=crs)
-    if result.dtype != "float64":
-        raise ValueError("GTSMR requires the source-precision Float64 native grid")
-    return result
-
-
 def calculate_from_registry(
     registries: RegistrySet,
     kind: TableKind,
@@ -380,9 +370,17 @@ def calculate_from_registry(
     table, reference = load_table(registries, kind)
     area = _area(area_km2)
     winter = kind is TableKind.SWWA_WINTER
-    epw = _grid_mean(registries, WINTER_EPW_ID if winter else ANNUAL_EPW_ID, "mm", wkt, crs)
-    daf = _grid_mean(registries, DAF_ID, "dimensionless", wkt, crs)
-    taf = _grid_mean(registries, TAF_ID, "dimensionless", wkt, crs)
+    epw_id = WINTER_EPW_ID if winter else ANNUAL_EPW_ID
+    receipts = native_factor_means(
+        registries,
+        {epw_id: "mm", DAF_ID: "dimensionless", TAF_ID: "dimensionless"},
+        GRID_SCHEMA,
+        wkt=wkt,
+        crs=crs,
+    )
+    if any(receipt.dtype != "float64" for receipt in receipts.values()):
+        raise ValueError("GTSMR requires the source-precision Float64 native grid")
+    epw, daf, taf = receipts[epw_id], receipts[DAF_ID], receipts[TAF_ID]
     for factor in (daf, taf):
         if (
             factor.crs != epw.crs

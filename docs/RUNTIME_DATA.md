@@ -75,9 +75,17 @@ nor a manifest checksum alone admits an unqualified dataset.
   was possible. Engine #8 applies the divisor; provider is method-independent.
 
 Install `pmp-toolkit[gis]` for optional spatial dependencies, aligned with WP03's extra.
-Installed pack verification hashes all listed files; spatial reads verify before and after I/O.
-This is a deliberately conservative initial integrity policy; full-pack rehash cost must be measured
-before introducing an immutable-snapshot cache. No authoritative BoM payload or data pack is included.
+Installed pack verification hashes all listed files. Each grouped read verifies the profile
+before and after I/O. GTSMR and GSAM group their native factor grids by profile and retain
+an independent centre selection and coverage check for every grid. Only GTSMR requires
+identical grid alignment across the factors. The TAF distribution opens one raster for
+the parent and all subareas, sampling each footprint independently. Shared boundary
+centres retain their original accounting.
+
+`Registry.source_records` retrieves each distinct source and notice once for a selection.
+The CLI still includes the complete applicable provenance in each resource record. It checks
+individual notice digests and verifies the whole profile again before returning the records.
+No cached verification is reused across calls. No authoritative BoM payload or data pack is included.
 
 ## Verification
 

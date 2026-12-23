@@ -7,7 +7,7 @@ from math import fsum, isclose, isfinite, isnan
 from typing import TYPE_CHECKING
 
 from pmp_toolkit.core.validation import require_text as _text
-from pmp_toolkit.data.raster import NativePointMean, native_point_mean
+from pmp_toolkit.data.raster import NativePointMean, native_polygon_means
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.methods import gsam
 from pmp_toolkit.methods.gtsmr import GRID_SCHEMA, TAF_ID
@@ -341,20 +341,18 @@ def _distribute_native_taf(
     if registry.metadata(resource_id)["units"] != "dimensionless":
         raise ValueError("Unexpected units for the selected TAF resource")
 
-    def sample(wkt: str) -> NativePointMean:
-        receipt = native_point_mean(registry, resource_id, GRID_SCHEMA, wkt=wkt, crs=crs)
-        if receipt.dtype != "float64":
-            raise ValueError("TAF distribution requires the source-precision Float64 native grid")
-        _taf(receipt.mean)
-        return receipt
-
-    catchment_mean = sample(catchment_wkt)
+    catchment_mean, *child_means = native_polygon_means(
+        registry, resource_id, GRID_SCHEMA, wkts=(catchment_wkt, *(wkt for _, wkt in subareas)), crs=crs
+    )
+    if catchment_mean.dtype != "float64":
+        raise ValueError("TAF distribution requires the source-precision Float64 native grid")
+    _taf(catchment_mean.mean)
     if expected_catchment_taf is not None and not _same_native_receipt(expected_catchment_taf, catchment_mean):
         raise ValueError("Selected catchment TAF receipt does not match the native replay")
     child_receipts: list[tuple[str, NativeTAFReceipt]] = []
     factors: list[TAFSubarea] = []
-    for (identifier, wkt), (_, child) in zip(subareas, children, strict=True):
-        receipt = sample(wkt)
+    for (identifier, child), receipt in zip(children, child_means, strict=True):
+        _taf(receipt.mean)
         if (
             receipt.resource != catchment_mean.resource
             or receipt.crs != catchment_mean.crs

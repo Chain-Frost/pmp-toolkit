@@ -115,17 +115,18 @@ def _data_command(args: Arguments) -> None:
         if chosen is not None and chosen is not registry:
             continue
         resources: list[dict[str, object]] = []
-        for identifier in registry.resource_ids():
-            if resource_filter is not None and identifier != resource_filter:
-                continue
+        identifiers = registry.resource_ids() if resource_filter is None else (resource_filter,)
+        records = registry.source_records(identifiers) if args.data_command == "sources" else None
+        for identifier in identifiers:
             reference = registry.reference(identifier)
             item: dict[str, object] = {
                 "reference": asdict(reference),
                 "metadata": registry.metadata(identifier),
             }
-            if args.data_command == "sources":
-                item["sources"] = {source: registry.source(source) for source in reference.source_ids}
-                item["notices"] = {notice: registry.notice(notice) for notice in reference.notice_paths}
+            if records is not None:
+                sources, notices = records
+                item["sources"] = {source: sources[source] for source in reference.source_ids}
+                item["notices"] = {notice: notices[notice] for notice in reference.notice_paths}
             resources.append(item)
         profiles.append(
             {

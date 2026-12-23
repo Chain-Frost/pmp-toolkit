@@ -55,6 +55,7 @@ def install_fixture(
     interpolation: AreaInterpolation = AreaInterpolation.LINEAR_AREA,
     missing: bool = False,
     missing_epw: bool = False,
+    grid_ids: tuple[str, ...] | None = None,
     shifted: bool = False,
     taf_values: tuple[float, float, float, float] = (1.0, 1.0, 1.5, 1.5),
 ) -> tuple[TrustedIndex, Registry]:
@@ -114,6 +115,8 @@ def install_fixture(
         (TAF_ID, "dimensionless", taf_values),
     )
     for identifier, units, values in () if profile == "gtsmr" else grids:
+        if grid_ids is not None and identifier not in grid_ids:
+            continue
         path = f"resources/{identifier}.tif"
         item = add_resource(identifier, path, GRID_SCHEMA, units, "geotiff")
         item["crs"] = crs
@@ -155,3 +158,11 @@ def install_fixture(
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     install_pack(trusted, bundle, root)
     return trusted, Registry(root, trusted, allow_synthetic=True)
+
+
+def partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
+    # Node the parent at the endpoints of the shared edge before area projection.
+    parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"
+    north = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140 {split},140 -30))"
+    south = f"POLYGON ((140 {split},140.01 {split},140.01 -30.01,140 -30.01,140 {split}))"
+    return parent, (("north", north), ("south", south))

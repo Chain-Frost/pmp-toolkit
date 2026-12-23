@@ -33,6 +33,27 @@ class DesignStorm:
             self.run.request, self.burst.event_id
         ):
             raise ValueError("Design burst differs from the requested parent target")
+        series = self.run.series
+        request = self.run.request
+        selection = series.selection
+        if series.time_edges_seconds != self.burst.time_edges_seconds or any(
+            row.end_seconds != min(row.start_seconds + request.timestep_s, request.duration_s)
+            for row in series.intervals
+        ):
+            raise ValueError("Design burst clock differs from the selected rainfall series")
+        if (
+            selection.method is not request.method
+            or selection.season is not request.season
+            or selection.zone != request.zone
+            or selection.pattern.pattern_id != request.pattern_id
+            or selection.catchment_area_km2 != request.area_km2
+            or series.gross_depth_mm != request.gross_depth_mm
+            or (
+                request.standard_area_km2 is not None
+                and selection.pattern.standard_area_km2 != request.standard_area_km2
+            )
+        ):
+            raise ValueError("Design storm selection differs from the recorded request")
         if self.mode == "burst_only":
             if self.consistency is not None:
                 raise ValueError("Burst-only design cannot carry a complete storm assessment")

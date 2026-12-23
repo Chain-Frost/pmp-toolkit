@@ -243,6 +243,22 @@ class RainfallSeries:
     gross_depth_mm: float
     intervals: tuple[RainfallInterval, ...]
 
+    @property
+    def time_edges_seconds(self) -> tuple[int, ...]:
+        """Return the contiguous clock used by every export adapter."""
+        if not self.intervals:
+            raise ValueError("Missing rainfall intervals")
+        candidate = (self.intervals[0].start_seconds, *(row.end_seconds for row in self.intervals))
+        if (
+            any(
+                row.start_seconds != start or type(row.start_seconds) is not int
+                for row, start in zip(self.intervals, candidate[:-1], strict=True)
+            )
+            or candidate[-1] != self.selection.duration_seconds
+        ):
+            raise ValueError("Rainfall intervals do not cover the declared duration contiguously")
+        return candidate
+
     def interval_depths(self, gross_depth_mm: float) -> tuple[float, ...]:
         """Apply the original interval fractions directly, including for a dry parent."""
         depth = _number(gross_depth_mm)

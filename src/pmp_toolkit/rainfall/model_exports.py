@@ -254,21 +254,6 @@ class GrossStorm:
             staged.write_text(self.to_csv(), encoding="utf-8", newline="")
 
 
-def _series_edges(rainfall: RainfallSeries) -> tuple[int, ...]:
-    if not rainfall.intervals:
-        raise ValueError("Missing rainfall intervals")
-    candidate = (rainfall.intervals[0].start_seconds, *(row.end_seconds for row in rainfall.intervals))
-    if (
-        any(
-            row.start_seconds != start or type(row.start_seconds) is not int
-            for row, start in zip(rainfall.intervals, candidate[:-1], strict=True)
-        )
-        or candidate[-1] != rainfall.selection.duration_seconds
-    ):
-        raise ValueError("Rainfall intervals do not cover the declared duration contiguously")
-    return candidate
-
-
 def storm_from_series(
     *,
     event_id: str,
@@ -285,7 +270,7 @@ def storm_from_series(
     edges: tuple[int, ...] | None = None
     subareas: list[SubareaRainfall] = []
     for subarea_id, area_km2, rainfall in series:
-        candidate = _series_edges(rainfall)
+        candidate = rainfall.time_edges_seconds
         if edges is not None and edges != candidate:
             raise ValueError("Subarea rainfall clocks differ")
         edges = candidate
@@ -334,7 +319,7 @@ def _spatial_storm(
     series: RainfallSeries,
     parent: ParentGrossTarget | None = None,
 ) -> GrossStorm:
-    edges = _series_edges(series)
+    edges = series.time_edges_seconds
     rows: list[SubareaRainfall] = []
     for area in subareas:
         _identity(area.identifier)
@@ -390,7 +375,12 @@ def design_storm_from_series(
         tuple(interval.depth_mm for interval in series.intervals),
     )
     return GrossStorm(
-        parent.event_id, parent.depth_kind, parent.depth_reference, _series_edges(series), (row,), parent_target=parent
+        parent.event_id,
+        parent.depth_kind,
+        parent.depth_reference,
+        series.time_edges_seconds,
+        (row,),
+        parent_target=parent,
     )
 
 
@@ -411,6 +401,7 @@ def design_storm_from_spatial_depths(
         raise ValueError("An independent ParentGrossTarget is required for design")
     if parent.duration_seconds != selection.duration_seconds:
         raise ValueError("Spatial event duration must match selected temporal duration")
+    _tuple(subareas)
     series = rainfall_series(selection, parent.gross_depth_mm, timestep_seconds)
     return design_storm_from_series(parent=parent, series=series, subareas=subareas)
 

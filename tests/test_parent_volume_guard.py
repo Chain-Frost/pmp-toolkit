@@ -178,3 +178,14 @@ def test_spatial_scaling_evidence_survives_and_cannot_be_relabelled() -> None:
             selection=_selection(),
             timestep_seconds=21600,
         )
+
+
+def test_spatial_design_requires_an_explicit_partition() -> None:
+    parent = ParentGrossTarget("event", "historical", "synthetic", 86400, 4.0, 100)
+    with pytest.raises(ValueError, match="immutable tuple"):
+        design_storm_from_spatial_depths(
+            parent=parent,
+            subareas=None,  # pyright: ignore[reportArgumentType]
+            selection=_selection(),
+            timestep_seconds=21600,
+        )

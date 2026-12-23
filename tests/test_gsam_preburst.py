@@ -371,3 +371,16 @@ def test_design_samples_each_parent_edge_once_for_one_hundred_subareas(
     assert validations == ["synthetic"]
     assert all(row.depths_mm == (12.5,) * 8 for row in storm.subareas)
     assert storm.total_area_km2 == 300 and storm.total_volume_m3 == 30_000_000
+
+
+def test_design_binds_burst_to_original_clock_and_selection(tmp_path: Path) -> None:
+    registry = _avm(tmp_path)
+    request = replace(_case()[0], timestep_s=10800)
+    original = generate_design_storm(request, registry, event_id="event")
+    other = generate_design_storm(replace(request, timestep_s=21600), registry, event_id="event")
+    with pytest.raises(ValueError, match="burst clock"):
+        replace(original, run=other.run)
+    with pytest.raises(ValueError, match="burst clock"):
+        replace(original, run=replace(original.run, request=other.run.request))
+    with pytest.raises(ValueError, match="selection"):
+        replace(original, run=replace(original.run, request=replace(request, pattern_id="another")))

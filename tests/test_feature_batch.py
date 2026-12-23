@@ -4,6 +4,7 @@
 # pyright: reportUnknownArgumentType=false
 import csv
 import json
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import is_zipfile
@@ -23,9 +24,11 @@ from pmp_toolkit.gis.bom_rules import (
     ANNUAL,
     load_australian_rules,
 )
+from pmp_toolkit.session import AssessmentSession
 from tests.bom_fixtures import (
     native_project,
 )
+from tests.native_fixtures import NOTCH_WKT
 
 
 def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -342,3 +345,44 @@ def test_session_reuse_and_batch_equivalence(tmp_path: Path, capsys: pytest.Capt
         assert is_zipfile(tmp_path / "report.docx")
         record = write_assessment(runs[0], run_json=tmp_path / "audit.json")
         assert json.loads((tmp_path / "audit.json").read_text()) == record
+
+
+def test_csv_batch_keeps_native_boundary_centres(tmp_path: Path) -> None:
+    config, _ = native_project(tmp_path, grid_left=140.5, grid_top=-30.98)
+    notch = NOTCH_WKT.replace("140.00", "140.50").replace("-30.00", "-30.98")
+    polygons = tuple(
+        shapely.from_wkt(notch.replace("140.5075", edge)) for edge in ("140.5075", "140.50749999", "140.50750001")
+    )
+    gpkg = tmp_path / "sites.gpkg"
+    write(
+        gpkg,
+        shapely.to_wkb(polygons),
+        [np.array(["edge", "outside", "inside"], dtype=object)],
+        ["id"],
+        driver="GPKG",
+        layer="catchments",
+        geometry_type="Polygon",
+        crs="EPSG:4283",
+    )
+    parameters = tmp_path / "params.csv"
+    parameters.write_text(
+        "feature_id,eaf,input_evidence\nedge,1,line 1\noutside,1,line 2\ninside,1,line 3\n", encoding="utf-8"
+    )
+    with AssessmentSession.open(config, allow_synthetic=True) as session:
+        batch = session.assess_batch(
+            gpkg,
+            parameters=parameters,
+            id_field="id",
+            layer="catchments",
+            methods=(Method.GSDM,),
+            seasons=(ANNUAL,),
+            durations_s=(3600,),
+            area_evidence="synthetic",
+        )
+    for row, polygon, count in zip(batch.rows, polygons, (4, 3, 4), strict=True):
+        assert row.exit_code == 0 and row.run is not None
+        sample = row.run.candidates[0][1].gsdm[0].inputs.moisture.native_mean
+        assert sample is not None
+        original = shapely.to_wkb(polygon, byte_order=1, output_dimension=2)
+        assert sample.geometry_wkb_sha256 == sha256(original).hexdigest()
+        assert (sample.centre_count, sample.mean) == (count, 104.5)

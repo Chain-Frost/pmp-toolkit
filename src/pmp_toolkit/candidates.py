@@ -180,6 +180,13 @@ def catchment_receipt(resolved: ResolvedCatchment) -> CatchmentReceipt:
     )
 
 
+def _same_xy_crs(source: str, target: str) -> bool:
+    """Compare validated CRS definitions for the Toolkit's always-XY geometry convention."""
+    from pyproj import CRS
+
+    return CRS.from_user_input(source).equals(CRS.from_user_input(target), ignore_axis_order=True)
+
+
 def _resolve(
     request: AssessmentRequest,
     options: CandidateOptions,
@@ -204,7 +211,6 @@ def _resolve(
         raise ValueError("Native averaging requires a real resolved polygon")
 
     import shapely
-    from pyproj import CRS
     from pyproj.exceptions import ProjError
     from shapely.errors import GEOSException
 
@@ -216,7 +222,7 @@ def _resolve(
         elif (
             resolved.source_geometry is not None
             and resolved.source_crs_wkt
-            and CRS.from_wkt(resolved.source_crs_wkt) == CRS.from_user_input(engine.NATIVE_GRID_CRS)
+            and _same_xy_crs(resolved.source_crs_wkt, engine.NATIVE_GRID_CRS)
         ):
             # An equal-area round trip can move GSDM or GTSMR boundaries
             # across native grid centres. Keep the original footprint.
@@ -451,9 +457,7 @@ def calculate_resolved_candidate(
     else:
         calculation = CalculationStatus.BLOCKED
     if method is Method.GSAM and options.route is FactorRoute.NATIVE and receipt.source_crs_wkt is not None:
-        from pyproj import CRS
-
-        if CRS.from_user_input(receipt.source_crs_wkt) != CRS.from_user_input(gsam.NATIVE_GRID_CRS):
+        if not _same_xy_crs(receipt.source_crs_wkt, gsam.NATIVE_GRID_CRS):
             diagnostics = (
                 *diagnostics,
                 Diagnostic(

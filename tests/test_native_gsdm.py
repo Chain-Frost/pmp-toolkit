@@ -6,6 +6,7 @@ from math import log10
 from pathlib import Path
 
 import pytest
+from pyproj import CRS
 from shapely import from_wkt, to_wkb, to_wkt
 from shapely.geometry import box
 
@@ -91,6 +92,16 @@ def test_native_gsdm_centres(registries: RegistrySet, wkt: str, count: int, epw:
     assert depth.adjusted_mm == pytest.approx(expected * epw / 104.5, rel=1e-12)
     assert depth.preliminary_rounded_mm == (140 if count == 4 else 150)
     assert depth.adopted_mm is None
+
+
+def test_esri_gda94_xy_keeps_original_centres(registries: RegistrySet) -> None:
+    crs = CRS.from_epsg(4283).to_wkt(version="WKT1_ESRI")
+    result = calculate_candidate(_request(NOTCH_WKT, crs), registries, NATIVE)
+    sample = result.gsdm[0].inputs.moisture.native_mean
+    assert sample is not None
+    original = to_wkb(from_wkt(NOTCH_WKT), byte_order=1, output_dimension=2)
+    assert sample.geometry_wkb_sha256 == sha256(original).hexdigest()
+    assert (sample.centre_count, sample.mean, result.depths[0].preliminary_rounded_mm) == (4, 60, 140)
 
 
 def test_projected_gsdm_preserves_the_working_area(registries: RegistrySet) -> None:

@@ -808,10 +808,11 @@ def test_spatial_geopackage_roundtrip(
     assert file_digest(path) == before
 
 
-def test_native_gtsmr_keeps_grid_centre_on_source_boundary(tmp_path: Path) -> None:
+@pytest.mark.parametrize("crs", ["EPSG:4283", CRS.from_epsg(4283).to_wkt(version="WKT1_ESRI")], ids=["epsg", "esri"])
+def test_native_gtsmr_keeps_grid_centre_on_source_boundary(tmp_path: Path, crs: str) -> None:
     """A notch places the 50 mm EPW centre on the eastern edge at 140.0075°E."""
     _, registry = install_fixture(tmp_path, tmp_path / "installed", crs="EPSG:4283")
-    geometry = GeometryCatchment(NOTCH_WKT, "EPSG:4283")
+    geometry = GeometryCatchment(NOTCH_WKT, crs)
     request = AssessmentRequest(
         geometry, methods=(Method.GTSMR,), seasons=(Season(SeasonKind.ANNUAL),), durations_s=(86400,)
     )

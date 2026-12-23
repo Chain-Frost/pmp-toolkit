@@ -54,6 +54,10 @@ class DesignStorm:
             )
         ):
             raise ValueError("Design storm selection differs from the recorded request")
+        # A replay can have the same clock and total but a different storm shape.
+        # Compare the saved increments directly without sampling the pattern again.
+        if any(row.depths_mm != series.interval_depths(row.gross_depth_mm) for row in self.burst.subareas):
+            raise ValueError("Design burst increments differ from the selected rainfall series")
         if self.mode == "burst_only":
             if self.consistency is not None:
                 raise ValueError("Burst-only design cannot carry a complete storm assessment")

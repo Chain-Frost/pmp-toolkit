@@ -24,7 +24,7 @@ from pmp_toolkit.rainfall.design import generate_design_storm
 from pmp_toolkit.rainfall.gsam_preburst import compose_gsam_storm
 from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget, SubareaRainfall
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
-from pmp_toolkit.rainfall.temporal import TemporalPattern
+from pmp_toolkit.rainfall.temporal import TemporalPattern, rainfall_series
 from pmp_toolkit.workflow import DepthKind, StormRequest
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_temporal
 
@@ -384,3 +384,11 @@ def test_design_binds_burst_to_original_clock_and_selection(tmp_path: Path) -> N
         replace(original, run=replace(original.run, request=other.run.request))
     with pytest.raises(ValueError, match="selection"):
         replace(original, run=replace(original.run, request=replace(request, pattern_id="another")))
+
+    selection = original.run.series.selection
+    pattern = replace(selection.pattern, cumulative_fractions=tuple(x * x for x in selection.pattern.time_fractions))
+    changed = rainfall_series(replace(selection, pattern=pattern), request.gross_depth_mm, request.timestep_s)
+    assert changed.intervals[0].depth_mm == 1.5625
+    assert original.burst.subareas[0].depths_mm[0] == 12.5
+    with pytest.raises(ValueError, match="burst increments"):
+        replace(original, run=replace(original.run, series=changed))

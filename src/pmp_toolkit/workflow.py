@@ -155,16 +155,12 @@ def _resolve_gis(request: AssessmentRequest, base: Path, vector_batch: VectorBat
     try:
         from pyogrio.errors import DataLayerError, DataSourceError, FeatureError, GeometryError
         from pyproj.exceptions import ProjError
-
-        # Public PyProj API; its stub omits the re-export.
-        from pyproj.network import is_network_enabled  # pyright: ignore[reportPrivateImportUsage]
         from shapely.errors import GEOSException
 
-        from pmp_toolkit.gis.catchments import resolve_catchment
+        from pmp_toolkit.gis.catchments import require_offline, resolve_catchment
     except ImportError as error:
         raise IncompatibleResource("Install pmp-toolkit[gis] for spatial inputs") from error
-    if is_network_enabled():
-        raise ValueError("Disable PROJ network access for offline candidate replay")
+    require_offline()
     catchment = request.catchment
     if isinstance(catchment, VectorCatchment):
         catchment = replace(catchment, path=str(base / Path(catchment.path).expanduser()))
@@ -861,6 +857,10 @@ def polygon_overrides(
         ("smooth_fraction", smooth_fraction, "dimensionless"),
         ("rough_fraction", rough_fraction, "dimensionless"),
     )
+    if mean_elevation_m is not None and eaf is not None:
+        raise ValueError("Supply mean_elevation_m or eaf, not both")
+    if input_evidence is not None and all(value is None for _, value, _ in inputs):
+        raise ValueError("Input evidence requires an explicit GSDM factor")
     overrides: list[ManualOverride] = []
     for name, value, unit in inputs:
         if value is not None:

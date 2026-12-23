@@ -33,6 +33,7 @@ from pmp_toolkit.workflow import (
     StormRequest,
     calculate_candidate,
     generate_storm,
+    polygon_overrides,
 )
 from scripts.synthetic_pack import make_pack, stage_synthetic_gsdm, stage_temporal
 
@@ -365,3 +366,27 @@ def test_inland_summer_storm_uses_catalogue_season(tmp_path: Path, capsys: pytes
         assert "Unsupported duration/season group" in json.loads(capsys.readouterr().err)["message"]
     assert main([*args, "--season", "summer", "--zone", "unknown"]) == 2
     assert "Unsupported temporal method/zone" in json.loads(capsys.readouterr().err)["message"]
+
+
+def test_polygon_input_evidence_requires_a_factor() -> None:
+    with pytest.raises(ValueError):
+        polygon_overrides(
+            area_evidence=None,
+            mean_elevation_m=None,
+            eaf=None,
+            smooth_fraction=None,
+            rough_fraction=None,
+            input_evidence="unbound",
+        )
+
+
+def test_polygon_rejects_conflicting_elevation_inputs_including_zero() -> None:
+    with pytest.raises(ValueError, match="not both"):
+        polygon_overrides(
+            area_evidence="survey",
+            mean_elevation_m=0,
+            eaf=1,
+            smooth_fraction=None,
+            rough_fraction=None,
+            input_evidence="survey",
+        )

@@ -153,3 +153,34 @@ def test_bad_sites_do_not_publish(tmp_path: Path) -> None:
                 durations_s=(86400,),
             )
         assert not (tmp_path / "failed").exists()
+
+
+def test_offline_guard_precedes_rule_projection_and_screening(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from pmp_toolkit.core.models import AssessmentRequest
+    from pmp_toolkit.gis.bom_rules import assess_australian
+
+    registries, _, _ = _prepare(tmp_path, bundled_rules=True)
+    point = PointAreaCatchment(140.4, -31, "EPSG:4283", 100)
+    destination = tmp_path / "never-published"
+    with (
+        patch("pyproj.network.is_network_enabled", return_value=True),
+        patch("pyproj.Transformer.from_crs", side_effect=AssertionError("projection before offline check")),
+    ):
+        with pytest.raises(ValueError, match="PROJ network"):
+            assess_australian(AssessmentRequest(point, durations_s=(86400,)), registries)
+        with pytest.raises(ValueError, match="PROJ network"):
+            resolve_point_area(point)
+        with pytest.raises(ValueError, match="PROJ network"):
+            write_screening_map(
+                destination,
+                registries,
+                SITES,
+                crs="EPSG:4283",
+                area_km2=100,
+                footprint=Footprint.POINT_SAMPLE,
+                season=ANNUAL,
+                durations_s=(86400,),
+            )
+    assert not destination.exists()

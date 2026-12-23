@@ -173,3 +173,11 @@ factors, all three 12 h alternatives, and the published-envelope diagnostics.
 The verifier checks the omission and supplied-depth routes, fixed anchors, 24 h
 priority, long-duration bounds, and monotonicity and concavity. Published
 discrepancies appear in the report for review.
+
+### Supplied short anchors
+
+Both envelope entry points check each supplied GSDM anchor against the
+engine's inclusive 900–21,600 second range, including manually transcribed
+records. A valid duration does not establish geographic eligibility. Keep
+the separate eligibility evidence, GSAM strict increase and GTSMR
+nondecreasing review criteria.

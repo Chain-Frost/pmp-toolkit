@@ -396,3 +396,13 @@ Continue with explicitly selected envelopes, temporal/spatial rainfall,
 reports and [checked gross model exports](MODEL_EXPORTS.md). No automatic
 governing depth or site adoption. See the [practical integrated workflow](PRACTICAL_WORKFLOW.md)
 for the direct polygon API/CLI and separate evidence-bound GSAM route.
+
+### Polygon factor evidence
+
+The Python, single-polygon and independent-feature paths require each
+input evidence reference to accompany at least one supplied GSDM factor.
+Omit the reference for eligibility-only runs. Supply either mean elevation
+or EAF. A conflicting pair or an unbound reference is invalid input.
+Independent CSV batches retain each bad row with code 2, process the other
+rows and return code 8 for a mixed outcome. Missing required calculation
+factors still produce blocked cases.

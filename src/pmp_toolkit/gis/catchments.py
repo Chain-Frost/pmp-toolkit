@@ -10,6 +10,7 @@ from typing import Literal
 
 import numpy as np
 import pyproj
+import pyproj.network
 import shapely
 from numpy.typing import NDArray
 from pyproj import CRS, Transformer
@@ -165,6 +166,18 @@ def validate_polygon(geometry: BaseGeometry) -> Polygonal:
     return geometry
 
 
+def require_offline() -> None:
+    """Refuse a network-enabled projection environment without modifying the caller's settings."""
+    if pyproj.network.is_network_enabled():  # pyright: ignore[reportPrivateImportUsage]
+        raise ValueError("Disable PROJ network access before offline GIS processing")
+
+
+def offline_transformer(source: CRS, target: CRS) -> Transformer:
+    """Check the current PROJ context before selecting any coordinate operation."""
+    require_offline()
+    return Transformer.from_crs(source, target, always_xy=True, allow_ballpark=False)
+
+
 def apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeometry:
     if isinstance(geometry, Point):
         x, y = transformer.transform(float(geometry.x), float(geometry.y), errcheck=True)
@@ -180,7 +193,7 @@ def apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeo
 def _transform(geometry: BaseGeometry, source: CRS, target: CRS) -> BaseGeometry:
     if source == target:
         return geometry
-    transformer = Transformer.from_crs(source, target, always_xy=True, allow_ballpark=False)
+    transformer = offline_transformer(source, target)
     return apply_transform(geometry, transformer)
 
 
@@ -334,7 +347,7 @@ def reproject_polygon_partition(
     step = 0.01 if source_crs.is_geographic else 1_000 / source_crs.axis_info[0].unit_conversion_factor
     if shapely.get_num_coordinates(network) + network.length / step > _MAX_COORDINATES:
         raise ValueError("partition exceeds the supported segmentization budget")
-    transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True, allow_ballpark=False)
+    transformer = offline_transformer(source_crs, target_crs)
     boundaries: list[_PartitionBoundaryEdge] = []
     for ring in _polygon_rings(parent):
         coordinates = _coordinates(ring)

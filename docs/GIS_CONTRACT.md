@@ -314,3 +314,11 @@ use the selected frame; output CRS is independent. This does not change
 the shared preliminary or GTSMR area convention. See
 [GSDM spatial rainfall](GSDM_SPATIAL.md). Do not relabel coordinates or
 infer an unknown source CRS.
+
+### Offline projection
+
+Disable PROJ network access before loading national rules, running named-site
+screening or transforming catchments. Toolkit checks the current PyProj
+setting before constructing a transformer and leaves that setting unchanged.
+Install any required transformation grids locally. A missing transformation
+does not authorise a ballpark operation.

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import cast
 
 import shapely
-from pyproj import CRS, Transformer
+from pyproj import CRS
 from shapely.geometry import GeometryCollection, LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize_full
@@ -39,7 +39,15 @@ from pmp_toolkit.data.contract import (
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.data.vector import VectorLayer, read_vector
 from pmp_toolkit.gis.applicability import ZoneRule, region_within_coverage
-from pmp_toolkit.gis.catchments import AREA_CRS, Polygonal, apply_transform, to_area_polygon, validate_polygon
+from pmp_toolkit.gis.catchments import (
+    AREA_CRS,
+    Polygonal,
+    apply_transform,
+    offline_transformer,
+    require_offline,
+    to_area_polygon,
+    validate_polygon,
+)
 from pmp_toolkit.gis.vector import VectorBatch
 from pmp_toolkit.methods import gsam, gtsmr
 from pmp_toolkit.methods.gsdm import dda
@@ -295,7 +303,7 @@ def _line(geometry: BaseGeometry) -> LineString | MultiLineString:
 
 def _project_line(geometry: BaseGeometry) -> LineString | MultiLineString:
     # Same source-edge resolution and PROJ operation policy as the shared polygon path.
-    transformer = Transformer.from_crs(CRS.from_epsg(4283), AREA_CRS, always_xy=True, allow_ballpark=False)
+    transformer = offline_transformer(CRS.from_epsg(4283), AREA_CRS)
     return _line(apply_transform(shapely.segmentize(_line(geometry), 0.01), transformer))
 
 
@@ -708,6 +716,7 @@ def load_australian_rules(
     wa_transition_only: bool = False,
 ) -> AustralianRules:
     """Read only explicitly admitted, exact-edition native resources; no implicit scientific admission."""
+    require_offline()
     qualification_resource: ResourceReference | None = None
     if qualification_bytes is None and expected_sha256 is None:
         try:

@@ -1518,6 +1518,14 @@ def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[
     rows = json.loads(capsys.readouterr().out)["rows"]
     assert all(row["exit_code"] == 0 for row in rows)
 
+    assert main([*args, "--feature-id", "001", "--eligibility-only", "--input-evidence", "unbound"]) == 2
+    assert "explicit GSDM factor" in capsys.readouterr().err
+    features.write_text("feature_id,input_evidence\n001,unbound\nB,\n", encoding="utf-8")
+    assert main([*args, *table, "--eligibility-only"]) == 8
+    rows = json.loads(capsys.readouterr().out)["rows"]
+    assert [row["exit_code"] for row in rows] == [2, 0]
+    assert "explicit GSDM factor" in rows[0]["message"]
+
     features.write_text("feature_id\nB\n001\n", encoding="utf-8")
     assert main([*args, *table, "--eligibility-only"]) == 0
     rows = json.loads(capsys.readouterr().out)["rows"]

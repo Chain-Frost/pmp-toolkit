@@ -45,7 +45,12 @@ against the selected pattern area, and closure between the supplied subarea
 volumes and the resulting intervals. This is internal closure, not an
 independent parent target check. The parent method receipt owns case, geometry
 and historical/scenario evidence; retain it and supply its selected depth
-reference. There is no reapplication of normalisation or climate factors.
+reference. The immutable `GrossStorm.spatial_depths` tuple retains those
+receipts in the same order. A historical storm rejects any subarea with a
+non-unit climate factor, even if its volume closes. A scenario already
+scaled upstream uses a unit spatial climate factor. A scenario scaled by
+the spatial method retains that method's factor. Normalisation is independent
+of climate scaling. The adapters apply neither factor again.
 
 For assessment/design use, bind an independently selected parent target
 from the original method receipt, rather than deriving it from subarea
@@ -390,7 +395,9 @@ For both complete modes supply independent `limits` and any additional
 `required_durations_seconds`. Inspect `result.consistency` and its `storm`
 components. Use `result.for_export()` for the checked gross input to either
 adapter. Existing lower-level writers accept arbitrary gross storms and do
-not perform these checks. See [comparison rules](STORM_CONSISTENCY.md).
+not perform these checks. Pass the original design to
+[`model_export_report_data`](STORM_CONSISTENCY.md#reporting-the-decision)
+to retain both the decision and the comparison evidence in JSON and Word.
 
 The automatic rule includes every standard longer GSAM duration fully
 covered by the event. Coastal 24 h requires 36 and 48 h, Inland 24 h requires

@@ -89,3 +89,42 @@ only `below_limit` outcomes. `require_pass()` returns the unchanged gross
 storm on success and raises `ValueError` otherwise. Success covers only the
 durations tested. It does not confer scientific qualification or engineering
 adoption, or estimate a flood.
+
+## Reporting the decision
+
+Pass the `StormConsistency` result above or the `DesignStorm` returned by
+`generate_design_storm` to `model_export_report_data`. This works even
+when export is held. Use the original result for the export decision.
+For example, migrate a complete-storm report from
+`model_export_report_data(result.storm.gross_storm)` to the following.
+
+```python
+import json
+
+from pmp_toolkit.model_reporting import model_export_report_data
+
+report = model_export_report_data(result)
+record = json.loads(report.manifest_json)
+assert record["schema_version"] == 2
+print(record["evidence"]["longer_duration_verification"])
+for row in record["duration_checks"]:
+    print(row["duration_seconds"], row["status"], row["margin_mm"])
+```
+
+The v2 `model_export_report` manifest keeps parent-volume verification
+separate from the longer-duration decision. The Word appendix
+(`report.appendix`) and JSON give the comparison basis, required durations,
+limits, observed ending and peak windows, signed margins and profile
+violations. The component spatial receipts preserve any separate
+normalisation and climate factors.
+
+| Complete event input | `longer_duration_verification` | `use` | `duration_checks` |
+| --- | --- | --- | --- |
+| All required checks passed | `passed` | `design_candidate` | Results in duration order |
+| Failed, incomplete or missing comparison | `held` | `held` | Results, or an empty list when no durations were checked |
+| Detached complete `GrossStorm` | `not_recorded` | `diagnostic_only` | `null` |
+
+A v1 report cannot establish longer-duration compliance. Retain the
+original checked event or repeat its comparison with the same evidence.
+A standalone burst with a verified parent can still be a design candidate
+without an antecedent comparison. Every case requires engineering review.

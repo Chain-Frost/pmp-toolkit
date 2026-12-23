@@ -29,13 +29,35 @@ class DesignStorm:
     burst: GrossStorm
     consistency: StormConsistency | None
 
+    def __post_init__(self) -> None:
+        if self.burst.is_complete_storm or self.burst.parent_target != _burst_target(
+            self.run.request, self.burst.event_id
+        ):
+            raise ValueError("Design burst differs from the requested parent target")
+        if self.mode == "burst_only":
+            if self.consistency is not None:
+                raise ValueError("Burst-only design cannot carry a complete storm assessment")
+        elif (
+            self.mode not in ("complete_storm", "custom_preburst")
+            or self.consistency is None
+            or self.consistency.storm.burst != self.burst
+        ):
+            raise ValueError("Missing or inconsistent complete storm assessment")
+
     def for_export(self) -> GrossStorm:
         """Return gross inputs. Review antecedent wetting before choosing model losses."""
-        if self.mode == "burst_only":
-            return self.burst
-        if self.consistency is None or self.consistency.storm.burst != self.burst:
-            raise ValueError("Missing or inconsistent complete storm assessment")
-        return self.consistency.require_pass()
+        return self.burst if self.consistency is None else self.consistency.require_pass()
+
+
+def _burst_target(request: StormRequest, event_id: str) -> ParentGrossTarget:
+    return ParentGrossTarget(
+        event_id,
+        request.depth_kind.value,
+        request.depth_reference,
+        request.duration_s,
+        request.area_km2,
+        request.gross_depth_mm,
+    )
 
 
 def generate_design_storm(
@@ -70,14 +92,7 @@ def generate_design_storm(
     if mode == "burst_only" and (limits or required_durations_seconds or basis_reference is not None):
         raise ValueError("Longer-duration checks require a complete event")
     run = generate_storm(request, registries)
-    target = ParentGrossTarget(
-        event_id,
-        request.depth_kind.value,
-        request.depth_reference,
-        request.duration_s,
-        request.area_km2,
-        request.gross_depth_mm,
-    )
+    target = _burst_target(request, event_id)
     if subareas is None:
         burst = replace(
             storm_from_series(

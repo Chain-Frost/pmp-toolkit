@@ -6,6 +6,8 @@ from hashlib import sha256
 from itertools import pairwise
 
 from pmp_toolkit.core.models import ResourceReference
+from pmp_toolkit.rainfall.consistency import StormConsistency
+from pmp_toolkit.rainfall.design import DesignStorm
 from pmp_toolkit.rainfall.model_exports import GrossStorm, RorbStormExport, TuflowStormExport
 from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv
 
@@ -21,10 +23,52 @@ class ModelExportReport:
     manifest_json: str
     intervals_csv: str
     mappings_csv: str
+    consistency: StormConsistency | None = None
+
+
+def _check_tables(result: StormConsistency) -> tuple[ReportTable, ...]:
+    """Retain exact event times even when the rolling peak occurs before the end."""
+    if not result.checks:
+        return ()
+    return (
+        ReportTable(
+            "Longer-duration PMP limits",
+            ("Duration (s)", "Limit (mm)", "Peak (mm)", "Margin (mm)", "Status", "Limit reference"),
+            tuple(
+                (
+                    row.duration_seconds,
+                    row.limit.gross_depth_mm if row.limit is not None else None,
+                    row.peak.depth_mm,
+                    row.margin_mm,
+                    row.status,
+                    row.limit.depth_reference if row.limit is not None else None,
+                )
+                for row in result.checks
+            ),
+            (22, 21, 21, 21, 35, 40),
+        ),
+        ReportTable(
+            "Observed rainfall windows from the complete storm origin",
+            ("Duration (s)", "Window", "Start (s)", "End (s)", "Depth (mm)", "Full window"),
+            tuple(
+                (
+                    row.duration_seconds,
+                    name,
+                    window.start_seconds,
+                    window.end_seconds,
+                    window.depth_mm,
+                    "Yes" if row.fully_observed else "No",
+                )
+                for row in result.checks
+                for name, window in (("Ending", row.ending), ("Peak", row.peak))
+            ),
+            (25, 22, 25, 25, 33, 30),
+        ),
+    )
 
 
 def model_export_report_data(
-    storm: GrossStorm,
+    storm: GrossStorm | DesignStorm | StormConsistency,
     *,
     rorb: RorbStormExport | None = None,
     tuflow: TuflowStormExport | None = None,
@@ -32,6 +76,8 @@ def model_export_report_data(
 ) -> ModelExportReport:
     """Preserve event identity, model mappings, clocks and actual exported payload hashes.
 
+    Supply a DesignStorm or StormConsistency to retain the decision even
+    when export is held. A detached complete GrossStorm is diagnostic only.
     Source references are supplied by the caller; this projection does not
     independently bind the storm to a calculation, geometry or resource.
     If present, retain the independent numerical parent-target verification
@@ -39,6 +85,13 @@ def model_export_report_data(
     not native or engineering acceptance.
     Decimal codec values are recorded as exact strings in JSON and CSV.
     """
+    consistency: StormConsistency | None = None
+    if isinstance(storm, DesignStorm):
+        consistency = storm.consistency
+        storm = storm.burst if consistency is None else consistency.storm.gross_storm
+    elif isinstance(storm, StormConsistency):
+        consistency = storm
+        storm = consistency.storm.gross_storm
     if rorb is not None and rorb.inputs.storm != storm:
         raise ValueError("RORB export and reported storm differ")
     if tuflow is not None and tuflow.storm != storm:
@@ -59,6 +112,7 @@ def model_export_report_data(
         "review": "review_required",
         "native_acceptance": "Not recorded by the export receipt",
         "parent_target_verification": "not_recorded",
+        "longer_duration_verification": "not_recorded",
         "use": "diagnostic_only",
         "parent_target_note": (
             "The export receipt does not establish closure to an independently selected parent depth and volume. "
@@ -71,7 +125,7 @@ def model_export_report_data(
         evidence.update(
             {
                 "parent_target_verification": "verified",
-                "use": "design_candidate",
+                "use": "diagnostic_only" if storm.is_complete_storm else "design_candidate",
                 "parent_target_area_km2": target.area_km2,
                 "parent_target_gross_depth_mm": target.gross_depth_mm,
                 "parent_target_volume_m3": target.volume_m3,
@@ -83,9 +137,26 @@ def model_export_report_data(
                 ),
             }
         )
+    if consistency is not None:
+        event = consistency.storm
+        evidence.update(
+            {
+                "use": "design_candidate" if consistency.passed else "held",
+                "longer_duration_verification": "passed" if consistency.passed else "held",
+                "basis_reference": consistency.basis_reference,
+                "required_durations_seconds": consistency.required_durations_seconds,
+                "checked_durations_seconds": tuple(row.duration_seconds for row in consistency.checks),
+                "declining_durations_seconds": consistency.declining_durations_seconds,
+                "equal_depth_durations_seconds": consistency.equal_depth_durations_seconds,
+                "burst_start_seconds": event.burst_start_seconds,
+                "burst_spatial_depths": [asdict(area) for area in event.burst.spatial_depths],
+                "preburst_spatial_depths": [asdict(area) for area in event.preburst.spatial_depths],
+            }
+        )
     exports: dict[str, object] = {"rorb": None, "tuflow": None}
     mapping_rows: list[tuple[str, str, str, int]] = []
     tables: list[ReportTable] = [
+        *(_check_tables(consistency) if consistency is not None else ()),
         ReportTable(
             "Model storm subareas",
             ("Subarea", "Area (km²)", "Selected gross depth (mm)", "Interval total (mm)", "Volume (m³)"),
@@ -161,7 +232,13 @@ def model_export_report_data(
     evidence["exports"] = exports
     manifest = json.dumps(
         {
-            "schema_version": 1,
+            "schema_version": 2,
+            "duration_checks": None
+            if consistency is None
+            else [
+                {**asdict(row), "margin_mm": row.margin_mm, "fully_observed": row.fully_observed}
+                for row in consistency.checks
+            ],
             "kind": "model_export_report",
             "storm": asdict(storm),
             "evidence": evidence,
@@ -172,4 +249,4 @@ def model_export_report_data(
     )
     mapping_csv = report_csv(("model", "source_subarea_id", "model_identifier", "model_order"), mapping_rows)
     appendix = ReportAppendix(f"Gross rainfall model exports — {storm.event_id}", evidence, tuple(tables))
-    return ModelExportReport(storm, rorb, tuflow, appendix, manifest + "\n", storm.to_csv(), mapping_csv)
+    return ModelExportReport(storm, rorb, tuflow, appendix, manifest + "\n", storm.to_csv(), mapping_csv, consistency)

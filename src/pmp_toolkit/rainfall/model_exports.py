@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact, localcontext
 from fractions import Fraction
@@ -91,6 +92,15 @@ class ParentGrossTarget:
         return _volume(self.area_km2, self.gross_depth_mm)
 
 
+def _check_spatial_basis(depth_kind: str, subareas: tuple[SubareaGrossDepth, ...]) -> None:
+    _tuple(subareas)
+    for area in subareas:
+        if type(area) is not SubareaGrossDepth:
+            raise ValueError("Expected a spatial depth receipt for every subarea")
+        if depth_kind == "historical" and area.climate_factor != 1:
+            raise ValueError("Historical rainfall cannot include a spatial climate adjustment")
+
+
 @dataclass(frozen=True, slots=True)
 class GrossStorm:
     """One event on a common integer-second clock; not a native model file."""
@@ -102,6 +112,7 @@ class GrossStorm:
     subareas: tuple[SubareaRainfall, ...]
     rainfall_kind: str = "gross"
     parent_target: ParentGrossTarget | None = None
+    spatial_depths: tuple[SubareaGrossDepth, ...] = ()
 
     def __post_init__(self) -> None:
         _identity(self.event_id)
@@ -126,6 +137,16 @@ class GrossStorm:
             raise ValueError("Duplicate subarea identity")
         if any(len(area.depths_mm) != len(edges) - 1 for area in self.subareas):
             raise ValueError("Every subarea must cover exactly the common intervals")
+        _check_spatial_basis(self.depth_kind, self.spatial_depths)
+        if self.spatial_depths and (
+            len(self.spatial_depths) != len(self.subareas)
+            or any(
+                (receipt.identifier, receipt.area_km2, receipt.gross_depth_mm)
+                != (area.subarea_id, area.area_km2, area.gross_depth_mm)
+                for receipt, area in zip(self.spatial_depths, self.subareas, strict=True)
+            )
+        ):
+            raise ValueError("Spatial depth receipts differ from the ordered subarea rainfall")
         _number(self.total_area_km2)
         if not _close(self.total_volume_m3, _sum(self.interval_volumes_m3)):
             raise ValueError("Aggregate interval volume does not close")
@@ -148,6 +169,17 @@ class GrossStorm:
                 raise ValueError("Storm gross volume does not close to the parent target")
             if not _close(self.mean_depth_mm, target.gross_depth_mm):
                 raise ValueError("Storm gross depth does not close to the parent target")
+
+    @property
+    def is_complete_storm(self) -> bool:
+        """Identify the structured reference emitted by complete storm composition."""
+        if not self.depth_reference.startswith("{"):
+            return False
+        try:
+            reference = json.loads(self.depth_reference)
+        except json.JSONDecodeError:
+            return False  # Other single-line labels are opaque.
+        return "complete_storm" in reference
 
     @property
     def parent_target_verified(self) -> bool:
@@ -280,7 +312,7 @@ def storm_from_spatial_depths(
     Without an independent parent target this is a diagnostic-only storm;
     use design_storm_from_spatial_depths for a checked design candidate.
     """
-    _tuple(subareas)
+    _check_spatial_basis(depth_kind, subareas)
     if type(duration_seconds) is not int or duration_seconds != selection.duration_seconds:
         raise ValueError("Spatial event duration must match selected temporal duration")
     series: list[tuple[str, float, RainfallSeries]] = []
@@ -300,7 +332,7 @@ def storm_from_spatial_depths(
         raise ValueError("Spatial partition area must match selected temporal catchment area")
     if not _close(storm.total_volume_m3, _sum(tuple(_volume(1, area.gross_volume_mm_km2) for area in subareas))):
         raise ValueError("Spatial and temporal gross volumes do not close")
-    return storm
+    return replace(storm, spatial_depths=subareas)
 
 
 def design_storm_from_spatial_depths(

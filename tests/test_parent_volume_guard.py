@@ -151,3 +151,30 @@ def test_zero_depth_closes_to_independent_zero_target() -> None:
     assert storm.parent_target_verified
     assert storm.total_volume_m3 == parent.volume_m3 == 0
     assert storm.mean_depth_mm == 0
+
+
+def test_spatial_scaling_evidence_survives_and_cannot_be_relabelled() -> None:
+    target = ParentGrossTarget("area", "scenario", "selected", 86400, 4.0, 100.0)
+    receipts = (
+        SubareaGrossDepth("A", "a", 1, 50, normalisation_factor=2),
+        SubareaGrossDepth("B", "b", 3, 240, climate_factor=1.25),
+    )
+    storm = design_storm_from_spatial_depths(
+        parent=target, subareas=receipts, selection=_selection(), timestep_seconds=21600
+    )
+    assert storm.spatial_depths == receipts
+    assert storm.mean_depth_mm == 100
+    source = json.loads(model_export_report_data(storm).manifest_json)["storm"]["spatial_depths"]
+    assert source[0]["normalisation_factor"] == 2
+    assert source[1]["climate_factor"] == 1.25
+    with pytest.raises(ValueError, match="Historical rainfall"):
+        replace(storm, depth_kind="historical", parent_target=replace(target, depth_kind="historical"))
+    with pytest.raises(ValueError, match="ordered subarea"):
+        replace(storm, spatial_depths=receipts[::-1])
+    with pytest.raises(ValueError, match="Historical rainfall"):
+        design_storm_from_spatial_depths(
+            parent=replace(target, depth_kind="historical"),
+            subareas=receipts,
+            selection=_selection(),
+            timestep_seconds=21600,
+        )

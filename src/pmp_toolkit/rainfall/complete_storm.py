@@ -18,15 +18,8 @@ _MAX_DRY_CELLS = 1_000_000
 def _parent(storm: GrossStorm) -> ParentGrossTarget:
     if type(storm) is not GrossStorm or storm.parent_target is None:
         raise ValueError("Both components require independently checked parent targets")
-    if storm.depth_reference.startswith("{"):
-        try:
-            reference = json.loads(storm.depth_reference)
-        except json.JSONDecodeError:
-            # Ordinary source labels are opaque and need not be JSON.
-            pass
-        else:
-            if "complete_storm" in reference:
-                raise ValueError("Cannot use an already complete storm as a component")
+    if storm.is_complete_storm:
+        raise ValueError("Cannot use an already complete storm as a component")
     return storm.parent_target
 
 

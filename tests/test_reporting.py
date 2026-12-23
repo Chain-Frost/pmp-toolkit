@@ -25,17 +25,20 @@ from pmp_toolkit.core.models import (
     CalculationStatus,
     DepthEstimate,
     Diagnostic,
+    GeometryCatchment,
     ManualCatchment,
     Method,
     MethodCaseResult,
     PackReference,
     ParameterValue,
+    PointAreaCatchment,
     RawDepth,
     ResourceReference,
     ReviewStatus,
     Season,
     SeasonKind,
     Severity,
+    VectorCatchment,
 )
 from pmp_toolkit.plotting import depth_duration_figure
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
@@ -46,12 +49,14 @@ from pmp_toolkit.reporting import (
     ReportFigure,
     ReportTable,
     assessment_report_data,
+    candidate_report_data,
     envelope_report_data,
     render_docx,
     report_csv,
     temporal_report_data,
 )
 from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
+from pmp_toolkit.workflow import CandidateOptions, CandidateRun, CatchmentReceipt, FactorRoute
 
 
 def _assessment() -> AssessmentResult:
@@ -198,6 +203,59 @@ def test_results_and_refusals_precede_evidence_in_both_word_views() -> None:
         assert ("resources[1].pack.manifest_sha256" in text) is full
         assert text.count("a" * 64) == (2 if full else 1)
         assert report == assessment_report_data(result)
+
+
+@pytest.mark.parametrize(
+    ("source", "receipt", "identity"),
+    [
+        (
+            PointAreaCatchment(140, -30, "EPSG:4283", 1),
+            CatchmentReceipt(1, "declared", "screening"),
+            "Point-area screening only · 1 km² · (140, -30) · EPSG:4283",
+        ),
+        (
+            VectorCatchment("sites.gpkg", "basins", "id", ("001",)),
+            CatchmentReceipt(1, "equal_area", "polygon", layer="basins", feature_ids=("001",)),
+            "sites.gpkg · Layer basins · Features 001",
+        ),
+        (
+            GeometryCatchment("POLYGON ((140 -30,141 -30,141 -31,140 -30))", "EPSG:4283"),
+            CatchmentReceipt(1, "equal_area", "polygon", source_geometry_sha256="c" * 64),
+            "Source geometry SHA-256 cccccccccccc… · EPSG:4283",
+        ),
+    ],
+)
+def test_word_candidate_identifies_source_and_season_before_depths(
+    source: PointAreaCatchment | VectorCatchment | GeometryCatchment, receipt: CatchmentReceipt, identity: str
+) -> None:
+    screening = isinstance(source, PointAreaCatchment)
+    method, season = (Method.GSDM, SeasonKind.ANNUAL) if screening else (Method.GTSMR, SeasonKind.WINTER)
+    options = (
+        CandidateOptions(FactorRoute.POINT_EPW, "screening")
+        if screening
+        else CandidateOptions(FactorRoute.NATIVE, "survey", zone="swwa")
+    )
+    run = CandidateRun(
+        AssessmentRequest(source, (method,), (Season(season),), (3600 if screening else 86400,)),
+        options,
+        receipt,
+        (),
+        "synthetic",
+        Applicability.UNCERTAIN if screening else Applicability.NOT_ASSESSED,
+        CalculationStatus.BLOCKED,
+        Availability.MISSING,
+        (Diagnostic("missing", Severity.ERROR, "Missing resource"),),
+    )
+    report = candidate_report_data(run)
+    for full in (False, True):
+        document = Document(io.BytesIO(render_docx(report, full_worksheet=full)))
+        paragraphs = [p.text for p in document.paragraphs]
+        opening = "\n".join(paragraphs[: paragraphs.index("Depth estimates")])
+        assert identity in opening
+        assert ("Point-area screening only" in opening) == screening
+        assert ("GSDM · annual" if screening else "GTSMR · winter · Zone swwa") in opening
+        assert "Missing resource" in opening
+    assert report == candidate_report_data(run)
 
 
 def test_word_references_distinguish_complete_receipts_and_share_identical_ones() -> None:

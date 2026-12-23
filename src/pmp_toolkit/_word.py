@@ -153,23 +153,34 @@ def _evidence_table(document: "WordDocument", caption: str, evidence: object, *,
         _word_table(document, ("Field", "Recorded value"), rows, (72, 108), caption=caption)
 
 
-def _catchment_summary(document: "WordDocument", evidence: dict[str, object]) -> None:
+def _catchment_summary(
+    document: "WordDocument", evidence: dict[str, object], sections: tuple["ReportSection", ...]
+) -> None:
     request = _mapping(evidence.get("request"))
+    if not request and sections:
+        # Candidate and envelope reports keep the common receipt at the top
+        # level and the original request with each preliminary calculation.
+        request = _mapping(_mapping(sections[0].evidence).get("request"))
     source = _mapping(request.get("catchment"))
     receipt = _mapping(evidence.get("catchment_receipt") or evidence.get("catchment"))
     if not (source or receipt):
         return
-    parts = [f"Catchment — {receipt.get('mode', source.get('kind', 'unspecified'))}"]
+    mode = receipt.get("mode", source.get("kind", "unspecified"))
+    screening = mode == "screening" or source.get("kind") == "point_area"
+    parts = [f"Catchment — {'Point-area screening only' if screening else mode}"]
     if (area := receipt.get("area_km2", source.get("area_km2"))) is not None:
         parts.append(f"{area} km²")
     if source.get("path"):
         parts.append(str(source["path"]))
+    if layer := receipt.get("layer") or source.get("layer"):
+        parts.append(f"Layer {layer}")
     if ids := _items(receipt.get("feature_ids") or source.get("feature_ids")):
         parts.append("Features " + ", ".join(map(str, ids)))
-    if source.get("kind") == "point_area" or receipt.get("mode") == "point_area":
-        parts.append("Point-area screening only")
-        if "x" in source and "y" in source:
-            parts.append(f"({source['x']}, {source['y']})")
+    digest = receipt.get("source_geometry_sha256")
+    if source.get("kind") == "geometry" and isinstance(digest, str):
+        parts.append(f"Source geometry SHA-256 {digest[:12]}…")
+    if screening and "x" in source and "y" in source:
+        parts.append(f"({source['x']}, {source['y']})")
     if source.get("crs"):
         parts.append(str(source["crs"]))
     document.add_paragraph(" · ".join(parts), style="Body Text")
@@ -197,13 +208,16 @@ def _result(document: "WordDocument", section: "ReportSection", references: set[
     request = _mapping(record.get("request"))
     method = record.get("method") or ", ".join(map(str, _items(request.get("methods"))))
     season = _mapping(record.get("season"))
+    requested = _items(request.get("seasons"))
+    if not season and len(requested) == 1:
+        season = _mapping(requested[0])
     details = [str(method).upper()] if method else []
     if "kind" in season:
         details.append(str(season["kind"]))
         if season.get("month") is not None:
             details.append(f"Month {season['month']}")
-    if record.get("zone_id"):
-        details.append(f"Zone {record['zone_id']}")
+    if zone := record.get("zone_id") or _mapping(record.get("options")).get("zone"):
+        details.append(f"Zone {zone}")
     if not any(row.stage == "adopted" and row.depth_mm is not None for row in section.rows):
         details.append("No adopted depth recorded")
     if details:
@@ -300,7 +314,7 @@ def render_docx(
     document.add_heading(report.title, 0)
     assessment = _mapping(report.evidence)
     baseline = _mapping(assessment.get("historical")) or assessment
-    _catchment_summary(document, baseline)
+    _catchment_summary(document, baseline, report.sections)
     document.add_paragraph(
         "A calculated or rounded candidate is not an adopted design value. "
         "Not recorded means unavailable or not supplied, never zero.",

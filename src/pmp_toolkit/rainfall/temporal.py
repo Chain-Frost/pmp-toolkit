@@ -250,8 +250,18 @@ class RainfallSeries:
         depth = _number(self.gross_depth_mm)
         if depth < 0 or not self.intervals:
             raise ValueError("A nonnegative gross depth and rainfall intervals are required")
+        duration = _seconds(self.selection.duration_seconds)
         previous = 0.0
+        end = 0
         for row in self.intervals:
+            if (
+                type(row.start_seconds) is not int
+                or type(row.end_seconds) is not int
+                or row.start_seconds != end
+                or not end < row.end_seconds <= duration
+            ):
+                raise ValueError("Rainfall intervals must cover the declared duration contiguously")
+            end = row.end_seconds
             fraction = _number(row.fraction)
             if not 0 <= fraction <= 1 or _number(row.depth_mm) != _increment(depth, fraction):
                 raise ValueError("Parent rainfall intervals do not match their recorded fractions")
@@ -259,6 +269,8 @@ class RainfallSeries:
             if not closes(previous + row.depth_mm, cumulative):
                 raise ValueError("Cumulative rainfall differs from the recorded intervals")
             previous = cumulative
+        if end != duration:
+            raise ValueError("Rainfall intervals must cover the declared duration contiguously")
         if not closes(rainfall_sum(tuple(row.fraction for row in self.intervals)), 1.0):
             raise ValueError("Parent rainfall intervals do not match their recorded fractions")
         if not closes(rainfall_sum(tuple(row.depth_mm for row in self.intervals)), depth):
@@ -267,16 +279,7 @@ class RainfallSeries:
     @property
     def time_edges_seconds(self) -> tuple[int, ...]:
         """Return the contiguous clock used by every export adapter."""
-        candidate = (self.intervals[0].start_seconds, *(row.end_seconds for row in self.intervals))
-        if (
-            any(
-                row.start_seconds != start or type(row.start_seconds) is not int
-                for row, start in zip(self.intervals, candidate[:-1], strict=True)
-            )
-            or candidate[-1] != self.selection.duration_seconds
-        ):
-            raise ValueError("Rainfall intervals do not cover the declared duration contiguously")
-        return candidate
+        return (0, *(row.end_seconds for row in self.intervals))
 
     def interval_depths(self, gross_depth_mm: float) -> tuple[float, ...]:
         """Apply the original interval fractions directly, including for a dry parent."""

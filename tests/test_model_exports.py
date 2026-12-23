@@ -138,14 +138,10 @@ def test_temporal_projection_preserves_short_final_bin() -> None:
             depth_reference="ref",
             series=(("A", 2.0, first), ("B", 3.0, rainfall_series(selection, 18.0, 300))),
         )
-    broken = replace(first, intervals=(replace(first.intervals[0], end_seconds=399), *first.intervals[1:]))
     with pytest.raises(ValueError, match="contiguously"):
-        storm_from_series(
-            event_id="E",
-            depth_kind="historical",
-            depth_reference="ref",
-            series=(("A", 2.0, broken),),
-        )
+        replace(first, intervals=(replace(first.intervals[0], end_seconds=399), *first.intervals[1:]))
+    with pytest.raises(ValueError, match="contiguously"):
+        replace(first, intervals=first.intervals[:-1])
 
 
 @pytest.mark.parametrize("edges", [(0, 300, 300, 900), (1, 300, 600, 900), (0, 300, 600), (False, 300, 600, 900)])

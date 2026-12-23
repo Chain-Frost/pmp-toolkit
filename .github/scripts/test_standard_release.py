@@ -411,8 +411,8 @@ class MergeApprovalTests(unittest.TestCase):
             publish.assert_called_once()
             receipt.assert_called_once()
 
-    def test_obsolete_record_commands_cannot_publish(self):
-        for command in ("check-record", "publish-record"):
+    def test_obsolete_commands_cannot_publish(self):
+        for command in ("check-record", "publish-record", "rehearse"):
             with (
                 patch.object(standard.sys, "argv", ["script", command]),
                 self.assertRaisesRegex(RuntimeError, "Unexpected arguments"),

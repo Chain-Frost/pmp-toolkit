@@ -235,36 +235,28 @@ def main() -> None:
     version = release_version(ROOT)
     tag = f"v{version}"
     require(sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)), "Invalid checkout")
-    main_sha = sha
     automatic = sys.argv[1:] == ["publish-merge"]
-    rehearsal = sys.argv[1:] == ["rehearse"]
-    if rehearsal or automatic:
+    if automatic:
         source = trusted_main_ci()
         require(sha == source["head_sha"], "Wrong trigger")
-        if automatic:
-            check_main(sha)
-            require(approved_merge(sha), "Release opted out")
+        check_main(sha)
+        require(approved_merge(sha), "Release opted out")
         build_id = str(source["id"])
         run_id = os.environ["GITHUB_RUN_ID"]
-        attempt = os.environ["GITHUB_RUN_ATTEMPT"]
-        if automatic:
-            # Retrying only the write job reuses the successful acceptance job's artifact.
-            attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(attempt))
+        # Retrying only the write job reuses the successful acceptance job's artifact.
+        attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(os.environ["GITHUB_RUN_ATTEMPT"]))
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
     else:
         require(not sys.argv[1:], "Unexpected arguments")
         build_id, run_id, attempt, digest = approval(sha, tag)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        build = verify_candidate(root, sha, tag, build_id, run_id, attempt, digest, main_sha=main_sha)
-        if rehearsal:
-            require(exact_tag(tag) is None and release_for_tag(tag) is None, "Already staged or tagged")
-        else:
-            publish(root, tag, build, main_sha=main_sha)
-            if automatic:
-                record_publication(tag, build, run_id, digest)
+        build = verify_candidate(root, sha, tag, build_id, run_id, attempt, digest, main_sha=sha)
+        publish(root, tag, build, main_sha=sha)
+        if automatic:
+            record_publication(tag, build, run_id, digest)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
-            print("Rehearsal passed" if rehearsal else "Publication verified", tag, file=report)
+            print("Publication verified", tag, file=report)
             for key, value in (
                 ("candidate_sha", sha),
                 ("build_run", build_id),

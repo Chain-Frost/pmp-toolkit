@@ -21,6 +21,7 @@ from pmp_toolkit.rainfall.model_exports import (
     GrossStorm,
     ParentGrossTarget,
     SubareaRainfall,
+    design_storm_from_series,
     design_storm_from_spatial_depths,
     prepare_rorb_inputs,
     render_rorb_stm,
@@ -592,3 +593,49 @@ def test_batch_reopens_independent_spatial_temporal_exports(tmp_path: Path) -> N
         for key, values in (("Rain_A", expected_a), ("Rain_B", expected_b)):
             assert tuple(Fraction(r[key]) for r in rows) == (0, *values, *((0,) if tail else ()))
         assert tuple((2 * Fraction(r["Rain_A"]) + 3 * Fraction(r["Rain_B"])) * 1000 for r in rows[1:5]) == volumes
+
+
+@pytest.mark.parametrize("step", [450, 500])
+def test_spatial_series_preserves_clock_and_export_bytes(step: int) -> None:
+    pattern = TemporalPattern(
+        "p", "gsdm", None, None, "synthetic", (0.0, 0.25, 0.5, 0.75, 1.0), (0.0, 0.0, 0.25, 0.25, 1.0)
+    )
+    selection = SelectedPattern(Method.GSDM, None, None, 1800, 5, pattern)
+    target = ParentGrossTarget("test", "historical", "selected depth", 1800, 5, 8.8)
+    receipts = (SubareaGrossDepth("A", "a", 2, 8), SubareaGrossDepth("B", "b", 3, 36))
+    base = storm_from_series(
+        event_id="test",
+        depth_kind="historical",
+        depth_reference="selected depth",
+        series=tuple(
+            (a.identifier, float(a.area_km2), rainfall_series(selection, a.gross_depth_mm, step)) for a in receipts
+        ),
+    )
+    actual = design_storm_from_spatial_depths(
+        parent=target, subareas=receipts, selection=selection, timestep_seconds=step
+    )
+    assert actual.to_csv() == base.to_csv()
+    assert actual.time_edges_seconds == (*range(0, 1800, step), 1800)
+    if step == 450:
+        columns = (("A", "rainA"), ("B", "rainB"))
+        assert render_tuflow_csv(actual, columns).to_csv() == render_tuflow_csv(base, columns).to_csv()
+        order = ("B", "A")
+        assert (
+            render_rorb_stm(actual, order, 200, title="test").payload
+            == render_rorb_stm(base, order, 200, title="test").payload
+        )
+
+
+def test_spatial_timing_refuses_underflow_and_inconsistent_parent_fractions() -> None:
+    pattern = TemporalPattern("p", "gsdm", None, None, "synthetic", (0.0, 0.5, 1.0), (0.0, 0.25, 1.0))
+    selection = SelectedPattern(Method.GSDM, None, None, 1800, 2, pattern)
+    target = ParentGrossTarget("test", "historical", "selected depth", 1800, 2, 100)
+    series = rainfall_series(selection, 100, 900)
+    areas = (SubareaGrossDepth("A", "a", 1, 200), SubareaGrossDepth("B", "b", 1, 5e-324))
+    with pytest.raises(ValueError, match="increment is not representable"):
+        design_storm_from_series(parent=target, series=series, subareas=areas)
+    inconsistent = replace(series, intervals=tuple(replace(row, fraction=0.5) for row in series.intervals))
+    with pytest.raises(ValueError, match="recorded fractions"):
+        design_storm_from_series(parent=target, series=inconsistent, subareas=areas)
+    with pytest.raises(ValueError, match="physical area"):
+        design_storm_from_series(parent=replace(target, area_km2=1), series=series)

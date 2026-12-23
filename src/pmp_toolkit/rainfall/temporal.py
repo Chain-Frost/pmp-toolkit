@@ -230,11 +230,25 @@ class RainfallInterval:
     cumulative_depth_mm: float
 
 
+def _increment(depth: float, fraction: float) -> float:
+    amount = depth * fraction
+    if fraction < 0 or (depth > 0 and fraction > 0 and amount == 0):
+        raise ValueError("Rainfall increment is not representable")
+    return amount
+
+
 @dataclass(frozen=True, slots=True)
 class RainfallSeries:
     selection: SelectedPattern
     gross_depth_mm: float
     intervals: tuple[RainfallInterval, ...]
+
+    def interval_depths(self, gross_depth_mm: float) -> tuple[float, ...]:
+        """Apply the original interval fractions directly, including for a dry parent."""
+        depth = _number(gross_depth_mm)
+        if depth < 0:
+            raise ValueError("Gross depth must be nonnegative")
+        return tuple(_increment(depth, row.fraction) for row in self.intervals)
 
 
 def decode_temporal(value: object) -> PatternCatalog:
@@ -384,10 +398,7 @@ def rainfall_series(selection: SelectedPattern, gross_depth_mm: float, timestep_
         end = min(start + step, duration)
         current = selection.pattern.cumulative_at(end / duration)
         fraction = current - previous
-        increment = depth * fraction
-        if fraction < 0 or (depth > 0 and fraction > 0 and increment == 0):
-            raise ValueError("Rainfall increment is not representable")
-        result.append(RainfallInterval(start, end, fraction, increment, depth * current))
+        result.append(RainfallInterval(start, end, fraction, _increment(depth, fraction), depth * current))
         previous = current
     if not isclose(fsum(row.depth_mm for row in result), depth, rel_tol=1e-12, abs_tol=0):
         raise ValueError("Gross rainfall mass does not close")

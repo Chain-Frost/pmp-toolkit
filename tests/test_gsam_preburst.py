@@ -24,6 +24,7 @@ from pmp_toolkit.rainfall.design import generate_design_storm
 from pmp_toolkit.rainfall.gsam_preburst import compose_gsam_storm
 from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget, SubareaRainfall
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
+from pmp_toolkit.rainfall.temporal import TemporalPattern
 from pmp_toolkit.workflow import DepthKind, StormRequest
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_temporal
 
@@ -341,3 +342,32 @@ def test_historical_gsam_rejects_hidden_climate_scaling_and_reports_its_decision
     other = generate_design_storm(request, registry, event_id="another event")
     with pytest.raises(ValueError, match="inconsistent complete storm"):
         replace(valid, burst=other.burst)
+
+
+def test_design_samples_each_parent_edge_once_for_one_hundred_subareas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = _avm(tmp_path)
+    request = replace(_case()[0], timestep_s=10800)
+    times: list[float] = []
+    validations: list[str] = []
+    cumulative = TemporalPattern.cumulative_at
+    validate = GrossStorm.__post_init__
+
+    def sample(pattern: TemporalPattern, time_fraction: float) -> float:
+        times.append(time_fraction)
+        return cumulative(pattern, time_fraction)
+
+    def check(storm: GrossStorm) -> None:
+        validations.append(storm.event_id)
+        validate(storm)
+
+    monkeypatch.setattr(TemporalPattern, "cumulative_at", sample)
+    monkeypatch.setattr(GrossStorm, "__post_init__", check)
+    areas = tuple(SubareaGrossDepth(str(i), f"geometry-{i}", 3, 300) for i in range(100))
+    design = generate_design_storm(request, registry, event_id="synthetic", subareas=areas)
+    storm = design.for_export()
+    assert times == [i / 8 for i in range(1, 9)]
+    assert validations == ["synthetic"]
+    assert all(row.depths_mm == (12.5,) * 8 for row in storm.subareas)
+    assert storm.total_area_km2 == 300 and storm.total_volume_m3 == 30_000_000

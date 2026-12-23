@@ -1,6 +1,6 @@
 """Generate a gross burst or a checked complete storm for the existing model adapters."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Literal
 
 from pmp_toolkit.data.registry import RegistrySet
@@ -11,8 +11,7 @@ from pmp_toolkit.rainfall.gsam_preburst import compose_gsam_storm
 from pmp_toolkit.rainfall.model_exports import (
     GrossStorm,
     ParentGrossTarget,
-    design_storm_from_spatial_depths,
-    storm_from_series,
+    design_storm_from_series,
 )
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 from pmp_toolkit.workflow import StormRequest, StormRun, generate_storm
@@ -93,20 +92,7 @@ def generate_design_storm(
         raise ValueError("Longer-duration checks require a complete event")
     run = generate_storm(request, registries)
     target = _burst_target(request, event_id)
-    if subareas is None:
-        burst = replace(
-            storm_from_series(
-                event_id=event_id,
-                depth_kind=target.depth_kind,
-                depth_reference=target.depth_reference,
-                series=((event_id, target.area_km2, run.series),),
-            ),
-            parent_target=target,
-        )
-    else:
-        burst = design_storm_from_spatial_depths(
-            parent=target, subareas=subareas, selection=run.series.selection, timestep_seconds=request.timestep_s
-        )
+    burst = design_storm_from_series(parent=target, series=run.series, subareas=subareas)
     if mode == "burst_only":
         return DesignStorm(mode, run, burst, None)
     if basis_reference is None:

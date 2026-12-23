@@ -39,10 +39,11 @@ test replays a scenario from an installed pack through this public workflow.
 
 For spatial results, `storm_from_spatial_depths` accepts the shared
 `SubareaGrossDepth` receipts from merged WP12 (#46), also used by WP11.
-It calls the existing `rainfall_series` with the caller-selected parent
-pattern once for each subarea, checking spatial duration, partition area
-against the selected pattern area, and closure between the supplied subarea
-volumes and the resulting intervals. This is internal closure, not an
+It samples the selected parent pattern once per event. Each subarea uses
+the same immutable time edges and fractions, including dry intervals and
+a short final interval. This direct multiplication works with zero depths.
+The method checks spatial duration, partition area against the selected
+pattern area, and closure between supplied volumes and resulting intervals. This is internal closure, not an
 independent parent target check. The parent method receipt owns case, geometry
 and historical/scenario evidence; retain it and supply its selected depth
 reference. The immutable `GrossStorm.spatial_depths` tuple retains those
@@ -74,6 +75,14 @@ storm = design_storm_from_spatial_depths(
     timestep_seconds=timestep_seconds,
 )
 ```
+
+If you already have an unmodified parent `RainfallSeries` from
+`generate_storm`, use `design_storm_from_series(parent=target,
+series=run.series, subareas=spatial_receipts)` to reuse its timing.
+The series must match the selected area, duration and gross depth.
+The caller remains responsible for binding the series to the original
+pattern and case. The method validates recorded fractions and depths
+without repeating the interpolation.
 
 The target includes any upstream adopted-depth normalisation and climate
 adjustment exactly once. The constructor verifies exact event identity and

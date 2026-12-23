@@ -2,13 +2,13 @@
 
 import json
 import sys
-from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
+from pmp_toolkit._arguments import Arguments, create_parser
 from pmp_toolkit._publication import staged_output
 from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
 from pmp_toolkit.core.models import (
@@ -46,7 +46,7 @@ from pmp_toolkit.rainfall.climate import (
     calculate_assessment_scenario,
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
-from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, SSPS, load_projections, load_rates
+from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, load_projections, load_rates
 from pmp_toolkit.reporting import report_json_record as _json_record
 from pmp_toolkit.reporting import write_assessment
 from pmp_toolkit.session import AssessmentSession, FeatureTable, assessment_status, error_record, error_status
@@ -73,97 +73,7 @@ def _input_bytes(path: Path) -> bytes:
         raise ValueError(f"Cannot read input document: {path}: {error}") from error
 
 
-class _Arguments(Namespace):
-    command: str | None
-    data_command: str | None
-    config: Path | None
-    data_root: Path | None
-    index: list[list[str]] | None
-    allow_synthetic: bool
-    archive: Path
-    resource: str | None
-    request: Path
-    route: str
-    qualification: Path | None
-    qualification_sha256: str | None
-    assessment_route: str | None
-    assessment_area_evidence: str | None
-    report_docx: Path | None
-    result_json: Path | None
-    run_json: Path | None
-    polygon: Path
-    layer: str | None
-    id_field: str | None
-    feature_ids: list[str] | None
-    features_csv: Path | None
-    summary_csv: Path | None
-    selected_methods: list[str] | None
-    selected_seasons: list[str] | None
-    mean_elevation_m: float | None
-    eaf: float | None
-    smooth_fraction: float | None
-    rough_fraction: float | None
-    input_evidence: str | None
-    area_evidence: str
-    zone: str | None
-    factor_policy: str
-    gsam_eligibility_reference: str | None
-    gsam_interpolation: str
-    wa_transition: bool
-    gsam_config: Path | None
-    gsam_qualification: Path | None
-    gsam_qualification_sha256: str | None
-    gsdm_request: Path | None
-    no_gsdm_reason: str | None
-    case_reference: str
-    eligibility_reference: str
-    twelve_hour_policy: str
-    twelve_hour_reference: str | None
-    twelve_hour_depth_mm: float | None
-    method: str
-    season: str
-    area_km2: float
-    duration_s: int
-    timestep_s: int
-    gross_depth_mm: float
-    pattern_id: str
-    depth_kind: str
-    depth_reference: str
-    standard_area_km2: float | None
-    case_id: str
-    depth_stage: str
-    baseline: list[int]
-    historical_evidence: list[str]
-    scenario_id: str
-    rate_choice: str
-    baseline_offset_c: float
-    offset_evidence: list[str] | None
-    warming_c: float | None
-    warming_reference: list[int] | None
-    warming_evidence: list[str] | None
-    ssp: str | None
-    horizon: list[int] | None
-    temperature_choice: str | None
-    selected_durations: list[int] | None
-    development_only: bool
-    approximation_evidence: list[str] | None
-
-
-def _selection_options(parser: ArgumentParser, *, reading: bool = True) -> None:
-    parser.add_argument("--config", type=Path, help="versioned local project JSON configuration")
-    parser.add_argument("--data-root", type=Path, help="override the configured data root")
-    parser.add_argument(
-        "--index",
-        nargs=2,
-        action="append",
-        metavar=("PATH", "SHA256"),
-        help="local detached index and independently trusted digest; repeat for multiple profiles",
-    )
-    if reading:
-        parser.add_argument("--allow-synthetic", action="store_true", help="enable fictional test profiles only")
-
-
-def _selection(args: _Arguments) -> tuple[Path, tuple[TrustedIndex, ...]]:
+def _selection(args: Arguments) -> tuple[Path, tuple[TrustedIndex, ...]]:
     config = ProjectConfig() if args.config is None else read_project_config(args.config)
     indices = config.indices
     if args.index is not None:
@@ -175,7 +85,7 @@ def _print_json(value: object) -> None:
     print(json.dumps(value, sort_keys=True, indent=2, allow_nan=False))
 
 
-def _data_command(args: _Arguments) -> None:
+def _data_command(args: Arguments) -> None:
     root, indices = _selection(args)
     if not indices:
         raise MissingResource("No explicitly selected or configured trusted index")
@@ -235,7 +145,7 @@ def _read_request(path: Path) -> AssessmentRequest:
         raise ValueError("Invalid assessment request JSON") from error
 
 
-def _inspect(args: _Arguments) -> None:
+def _inspect(args: Arguments) -> None:
     request = _read_request(args.request)
     root, indices = _selection(args)
     packs: tuple[PackReference, ...] = ()
@@ -264,12 +174,12 @@ def _inspect(args: _Arguments) -> None:
     )
 
 
-def _open_registries(args: _Arguments, requested: tuple[PackReference, ...] = ()) -> RegistrySet:
+def _open_registries(args: Arguments, requested: tuple[PackReference, ...] = ()) -> RegistrySet:
     root, indices = _selection(args)
     return ProjectConfig(root, indices).open_registries(requested=requested, allow_synthetic=args.allow_synthetic)
 
 
-def _run_candidate(args: _Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
+def _run_candidate(args: Arguments, request: AssessmentRequest, base: Path) -> CandidateRun:
     registries = _open_registries(args, request.packs)
     return calculate_candidate(
         request,
@@ -295,7 +205,7 @@ def _candidate_record(run: CandidateRun) -> dict[str, object]:
     }
 
 
-def _calculate(args: _Arguments) -> int:
+def _calculate(args: Arguments) -> int:
     path = args.request.expanduser().absolute()
     run = _run_candidate(args, _read_request(path), path.parent)
     if args.report_docx is not None:
@@ -313,7 +223,7 @@ def _calculate(args: _Arguments) -> int:
     return 0 if run.calculation is CalculationStatus.COMPUTED else 8
 
 
-def _qualification_bytes(args: _Arguments) -> bytes | None:
+def _qualification_bytes(args: Arguments) -> bytes | None:
     if (args.qualification is None) != (args.qualification_sha256 is None):
         raise ValueError("Supply both the applicability qualification and its independently reviewed digest")
     return None if args.qualification is None else _input_bytes(args.qualification)
@@ -331,7 +241,7 @@ def _emit_assessment(
     return assessment_status(run, calculate=calculate)
 
 
-def _wa_transition_requested(args: _Arguments) -> bool:
+def _wa_transition_requested(args: Arguments) -> bool:
     if not args.wa_transition and (
         args.gsam_config is not None
         or args.gsam_qualification is not None
@@ -343,7 +253,7 @@ def _wa_transition_requested(args: _Arguments) -> bool:
 
 
 def _assess_wa_transition(
-    args: _Arguments, request: AssessmentRequest, options: CandidateOptions | None, *, base: Path
+    args: Arguments, request: AssessmentRequest, options: CandidateOptions | None, *, base: Path
 ) -> int:
     try:
         from pmp_toolkit.gis.bom_rules import assess_wa_transition
@@ -397,7 +307,7 @@ def _assess_wa_transition(
     return status
 
 
-def _assess(args: _Arguments) -> int:
+def _assess(args: Arguments) -> int:
     try:
         from pmp_toolkit.gis.bom_rules import assess_australian
     except ImportError as error:
@@ -433,7 +343,7 @@ def _assess(args: _Arguments) -> int:
     )
 
 
-def _assess_features(args: _Arguments, path: Path) -> int:
+def _assess_features(args: Arguments, path: Path) -> int:
     """Reuse a single national rule selection without merging independent polygons."""
 
     if not args.id_field:
@@ -474,7 +384,7 @@ def _assess_features(args: _Arguments, path: Path) -> int:
 
 
 def _dimensions(
-    args: _Arguments,
+    args: Arguments,
 ) -> tuple[tuple[Method, ...] | None, tuple[Season, ...] | None, tuple[int, ...] | None]:
     return (
         tuple(Method(value) for value in args.selected_methods or ()) or None,
@@ -483,7 +393,7 @@ def _dimensions(
     )
 
 
-def _assess_polygon(args: _Arguments) -> int:
+def _assess_polygon(args: Arguments) -> int:
     if args.features_csv is not None:
         return _assess_features(args, args.features_csv)
     if args.summary_csv is not None:
@@ -547,7 +457,7 @@ def _assess_polygon(args: _Arguments) -> int:
     )
 
 
-def _batch(args: _Arguments) -> int:
+def _batch(args: Arguments) -> int:
     """One common-contract request per JSONL line; each line is independently replayed."""
     path = args.request.expanduser().absolute()
     lines = _input_bytes(path).splitlines()
@@ -569,7 +479,7 @@ def _batch(args: _Arguments) -> int:
     return 8 if failures else 0
 
 
-def _envelope(args: _Arguments) -> None:
+def _envelope(args: Arguments) -> None:
     long_path = args.request.expanduser().absolute()
     request = _read_request(long_path)
     registries = _open_registries(args, request.packs)
@@ -601,7 +511,7 @@ def _envelope(args: _Arguments) -> None:
     _print_json({"kind": "duration_envelope_candidate", "schema_version": 1, "run": _json_record(asdict(fitted))})
 
 
-def _storm(args: _Arguments) -> None:
+def _storm(args: Arguments) -> None:
     request = StormRequest(
         Method(args.method),
         SeasonKind(args.season),
@@ -626,7 +536,7 @@ def _scenario_evidence(values: list[str], name: str) -> Evidence:
     return Evidence(values[0], values[1], values[2] if len(values) == 3 else None)
 
 
-def _scenario_warming(args: _Arguments, registries: RegistrySet) -> Warming:
+def _scenario_warming(args: Arguments, registries: RegistrySet) -> Warming:
     offset = None if args.offset_evidence is None else _scenario_evidence(args.offset_evidence, "Offset evidence")
     if args.warming_c is not None:
         if args.horizon is not None or args.temperature_choice is not None:
@@ -656,7 +566,7 @@ def _scenario_warming(args: _Arguments, registries: RegistrySet) -> Warming:
     )
 
 
-def _scenario(args: _Arguments) -> None:
+def _scenario(args: Arguments) -> None:
     document = _input_bytes(args.request.expanduser())
     try:
         assessment = result_from_json(document.decode("utf-8"))
@@ -697,175 +607,6 @@ def _scenario(args: _Arguments) -> None:
     )
 
 
-def _scenario_options(parser: ArgumentParser) -> None:
-    _selection_options(parser)
-    parser.add_argument("request", type=Path, help="canonical assessment_result JSON, not a preliminary receipt")
-    parser.add_argument("--case-id", required=True)
-    parser.add_argument("--depth-stage", choices=[stage.value for stage in DepthStage], required=True)
-    parser.add_argument("--baseline", nargs=2, type=int, required=True, metavar=("START", "END"))
-    parser.add_argument("--historical-evidence", nargs="+", required=True, metavar="SOURCE_EDITION_REVIEW")
-    parser.add_argument("--scenario-id", required=True)
-    parser.add_argument("--rate-choice", choices=[choice.value for choice in RateChoice], required=True)
-    parser.add_argument("--baseline-offset-c", type=float, required=True)
-    parser.add_argument("--offset-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
-    warming = parser.add_mutually_exclusive_group(required=True)
-    warming.add_argument("--warming-c", type=float)
-    warming.add_argument("--ssp", choices=SSPS)
-    parser.add_argument("--warming-reference", nargs=2, type=int, metavar=("START", "END"))
-    parser.add_argument("--warming-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
-    parser.add_argument("--horizon", nargs=2, type=int, metavar=("START", "END"))
-    parser.add_argument("--temperature-choice", choices=[choice.value for choice in TemperatureChoice])
-    parser.add_argument("--duration-s", dest="selected_durations", type=int, action="append")
-    parser.add_argument("--development-only", action="store_true")
-    parser.add_argument("--approximation-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
-
-
-def _candidate_options(parser: ArgumentParser) -> None:
-    _selection_options(parser)
-    parser.add_argument("--route", choices=[route.value for route in FactorRoute], required=True)
-    parser.add_argument("--area-evidence", required=True, help="explicit evidence locator for the catchment area")
-    parser.add_argument("--zone", help="explicit GTSMR or GSAM zone: coastal, inland or swwa")
-    _gsam_options(parser)
-    parser.add_argument(
-        "--factor-policy",
-        choices=[policy.value for policy in FactorPolicy],
-        default=FactorPolicy.FULL_PRECISION.value,
-    )
-
-
-def _gsam_options(parser: ArgumentParser) -> None:
-    parser.add_argument(
-        "--gsam-eligibility-reference",
-        help="explicit duration-specific GSAM eligibility evidence; not an automatic qualification",
-    )
-    parser.add_argument(
-        "--gsam-interpolation",
-        choices=[policy.value for policy in AreaInterpolation],
-        default=AreaInterpolation.EXACT.value,
-    )
-
-
-def _rule_options(parser: ArgumentParser) -> None:
-    _selection_options(parser)
-    parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
-    parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
-    parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
-    parser.add_argument(
-        "--run-json",
-        type=Path,
-        help="save full assessment evidence including resolved catchment, decisions and candidate traces",
-    )
-    parser.add_argument("--result-json", type=Path, help="optional new canonical result for scenario replay")
-
-
-def _wa_transition_options(parser: ArgumentParser) -> None:
-    parser.add_argument("--wa-transition", action="store_true", help="assess only the WA transition alternatives")
-    parser.add_argument("--gsam-config", type=Path, help="separately pinned GSAM project configuration")
-    parser.add_argument("--gsam-qualification", type=Path, help="independently reviewed WA GSAM vector-bound sidecar")
-    parser.add_argument("--gsam-qualification-sha256", help="independently reviewed WA GSAM sidecar digest")
-    parser.add_argument(
-        "--gsam-interpolation",
-        choices=[policy.value for policy in AreaInterpolation],
-        default=AreaInterpolation.EXACT.value,
-    )
-
-
-def _parser() -> ArgumentParser:
-    parser = ArgumentParser(
-        prog="pmp-toolkit",
-        description="Australian PMP Toolkit. Preliminary rainfall estimates require engineering review.",
-    )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {version('pmp-toolkit')}")
-    commands = parser.add_subparsers(dest="command")
-    data = commands.add_parser("data", help="manage explicitly pinned local prepared packs")
-    data_commands = data.add_subparsers(dest="data_command", required=True)
-    for name in ("install", "update"):
-        command = data_commands.add_parser(name, help="install an exact local pack without changing project pins")
-        command.add_argument("archive", type=Path, help="prepared profile ZIP")
-        _selection_options(command, reading=False)
-    for name in ("status", "verify", "sources"):
-        command = data_commands.add_parser(name, help="verify selected installed profiles")
-        _selection_options(command)
-        if name == "sources":
-            command.add_argument("--resource", help="select an unambiguous resource ID")
-    inspect = commands.add_parser("inspect", help="validate an assessment request; no calculation")
-    inspect.add_argument("request", type=Path, help="common-contract assessment request JSON")
-    _selection_options(inspect)
-    calculate = commands.add_parser("calculate", help="replay a preliminary candidate; eligibility is not assessed")
-    calculate.add_argument("request", type=Path)
-    _candidate_options(calculate)
-    calculate.add_argument("--report-docx", type=Path, help="optional new editable preliminary candidate report")
-    assess = commands.add_parser("assess", help="evaluate all source-qualified Australian PMP cases")
-    assess.add_argument("request", type=Path)
-    _rule_options(assess)
-    _wa_transition_options(assess)
-    assess.add_argument(
-        "--route", dest="assessment_route", choices=[FactorRoute.MANUAL.value, FactorRoute.NATIVE.value]
-    )
-    assess.add_argument("--area-evidence", dest="assessment_area_evidence")
-    polygon = commands.add_parser("assess-polygon", help="assess a polygon file without a request JSON")
-    polygon.add_argument("polygon", type=Path, help="GeoPackage, Shapefile or GeoJSON catchment")
-    _rule_options(polygon)
-    _wa_transition_options(polygon)
-    mode = polygon.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--area-evidence", dest="assessment_area_evidence", help="calculate with native polygon factors")
-    mode.add_argument("--eligibility-only", action="store_true", help="assess applicability without calculating depths")
-    polygon.add_argument("--summary-csv", type=Path, help="write a new CSV of independent feature decisions and depths")
-    polygon.add_argument("--layer")
-    polygon.add_argument("--id-field")
-    selection = polygon.add_mutually_exclusive_group()
-    selection.add_argument("--feature-id", dest="feature_ids", action="append", help="repeat to select a union")
-    selection.add_argument(
-        "--features-csv", type=Path, help="assess one independent feature per CSV row using --id-field"
-    )
-    polygon.add_argument(
-        "--method", dest="selected_methods", action="append", choices=[method.value for method in Method]
-    )
-    polygon.add_argument("--season", dest="selected_seasons", action="append", choices=["annual", "summer", "winter"])
-    polygon.add_argument("--duration-s", dest="selected_durations", action="append", type=int)
-    elevation = polygon.add_mutually_exclusive_group()
-    elevation.add_argument("--mean-elevation-m", type=float)
-    elevation.add_argument("--eaf", type=float)
-    polygon.add_argument("--smooth-fraction", type=float)
-    polygon.add_argument("--rough-fraction", type=float)
-    polygon.add_argument("--input-evidence", help="evidence locator for explicitly supplied GSDM factors")
-    batch = commands.add_parser("batch", help="replay independent preliminary requests from JSONL")
-    batch.add_argument("request", type=Path)
-    _candidate_options(batch)
-    envelope = commands.add_parser("envelope", help="fit a provisional duration envelope from explicit requests")
-    envelope.add_argument("request", type=Path, help="GTSMR preliminary request")
-    _candidate_options(envelope)
-    short = envelope.add_mutually_exclusive_group(required=True)
-    short.add_argument("--gsdm-request", type=Path, help="matching GSDM preliminary request")
-    short.add_argument("--no-gsdm-reason", help="explicit reason for omitting GSDM anchors")
-    envelope.add_argument("--case-reference", required=True)
-    envelope.add_argument("--eligibility-reference", required=True)
-    envelope.add_argument(
-        "--twelve-hour-policy",
-        choices=[policy.value for policy in TwelveHourPolicy],
-        default=TwelveHourPolicy.OMIT.value,
-    )
-    envelope.add_argument("--twelve-hour-reference")
-    envelope.add_argument("--twelve-hour-depth-mm", type=float)
-    storm = commands.add_parser("storm", help="distribute selected gross depth using a pinned pattern")
-    _selection_options(storm)
-    storm.add_argument("--method", choices=[Method.GSDM.value, Method.GTSMR.value, Method.GSAM.value], required=True)
-    storm.add_argument("--zone", help="explicit GTSMR or GSAM zone")
-    storm.add_argument("--season", choices=["annual", "summer", "winter"], required=True)
-    storm.add_argument("--area-km2", type=float, required=True)
-    storm.add_argument("--duration-s", type=int, required=True)
-    storm.add_argument("--timestep-s", type=int, required=True)
-    storm.add_argument("--gross-depth-mm", type=float, required=True)
-    storm.add_argument("--pattern-id", required=True)
-    storm.add_argument("--standard-area-km2", type=float)
-    storm.add_argument("--depth-kind", choices=[kind.value for kind in DepthKind], required=True)
-    storm.add_argument("--depth-reference", required=True)
-    storm.add_argument("--eligibility-reference", required=True)
-    scenario = commands.add_parser("scenario", help="replay climate adjustment from a historical assessment")
-    _scenario_options(scenario)
-    return parser
-
-
 def _error(code: int, status: str, error: Exception) -> int:
     print(json.dumps(error_record(status, error), sort_keys=True), file=sys.stderr)
     return code
@@ -873,8 +614,8 @@ def _error(code: int, status: str, error: Exception) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run an offline CLI operation and return its stable exit code."""
-    parser = _parser()
-    args = _Arguments()
+    parser = create_parser()
+    args = Arguments()
     parser.parse_args(argv, namespace=args)
     try:
         if args.command == "data":

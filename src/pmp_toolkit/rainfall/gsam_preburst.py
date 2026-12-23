@@ -16,7 +16,7 @@ from pmp_toolkit.rainfall.model_exports import GrossStorm
 from pmp_toolkit.rainfall.temporal import gsam_standard_area
 
 if TYPE_CHECKING:
-    from pmp_toolkit.workflow import StormRequest
+    from pmp_toolkit.rainfall.storm import StormRequest
 
 _SCHEMA = "gsam.preburst-v1"
 _PROFILE = "bom-gsam-preburst"
@@ -101,7 +101,7 @@ def compose_gsam_storm(
     transition exclusion and the supplied AVM burst. A gross series alone cannot
     establish these. Only historical annual depths are supported.
     """
-    from pmp_toolkit.workflow import DepthKind, StormRequest
+    from pmp_toolkit.rainfall.storm import DepthKind, StormRequest
 
     if (
         type(request) is not StormRequest

@@ -14,7 +14,7 @@ from pmp_toolkit.rainfall.model_exports import (
     design_storm_from_series,
 )
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
-from pmp_toolkit.workflow import StormRequest, StormRun, generate_storm
+from pmp_toolkit.rainfall.storm import StormRequest, StormRun, generate_storm
 
 StormMode = Literal["burst_only", "complete_storm", "custom_preburst"]
 

@@ -33,8 +33,8 @@ from pmp_toolkit.methods.gsdm.engine import calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
 from pmp_toolkit.methods.gsdm.spatial import GsdmSpatialResult, SpatialScaling, aggregate_subareas, calculate_spatial
 from pmp_toolkit.reporting import ReportData, render_docx
-from tests.test_gsdm_spatial import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
-from tests.test_gsdm_spatial import dda as dda
+from tests.gsdm_fixtures import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
+from tests.gsdm_fixtures import dda as dda
 
 
 @pytest.fixture(scope="module")

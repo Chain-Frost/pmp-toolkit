@@ -40,13 +40,12 @@ from pmp_toolkit.gis.bom_rules import (
     GsdmDurationConstraint,
     IntermediateFace,
     ZoneRole,
-    _method_rules,  # pyright: ignore[reportPrivateUsage]
-    _qualification,  # pyright: ignore[reportPrivateUsage]
-    _wa_transition_rules,  # pyright: ignore[reportPrivateUsage]
     assess_australian,
     load_australian_rules,
 )
 from pmp_toolkit.gis.catchments import Polygonal, resolve_catchment, to_area_polygon
+from pmp_toolkit.gis.qualification import decode_qualification
+from pmp_toolkit.gis.regions import method_rules, wa_transition_rules
 from pmp_toolkit.workflow import CandidateOptions, FactorRoute
 from tests.bom_fixtures import (
     AREAS,
@@ -273,7 +272,7 @@ def test_tropical_region_is_clipped_to_independently_derived_coverage(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
 ) -> None:
     registries, _, document = prepared
-    qualification = replace(_qualification(document), external_domains=())
+    qualification = replace(decode_qualification(document), external_domains=())
     resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
     coverage = box(0, -3_000_000, 10_000, -2_990_000)
     coastal = Polygon([(0, -3_000_000), (10_000, -3_000_000), (10_000, -2_989_999.6), (0, -2_990_000)])
@@ -282,7 +281,7 @@ def test_tropical_region_is_clipped_to_independently_derived_coverage(
     regions[ZoneRole.COASTAL] = coastal
     assert coastal.difference(coverage).area > 0
 
-    rules = _method_rules(regions, coverage, qualification, resource)
+    rules = method_rules(regions, coverage, qualification, resource)
     tropical = next(rule for rule in rules if rule.zone_id == "coastal" and rule.season == ANNUAL)
     assert tropical.coverage is coverage
     assert tropical.region.equals(coverage)
@@ -294,14 +293,14 @@ def test_wa_transition_preserves_coverage_hole_and_clips_overhang(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
 ) -> None:
     registries, _, document = prepared
-    qualification = _qualification({**document, "wa_tropical_zone": "coastal"})
+    qualification = decode_qualification({**document, "wa_tropical_zone": "coastal"})
     resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
     outer = box(0, -3_000_000, 10_000, -2_990_000)
     hole = box(5_000, -2_995_000, 7_000, -2_993_000)
     coverage = Polygon(outer.exterior, [hole.exterior])
     wa = box(1_000, -2_999_000, 10_000.1, -2_991_000)
     regions: dict[ZoneRole, Polygonal] = {ZoneRole.WA_TRANSITION: wa}
-    rules = _wa_transition_rules(regions, coverage, qualification, resource)
+    rules = wa_transition_rules(regions, coverage, qualification, resource)
     assert len(rules) == 2
     for rule in rules:
         assert rule.method is Method.GTSMR and rule.zone_id == "coastal"
@@ -311,7 +310,7 @@ def test_wa_transition_preserves_coverage_hole_and_clips_overhang(
         assert not rule.region.covers(hole.centroid)
         assert rule.region.difference(coverage).is_empty
     with pytest.raises(IncompatibleResource, match="No qualified polygon coverage"):
-        _wa_transition_rules({ZoneRole.WA_TRANSITION: hole}, coverage, qualification, resource)
+        wa_transition_rules({ZoneRole.WA_TRANSITION: hole}, coverage, qualification, resource)
 
 
 @pytest.mark.parametrize("role", [ZoneRole.COASTAL, ZoneRole.INLAND])
@@ -319,7 +318,7 @@ def test_shared_edge_roundoff_preserves_the_projected_union(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]], role: ZoneRole
 ) -> None:
     registries, _, document = prepared
-    qualification = replace(_qualification(document), external_domains=())
+    qualification = replace(decode_qualification(document), external_domains=())
     resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
     top = -2_990_000.0
     coverage = box(0, -3_000_000, 10_000, top)
@@ -328,7 +327,7 @@ def test_shared_edge_roundoff_preserves_the_projected_union(
     zone = Polygon([(0, -3_000_000), (10_000, -3_000_000), (10_000, nextafter(top, inf)), (0, top)])
     regions: dict[ZoneRole, Polygonal] = dict.fromkeys(ROLES, box(2_000, -2_998_000, 4_000, -2_996_000))
     regions[role] = zone
-    rules = _method_rules(regions, coverage, qualification, resource)
+    rules = method_rules(regions, coverage, qualification, resource)
     name = "coastal" if role is ZoneRole.COASTAL else "inland"
     rule = next(rule for rule in rules if rule.zone_id == name and rule.season == ANNUAL)
     assert rule.coverage is coverage
@@ -341,14 +340,14 @@ def test_tropical_coverage_hole_remains_excluded(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
 ) -> None:
     registries, _, document = prepared
-    qualification = replace(_qualification(document), external_domains=())
+    qualification = replace(decode_qualification(document), external_domains=())
     resource = registries.resolve(ZONE_ID).reference(ZONE_ID)
     outer = box(0, -3_000_000, 10_000, -2_990_000)
     hole = box(5_000, -2_995_000, 7_000, -2_993_000)
     coverage = Polygon(outer.exterior, [hole.exterior])
     regions: dict[ZoneRole, Polygonal] = dict.fromkeys(ROLES, box(500, -2_999_500, 1_500, -2_998_500))
     regions[ZoneRole.COASTAL] = outer
-    rules = _method_rules(regions, coverage, qualification, resource)
+    rules = method_rules(regions, coverage, qualification, resource)
     rule = next(rule for rule in rules if rule.zone_id == "coastal" and rule.season == ANNUAL)
     assert rule.coverage is coverage
     assert rule.region.equals(coverage)

@@ -11,14 +11,14 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pmp_toolkit.candidates import CandidateOptions as CandidateOptions
-from pmp_toolkit.candidates import CandidateRun as CandidateRun
-from pmp_toolkit.candidates import CatchmentReceipt as CatchmentReceipt
-from pmp_toolkit.candidates import EnvelopeRun as EnvelopeRun
-from pmp_toolkit.candidates import FactorRoute as FactorRoute
-from pmp_toolkit.candidates import calculate_candidate as calculate_candidate
-from pmp_toolkit.candidates import calculate_resolved_candidate, catchment_receipt, resolve_gis
-from pmp_toolkit.candidates import fit_candidate_envelope as fit_candidate_envelope
+from pmp_toolkit import _candidates
+from pmp_toolkit._candidates import CandidateOptions as CandidateOptions
+from pmp_toolkit._candidates import CandidateRun as CandidateRun
+from pmp_toolkit._candidates import CatchmentReceipt as CatchmentReceipt
+from pmp_toolkit._candidates import EnvelopeRun as EnvelopeRun
+from pmp_toolkit._candidates import FactorRoute as FactorRoute
+from pmp_toolkit._candidates import calculate_candidate as calculate_candidate
+from pmp_toolkit._candidates import fit_candidate_envelope as fit_candidate_envelope
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
@@ -288,7 +288,9 @@ def _assess_case(
                 durations_s=applicable,
                 overrides=selected_overrides,
             )
-            run = calculate_resolved_candidate(case_request, registries, option, base=base, resolved=resolved)
+            run = _candidates.calculate_resolved_candidate(
+                case_request, registries, option, base=base, resolved=resolved
+            )
             candidate = run
             resources = tuple(dict.fromkeys((*resources, *_case_resources(run))))
             depths = run.depths
@@ -353,7 +355,7 @@ def assess_with_rules(
     require_text(qualification_reference, "Qualified rule evidence reference")
     if request.packs and set(request.packs) != set(registries.packs):
         raise IncompatibleResource("Selected registry profiles must match the request's exact pins")
-    resolved = resolve_gis(request, base, vector_batch)
+    resolved = _candidates.resolve_gis(request, base, vector_batch)
 
     options = {} if case_options is None else case_options
     absent = {} if absent_zone_availability is None else absent_zone_availability
@@ -387,7 +389,7 @@ def assess_with_rules(
     )
     return RuleAssessmentRun(
         result,
-        catchment_receipt(resolved),
+        _candidates.catchment_receipt(resolved),
         qualification_reference,
         tuple(decision for decisions in groups.values() for decision in decisions),
         tuple(candidates),

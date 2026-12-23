@@ -27,7 +27,7 @@ Prefer official numerical and spatial assets over chart/map digitisation. Distin
 | `gis/` | Catchments, source identity, vector batches and qualified spatial rules |
 | `methods/` | Separate GSDM, GTSMR and GSAM engines |
 | `rainfall/` | Envelopes, climate, distributions and gross model exports |
-| `candidates.py` | Resolve catchments, compute preliminary candidates and fit qualified envelopes |
+| `_candidates.py` | Resolve catchments, compute preliminary candidates and fit qualified envelopes |
 | `workflow.py` | Preserve the public API, group duration decisions, assess each case and assemble the auditable run |
 | `session.py` | Project selection, session-scoped rule reuse and independent feature assessments |
 | `reporting.py` and `_word.py` | Worksheet data, Word rendering, JSON projection and GIS output |

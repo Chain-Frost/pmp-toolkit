@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from collections.abc import Iterable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from math import isnan
 from typing import Protocol, cast
 from xml.etree import ElementTree as ET
@@ -164,6 +164,86 @@ def test_plot_data_is_numerical_and_matches_canonical_record() -> None:
 def _paragraph_style(paragraph: Paragraph) -> str | None:
     style = paragraph.style
     return None if style is None else style.name
+
+
+def test_results_and_refusals_precede_evidence_in_both_word_views() -> None:
+    result = _assessment()
+    report = assessment_report_data(result)
+    for full in (False, True):
+        contents = render_docx(report, full_worksheet=full)
+        document = Document(io.BytesIO(contents))
+        paragraphs = [p.text for p in document.paragraphs]
+        split = paragraphs.index("Full evidence worksheet" if full else "Evidence and provenance")
+        opening = "\n".join(paragraphs[:split])
+        assert "Catchment — manual · 12.345678901234567 km²" in opening
+        assert "GSDM · annual" in opening and "GTSMR · annual" in opening
+        assert "No adopted depth recorded" in opening
+        assert "Missing duration" in opening and "Missing resource" in opening
+        assert "Calculation: blocked" in opening and "Applicability uncertain" in opening
+        assert [p.text for p in document.paragraphs[:split] if _paragraph_style(p) == "Caption Table"] == [
+            "Rainfall depths — synthetic<&>",
+            "Rainfall depths — blocked",
+        ]
+        for table, section in zip(document.tables[:2], report.sections, strict=True):
+            assert [tuple(cell.text for cell in row.cells) for row in table.rows[1:]] == [
+                (
+                    str(row.duration_s),
+                    row.stage,
+                    row.component or "Not recorded",
+                    "Not recorded" if row.depth_mm is None else str(row.depth_mm),
+                )
+                for row in section.rows
+            ]
+        text = _docx_text(contents)
+        assert ("resources[1].pack.manifest_sha256" in text) is full
+        assert text.count("a" * 64) == (2 if full else 1)
+        assert report == assessment_report_data(result)
+
+
+def test_word_references_distinguish_complete_receipts_and_share_identical_ones() -> None:
+    result = _assessment()
+    partial, blocked = result.cases
+    resource = partial.resources[0]
+    other_pack = replace(resource.pack, profile="another-profile", manifest_sha256="f" * 64)
+    other = replace(resource, pack=other_pack, notice_paths=("OTHER-NOTICE",))
+    blocked = replace(blocked, resources=(resource, other), parameters=partial.parameters)
+    request = replace(result.request, packs=(resource.pack, other_pack))
+    report = assessment_report_data(replace(result, request=request, cases=(partial, blocked)))
+    appendix = ReportAppendix(
+        "Another use",
+        {"resource": asdict(resource)},
+        (ReportTable("Source", ("Method",), (("GSDM",),), (90,)),),
+    )
+    contents = render_docx(report, appendices=(appendix,))
+    document = Document(io.BytesIO(contents))
+    references = [p.text for p in document.paragraphs if p.text.startswith("Evidence — ")]
+    assert references == [
+        "Evidence — Catchment 1, Dataset 1, Input 1",
+        "Evidence — Catchment 1, Dataset 1, Dataset 2, Input 1",
+    ]
+    text = _docx_text(contents)
+    assert text.count("a" * 64) == text.count("f" * 64) == 1
+    assert text.count("manual evidence") == 1
+    assert text.count(resource.resource_id) == 2
+    assert "OTHER-NOTICE" in text and "source-1" in text
+    assert document.tables[-2].rows[1].cells[1].text == "Dataset 1"
+
+
+def test_word_indexes_geometry_and_factors_by_evidence_not_point_values() -> None:
+    report = assessment_report_data(_assessment())
+    geometry = {"mode": "polygon", "area_km2": 3.5, "area_method": "fixture", "geometry_sha256": "c" * 64}
+    factor = {"raw_factor": 1.0, "evidence": "original factor receipt"}
+    receipt = {"catchment": geometry, "elevation": factor}
+    other = {
+        "catchment": dict(geometry, geometry_sha256="d" * 64),
+        "elevation": dict(factor, evidence="separate factor receipt"),
+    }
+    section = replace(report.sections[0], evidence={"traces": [receipt, receipt, other]})
+    contents = render_docx(replace(report, evidence={"catchment_receipt": geometry}, sections=(section,)))
+    text = _docx_text(contents)
+    assert "Evidence — Catchment 1, Catchment 2, Factor 1, Factor 2" in text
+    assert text.count("c" * 64) == text.count("d" * 64) == 1
+    assert text.count("original factor receipt") == text.count("separate factor receipt") == 1
 
 
 def test_docx_uses_named_styles_without_direct_font_formatting() -> None:

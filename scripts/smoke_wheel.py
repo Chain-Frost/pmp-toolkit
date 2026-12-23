@@ -50,6 +50,7 @@ PACKAGE_FILES = {
     "core/models.py",
     "core/codec.py",
     "reporting.py",
+    "_word.py",
     "historical.py",
     "climate_reporting.py",
     "model_reporting.py",

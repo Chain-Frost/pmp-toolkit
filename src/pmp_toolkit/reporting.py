@@ -5,20 +5,17 @@ import io
 import json
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
-from decimal import Decimal
 from math import isfinite
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from pmp_toolkit._publication import staged_outputs
+from pmp_toolkit._word import render_docx as render_docx
 from pmp_toolkit.core.codec import result_to_json, result_to_record
 from pmp_toolkit.core.models import AssessmentResult, DepthEstimate
 from pmp_toolkit.rainfall.envelope import AdoptedEnvelope, EnvelopeResult, ScenarioEnvelope
 from pmp_toolkit.rainfall.temporal import RainfallSeries
 from pmp_toolkit.workflow import CandidateRun, EnvelopeRun, RuleAssessmentRun, StormRun
-
-if TYPE_CHECKING:
-    from docx.document import Document as WordDocument
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,11 +85,6 @@ class ReportFigure:
 
 
 ReportCell = str | int | float | None
-
-_PAGE_WIDTH_MM = 210
-_PAGE_HEIGHT_MM = 297
-_HORIZONTAL_MARGIN_MM = 25
-_CONTENT_WIDTH_MM = _PAGE_WIDTH_MM - 2 * _HORIZONTAL_MARGIN_MM
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,212 +244,6 @@ def storm_report_data(run: StormRun, *, event_reference: str) -> TemporalReportD
         separators=(",", ":"),
     )
     return replace(appendix, manifest_json=manifest + "\n", workflow=run)
-
-
-def _cell(value: object) -> str:
-    return "Not recorded" if value is None else str(value)
-
-
-def _fields(value: object, path: str = "") -> list[tuple[object, ...]]:
-    """Display the actual evidence record, including nested fields and nulls."""
-    if isinstance(value, dict):
-        mapping = cast(dict[str, object], value)
-        if not mapping:
-            return [(path, "None recorded")]
-        return [row for key, item in sorted(mapping.items()) for row in _fields(item, f"{path}.{key}" if path else key)]
-    if isinstance(value, (list, tuple)):
-        sequence = cast(tuple[object, ...] | list[object], value)
-        if not sequence:
-            return [(path, "None recorded")]
-        return [row for index, item in enumerate(sequence, 1) for row in _fields(item, f"{path}[{index}]")]
-    return [(path, value)]
-
-
-def _word_table(
-    document: "WordDocument",
-    headers: tuple[str, ...],
-    rows: list[tuple[object, ...]],
-    widths_mm: tuple[int, ...],
-    *,
-    caption: str,
-) -> None:
-    from docx.oxml import OxmlElement  # pyright: ignore[reportUnknownVariableType]
-    from docx.shared import Mm, Twips
-
-    # Word stores table grid and cell widths as whole twips. Floor each scaled
-    # width so accumulated rounding never extends past the text area.
-    scale = min(1.0, _CONTENT_WIDTH_MM / sum(widths_mm))
-    widths = tuple(Twips(Mm(width * scale) // Twips(1)) for width in widths_mm)
-    document.add_paragraph(caption, style="Caption Table")
-    table = document.add_table(rows=1, cols=len(headers), style="Table Grid")
-    table.autofit = False
-    for column, width in zip(table.columns, widths, strict=True):
-        column.width = width
-    header = table.rows[0]
-    for index, values in enumerate([headers, *rows]):
-        row = header if index == 0 else table.add_row()
-        # Keep each field and its value together across page breaks.
-        properties = row._tr.get_or_add_trPr()  # pyright: ignore[reportPrivateUsage]
-        properties.append(OxmlElement("w:cantSplit"))  # pyright: ignore[reportUnknownMemberType]
-        if index == 0:
-            properties.append(OxmlElement("w:tblHeader"))  # pyright: ignore[reportUnknownMemberType]
-        for cell, value, width in zip(row.cells, values, widths, strict=True):
-            cell.width = width
-            paragraph = cell.paragraphs[0]
-            paragraph.style = "Normal"
-            if index == 0 and rows:
-                paragraph.paragraph_format.keep_with_next = True
-            text = _cell(value)
-            # Normal's digits occupy roughly 6 pt each. Table Grid has 5.4 pt
-            # padding on each side. Fit only tight cells because Word can also
-            # stretch digits to fill unused space.
-            if isinstance(value, (float, Decimal)) and 6 * len(text) + 10.8 > width.pt:
-                cell._tc.get_or_add_tcPr().append(OxmlElement("w:tcFitText"))  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
-            paragraph.add_run(text, style="Strong" if index == 0 else None)
-
-
-def render_docx(
-    report: ReportData,
-    *,
-    temporal: tuple[TemporalReportData, ...] = (),
-    appendices: tuple[ReportAppendix, ...] = (),
-    figures: tuple[ReportFigure, ...] = (),
-) -> bytes:
-    """Generate an editable Word worksheet using standard, unmodified Word styles."""
-    try:
-        from docx import Document
-        from docx.enum.style import WD_STYLE_TYPE
-        from docx.shared import Emu, Mm
-        from docx.styles.style import ParagraphStyle
-    except ImportError as error:
-        raise RuntimeError("Install pmp-toolkit[reports] to generate Word documents") from error
-
-    document = Document()
-    page = document.sections[0]
-    page.page_width = Mm(_PAGE_WIDTH_MM)
-    page.page_height = Mm(_PAGE_HEIGHT_MM)
-    page.top_margin = page.bottom_margin = Mm(15)
-    page.left_margin = page.right_margin = Mm(_HORIZONTAL_MARGIN_MM)
-    # Only the caption variants are custom. Leave Word's built-in styles unchanged.
-    for name in ("Caption Table", "Caption Figure"):
-        caption_style = cast(
-            ParagraphStyle,
-            document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH),  # pyright: ignore[reportUnknownMemberType]
-        )
-        caption_style.base_style = document.styles["Caption"]
-        caption_style.paragraph_format.keep_with_next = name == "Caption Table"
-    document.core_properties.title = report.title
-    document.core_properties.author = "PMP Toolkit"
-    document.add_heading(report.title, 0)
-    document.add_paragraph(
-        "Engineering review required unless explicitly recorded as adopted. "
-        "A calculated or rounded candidate is not an adopted design value. "
-        "Not recorded means unavailable or not supplied, never zero. "
-        "Dataset identifiers and notice references do not establish permission to redistribute. "
-        "Check source notices and the complete engineering record before use.",
-        style="Body Text",
-    )
-    document.add_heading("Assessment evidence", 1)
-    _word_table(
-        document,
-        ("Field", "Recorded value"),
-        _fields(report.evidence),
-        (72, 108),
-        caption="Assessment inputs and provenance",
-    )
-    if not report.sections:
-        document.add_paragraph("No method cases recorded; no depth estimates available.", style="Body Text")
-    for section in report.sections:
-        first = section.rows[0]
-        document.add_heading(section.name, 1)
-        status_text = f"Calculation: {first.calculation}; review: {first.review}"
-        if section.applicability is not None:
-            status_text += f"; applicability: {section.applicability}"
-        if section.availability is not None:
-            status_text += f"; resources: {section.availability}"
-        status = document.add_paragraph(status_text, style="Body Text")
-        status.paragraph_format.keep_with_next = True
-        document.add_heading("Depth estimates", 2)
-        rows: list[tuple[object, ...]] = [
-            (row.duration_s, row.stage, row.component, row.depth_mm) for row in section.rows
-        ]
-        _word_table(
-            document,
-            ("Duration (s)", "Stage", "Component", "Depth (mm)"),
-            rows,
-            (28, 52, 48, 52),
-            caption=f"Calculated rainfall depths — {section.name}",
-        )
-        document.add_heading("Method and provenance evidence", 2)
-        _word_table(
-            document,
-            ("Field", "Recorded value"),
-            _fields(section.evidence),
-            (72, 108),
-            caption=f"Method evidence — {section.name}",
-        )
-    for appendix in temporal:
-        series = appendix.series
-        document.add_heading(f"Temporal rainfall: {appendix.event_reference}", 1)
-        document.add_paragraph(
-            "Gross rainfall only. The selected depth reference is caller-supplied; "
-            "this appendix does not establish adoption or verify a link to another report section.",
-            style="Body Text",
-        )
-        evidence: dict[str, object] = {
-            "event_reference": appendix.event_reference,
-            "depth_reference": appendix.depth_reference,
-            "gross_depth_mm": series.gross_depth_mm,
-            "selection": asdict(series.selection),
-        }
-        if appendix.workflow is not None:
-            workflow_evidence = asdict(appendix.workflow)
-            del workflow_evidence["series"]
-            evidence["workflow_receipt"] = report_json_record(workflow_evidence)
-        _word_table(
-            document,
-            ("Field", "Recorded value"),
-            _fields(evidence),
-            (72, 108),
-            caption=f"Temporal selection and provenance — {appendix.event_reference}",
-        )
-        document.add_heading("Rainfall intervals", 2)
-        interval_rows: list[tuple[object, ...]] = [
-            (row.start_seconds, row.end_seconds, row.fraction, row.depth_mm, row.cumulative_depth_mm)
-            for row in series.intervals
-        ]
-        _word_table(
-            document,
-            ("Start (s)", "End (s)", "Fraction", "Depth (mm)", "Cumulative (mm)"),
-            interval_rows,
-            (28, 28, 40, 42, 42),
-            caption=f"Rainfall interval depths — {appendix.event_reference}",
-        )
-    for extra in appendices:
-        document.add_heading(extra.title, 1)
-        _word_table(
-            document,
-            ("Field", "Recorded value"),
-            _fields(extra.evidence),
-            (72, 108),
-            caption=f"Appendix evidence — {extra.title}",
-        )
-        for table in extra.tables:
-            table_rows: list[tuple[object, ...]] = list(table.rows)
-            _word_table(document, table.headers, table_rows, table.widths_mm, caption=table.title)
-    if figures:
-        document.add_heading("Figures", 1)
-        for figure in figures:
-            picture = document.add_picture(io.BytesIO(figure.png), width=Mm(_CONTENT_WIDTH_MM))
-            document.paragraphs[-1].paragraph_format.keep_with_next = True
-            if picture.height > Mm(205):
-                width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
-                picture.width = Emu(round(width * Mm(205) / picture.height))
-                picture.height = Mm(205)
-            document.add_paragraph(figure.caption, style="Caption Figure")
-    stream = io.BytesIO()
-    document.save(stream)
-    return stream.getvalue()
 
 
 def _bundle(
@@ -669,6 +455,7 @@ def write_assessment(
     report_docx: Path | None = None,
     result_json: Path | None = None,
     run_json: Path | None = None,
+    full_worksheet: bool = False,
 ) -> dict[str, object]:
     """Publish requested files together and return the complete audit record."""
     record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": report_json_record(asdict(run))}
@@ -682,7 +469,7 @@ def write_assessment(
     with staged_outputs(*destinations) as staged:
         if report_docx is not None:
             try:
-                document = render_docx(rule_assessment_report_data(run))
+                document = render_docx(rule_assessment_report_data(run), full_worksheet=full_worksheet)
             except RuntimeError as error:
                 raise ValueError(str(error)) from error
             staged[report_docx.expanduser()].write_bytes(document)

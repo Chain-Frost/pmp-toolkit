@@ -65,6 +65,7 @@ class DesignStorm:
             self.mode not in ("complete_storm", "custom_preburst")
             or self.consistency is None
             or self.consistency.storm.burst != self.burst
+            or (self.mode == "complete_storm") != (self.consistency.storm.preburst_method == "hrs6")
         ):
             raise ValueError("Missing or inconsistent complete storm assessment")
 
@@ -127,12 +128,6 @@ def generate_design_storm(
             raise ValueError("Automatic GSAM requires a pre-burst registry and spatial basis")
         event = compose_gsam_storm(
             burst=burst, request=request, registries=preburst_registries, spatial_basis=spatial_basis
-        )
-        end = event.gross_storm.time_edges_seconds[-1]
-        required_durations_seconds += tuple(
-            h * 3600
-            for h in (36, 48, 72, 96)
-            if request.duration_s < h * 3600 <= end and h * 3600 not in required_durations_seconds
         )
     elif mode == "custom_preburst" and custom_preburst is not None:
         event = compose_complete_storm(

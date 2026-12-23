@@ -392,3 +392,29 @@ def test_design_binds_burst_to_original_clock_and_selection(tmp_path: Path) -> N
     assert original.burst.subareas[0].depths_mm[0] == 12.5
     with pytest.raises(ValueError, match="burst increments"):
         replace(original, run=replace(original.run, series=changed))
+
+
+def test_replaying_automatic_gsam_cannot_drop_a_required_window(tmp_path: Path) -> None:
+    request = replace(_case()[0], timestep_s=10800)
+    design = generate_design_storm(
+        request,
+        _avm(tmp_path),
+        event_id="event",
+        mode="complete_storm",
+        spatial_basis="uniform",
+        preburst_registries=preburst_registry(tmp_path / "pre"),
+        basis_reference="control",
+        limits=(ParentGrossTarget("event", "historical", "48h control", 48 * 3600, 300, 106),),
+    )
+    assert design.consistency is not None
+    replay = replace(design.consistency, required_durations_seconds=(48 * 3600,))
+    assert {c.duration_seconds: c.status for c in replay.checks} == {
+        36 * 3600: "missing_limit",
+        48 * 3600: "below_limit",
+    }
+    held = replace(design, consistency=replay)
+    with pytest.raises(ValueError, match="missing_limit"):
+        held.for_export()
+    assert json.loads(model_export_report_data(replay).manifest_json)["evidence"]["use"] == "held"
+    with pytest.raises(ValueError, match="inconsistent complete storm"):
+        replace(design, mode="custom_preburst")

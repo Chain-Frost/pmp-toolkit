@@ -359,12 +359,6 @@ def design_storm_from_series(
         or not _close(parent.area_km2, _number(series.selection.catchment_area_km2))
     ):
         raise ValueError("Rainfall series duration, gross depth or physical area differs from parent target")
-    _tuple(series.intervals)
-    if not _close(_sum(tuple(_number(row.fraction) for row in series.intervals)), 1.0) or any(
-        actual != _number(row.depth_mm)
-        for actual, row in zip(series.interval_depths(series.gross_depth_mm), series.intervals, strict=True)
-    ):
-        raise ValueError("Parent rainfall intervals do not match their recorded fractions")
     if subareas is not None:
         _check_spatial_basis(parent.depth_kind, subareas)
         return _spatial_storm(parent.event_id, parent.depth_kind, parent.depth_reference, subareas, series, parent)

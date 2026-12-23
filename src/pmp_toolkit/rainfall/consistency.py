@@ -7,6 +7,7 @@ from itertools import pairwise
 from math import fsum
 from typing import Literal
 
+from pmp_toolkit.methods.gsam import WORKSHEET_DURATIONS_S
 from pmp_toolkit.rainfall._gross import closes, nonnegative, require_identity, require_tuple
 from pmp_toolkit.rainfall.complete_storm import CompleteStorm
 from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget
@@ -138,6 +139,15 @@ class StormConsistency:
             required
         ):
             raise ValueError("Required durations must be unique integer seconds longer than the burst")
+        # Derive the mandatory scope from the complete event on every replay,
+        # including when the caller reports a StormConsistency directly.
+        if self.storm.preburst_method == "hrs6":
+            end = self.storm.gross_storm.time_edges_seconds[-1]
+            required += tuple(
+                d for d in WORKSHEET_DURATIONS_S if burst.duration_seconds < d <= end and d not in required
+            )
+            required = tuple(sorted(required))
+            object.__setattr__(self, "required_durations_seconds", required)
         by_duration: dict[int, ParentGrossTarget] = {}
         for target in self.limits:
             if type(target) is not ParentGrossTarget or target.gross_depth_mm <= 0:

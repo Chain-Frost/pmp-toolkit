@@ -634,8 +634,11 @@ def test_spatial_timing_refuses_underflow_and_inconsistent_parent_fractions() ->
     areas = (SubareaGrossDepth("A", "a", 1, 200), SubareaGrossDepth("B", "b", 1, 5e-324))
     with pytest.raises(ValueError, match="increment is not representable"):
         design_storm_from_series(parent=target, series=series, subareas=areas)
-    inconsistent = replace(series, intervals=tuple(replace(row, fraction=0.5) for row in series.intervals))
     with pytest.raises(ValueError, match="recorded fractions"):
-        design_storm_from_series(parent=target, series=inconsistent, subareas=areas)
+        replace(series, intervals=tuple(replace(row, fraction=0.5) for row in series.intervals))
+    with pytest.raises(ValueError, match="recorded fractions"):
+        replace(series, intervals=(replace(series.intervals[0], depth_mm=999), *series.intervals[1:]))
+    with pytest.raises(ValueError, match="Cumulative rainfall"):
+        replace(series, intervals=(replace(series.intervals[0], cumulative_depth_mm=999), *series.intervals[1:]))
     with pytest.raises(ValueError, match="physical area"):
         design_storm_from_series(parent=replace(target, area_km2=1), series=series)

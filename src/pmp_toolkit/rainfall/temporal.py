@@ -2,13 +2,15 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass
-from math import fsum, isclose, isfinite
+from math import isfinite
 
 from pmp_toolkit.core.models import Method, ResourceReference, SeasonKind
 from pmp_toolkit.core.validation import json_array as _array
 from pmp_toolkit.core.validation import json_object
 from pmp_toolkit.data.contract import IncompatibleResource
 from pmp_toolkit.data.registry import Registry
+from pmp_toolkit.methods.gsam import WORKSHEET_DURATIONS_S
+from pmp_toolkit.rainfall._gross import closes, rainfall_sum
 
 SCHEMA = "pmp.temporal-v1"
 RESOURCE_IDS = {
@@ -20,7 +22,6 @@ RESOURCE_IDS = {
     "gtsmr.temporal.swwa": (Method.GTSMR, "swwa"),
 }
 _GSAM_AREAS = (100, 500, 1000, 2500, 5000, 10000, 20000, 40000)
-_GSAM_DURATIONS = tuple(hours * 3600 for hours in (24, 36, 48, 72, 96))
 _STANDARD_DURATIONS = (43200, 86400, 129600, 172800, 259200, 345600, 432000)
 
 
@@ -146,7 +147,7 @@ class PatternCatalog:
                 if key != (None, None) or areas or len(group.patterns) != 1:
                     raise ValueError("GSDM requires one normalised pattern")
             elif self.method is Method.GSAM:
-                if key[0] is not SeasonKind.ANNUAL or key[1] not in _GSAM_DURATIONS or areas != _GSAM_AREAS:
+                if key[0] is not SeasonKind.ANNUAL or key[1] not in WORKSHEET_DURATIONS_S or areas != _GSAM_AREAS:
                     raise ValueError("GSAM requires an annual design duration and the complete Table 4.1 area axis")
                 if sorted(p.standard_area_km2 for p in group.patterns if p.standard_area_km2 is not None) != list(
                     areas
@@ -243,11 +244,29 @@ class RainfallSeries:
     gross_depth_mm: float
     intervals: tuple[RainfallInterval, ...]
 
+    def __post_init__(self) -> None:
+        """Check recorded rainfall once, including series reconstructed without the generator."""
+        _check_tuple(self.intervals)
+        depth = _number(self.gross_depth_mm)
+        if depth < 0 or not self.intervals:
+            raise ValueError("A nonnegative gross depth and rainfall intervals are required")
+        previous = 0.0
+        for row in self.intervals:
+            fraction = _number(row.fraction)
+            if not 0 <= fraction <= 1 or _number(row.depth_mm) != _increment(depth, fraction):
+                raise ValueError("Parent rainfall intervals do not match their recorded fractions")
+            cumulative = _number(row.cumulative_depth_mm)
+            if not closes(previous + row.depth_mm, cumulative):
+                raise ValueError("Cumulative rainfall differs from the recorded intervals")
+            previous = cumulative
+        if not closes(rainfall_sum(tuple(row.fraction for row in self.intervals)), 1.0):
+            raise ValueError("Parent rainfall intervals do not match their recorded fractions")
+        if not closes(rainfall_sum(tuple(row.depth_mm for row in self.intervals)), depth):
+            raise ValueError("Gross rainfall mass does not close")
+
     @property
     def time_edges_seconds(self) -> tuple[int, ...]:
         """Return the contiguous clock used by every export adapter."""
-        if not self.intervals:
-            raise ValueError("Missing rainfall intervals")
         candidate = (self.intervals[0].start_seconds, *(row.end_seconds for row in self.intervals))
         if (
             any(
@@ -416,6 +435,4 @@ def rainfall_series(selection: SelectedPattern, gross_depth_mm: float, timestep_
         fraction = current - previous
         result.append(RainfallInterval(start, end, fraction, _increment(depth, fraction), depth * current))
         previous = current
-    if not isclose(fsum(row.depth_mm for row in result), depth, rel_tol=1e-12, abs_tol=0):
-        raise ValueError("Gross rainfall mass does not close")
     return RainfallSeries(selection, depth, tuple(result))

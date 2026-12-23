@@ -11,11 +11,19 @@ the burst, pre-burst and any explicit dry interval unchanged.
 
 Use a `CompleteStorm` with a verified parent burst target. Supply independently
 established longer-duration `ParentGrossTarget` values and a reference documenting
-why they are comparable. The caller determines the required durations and
+why they are comparable. The caller specifies any additional durations and
 establishes that the catchment, physical support, method, zone, season, scenario,
 depth stage and adjustment basis are compatible. The function checks event ID,
 depth kind and parent area for agreement. A reference identifies the evidence
 but cannot establish its scientific validity.
+
+For a custom pre-burst, supply the required duration scope explicitly. A storm
+composed by the HRS6 adapter retains its pre-burst method. Every consistency
+check of that event also includes the standard GSAM durations longer than
+the burst and contained within the storm. For example, a 24 h burst following
+33 h of antecedent rainfall requires both 36 h and 48 h limits. Supplying
+only the 48 h limit leaves a hold for the missing 36 h comparison, including
+when reconstructing the check independently of the design workflow.
 
 For a **synthetic** historical event named `event` over 4 km², take 33 h of
 rainfall in successive 3 h increments of 1, 2, 1, 2, 1, 2, 1, 1, 2, 3, 4 mm

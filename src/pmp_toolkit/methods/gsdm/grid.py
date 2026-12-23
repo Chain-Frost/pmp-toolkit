@@ -14,7 +14,7 @@ from shapely.geometry.base import BaseGeometry
 from pmp_toolkit.gis.catchments import reproject_polygon, validated_crs
 
 from .dda import GsdmError, finite_number, positive_number
-from .spatial import GsdmSpatialResult, require_closure
+from .spatial import SPATIAL_ABS_TOL, SPATIAL_REL_TOL, GsdmSpatialResult, require_closure
 
 _MAX_CELLS = 100_000
 
@@ -68,6 +68,75 @@ class GriddedRainfall:
     full_cell_gross_depth_mm: NDArray[np.float64]
     normalisation_factor: float
     climate_factor: float
+
+    @property
+    def bands(self) -> dict[str, NDArray[np.float64]]:
+        """Return the original arrays in the published seven-band order."""
+        return {
+            "full_area_km2": self.full_area_km2,
+            "covered_area_km2": self.covered_area_km2,
+            "raw_volume_mm_km2": self.raw_volume_mm_km2,
+            "gross_volume_mm_km2": self.gross_volume_mm_km2,
+            "raw_depth_mm": self.raw_depth_mm,
+            "gross_depth_mm": self.gross_depth_mm,
+            "full_cell_gross_depth_mm": self.full_cell_gross_depth_mm,
+        }
+
+    def validate(self, spatial: GsdmSpatialResult) -> None:
+        """Check every cell and the parent totals without repeating the geometric overlay."""
+        if self.duration_s != spatial.estimate.inputs.duration_s:
+            raise GsdmError("Grid duration differs from the spatial result")
+        if (
+            self.normalisation_factor != spatial.normalisation_factor
+            or self.climate_factor != spatial.scaling.climate_factor
+        ):
+            raise GsdmError("Grid scaling differs from the spatial result")
+        expected_crs = spatial.output.crs_wkt if self.spec.crs is None else self.spec.crs
+        if validated_crs(self.crs_wkt) != validated_crs(expected_crs):
+            raise GsdmError("Grid specification and receipt CRS differ")
+
+        shape = (self.spec.height, self.spec.width)
+        if any(
+            np.ma.isMaskedArray(band) or band.dtype != np.float64 or band.shape != shape for band in self.bands.values()
+        ):
+            raise GsdmError("Grid arrays require the canonical float64 shape")
+        full, covered = self.full_area_km2, self.covered_area_km2
+        raw, gross = self.raw_volume_mm_km2, self.gross_volume_mm_km2
+        if any(not np.isfinite(band).all() or (band < 0).any() for band in (full, covered, raw, gross)):
+            raise GsdmError("Grid areas and volumes must be finite and nonnegative")
+        if (full <= 0).any():
+            raise GsdmError("Full grid cell area must be positive")
+        _require_cell_closure(np.maximum(covered, full), full, "covered area limit")
+        outside = covered == 0
+        if (raw[outside] != 0).any() or (gross[outside] != 0).any():
+            raise GsdmError("Outside-catchment volume must be zero")
+
+        with np.errstate(over="ignore", invalid="ignore"):
+            for name, depths, areas, volumes in (
+                ("raw volume", self.raw_depth_mm, covered, raw),
+                ("gross volume", self.gross_depth_mm, covered, gross),
+                ("full-cell gross volume", self.full_cell_gross_depth_mm, full, gross),
+            ):
+                if not np.isnan(depths[outside]).all():
+                    raise GsdmError("Outside-catchment depths must retain the canonical NoData mask")
+                if not np.isfinite(depths[~outside]).all() or (depths[~outside] < 0).any():
+                    raise GsdmError("Covered grid depths must be finite and nonnegative")
+                _require_cell_closure(np.where(outside, 0.0, depths) * areas, volumes, name)
+            _require_cell_closure(raw * self.normalisation_factor * self.climate_factor, gross, "gross scaling")
+        require_closure(float(np.sum(covered)), spatial.area_km2, "Grid covered area")
+        require_closure(float(np.sum(raw)), spatial.raw_volume_mm_km2, "Grid raw volume")
+        require_closure(float(np.sum(gross)), spatial.gross_volume_mm_km2, "Grid gross volume")
+
+
+def _require_cell_closure(actual: NDArray[np.float64], expected: NDArray[np.float64], name: str) -> None:
+    """Apply the spatial math.isclose criterion elementwise and identify the first error."""
+    tolerance = np.maximum(SPATIAL_ABS_TOL, SPATIAL_REL_TOL * np.maximum(actual, expected))
+    failed = ~np.isfinite(actual) | (np.abs(actual - expected) > tolerance)
+    if failed.any():
+        row, col = np.argwhere(failed)[0]
+        raise GsdmError(
+            f"Grid cell ({row}, {col}) fails {name} check ({actual[row, col]!s} versus {expected[row, col]!s})"
+        )
 
 
 def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
@@ -125,18 +194,16 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
 
     # Check both gaps and double counting, rather than relying on cancellation
     # of signed area or volume residuals across the projected cells.
-    if fsum(coverage_errors) > max(1e-12, 1e-9 * result.area_km2):
+    if fsum(coverage_errors) > max(SPATIAL_ABS_TOL, SPATIAL_REL_TOL * result.area_km2):
         raise GsdmError("grid cell ring coverage does not close")
     union = shapely.union_all(clipped)
     require_closure(union.area * area_factor, result.area_km2, "grid coverage")
     require_closure(float(np.sum(covered)), union.area * area_factor, "grid nonoverlap")
     for totals, ring, area in zip(per_ring, result.rings, result.physical_ring_areas_km2, strict=True):
         require_closure(fsum(totals), area, f"grid coverage of {ring.ellipse_id}")
-    require_closure(float(np.sum(raw)), result.raw_volume_mm_km2, "raw grid volume")
-    require_closure(float(np.sum(gross)), result.gross_volume_mm_km2, "gross grid volume")
     for values in (full, covered, raw, gross, raw_depth, gross_depth, equivalent):
         values.setflags(write=False)
-    return GriddedRainfall(
+    grid = GriddedRainfall(
         spec,
         crs.to_wkt(),
         result.estimate.inputs.duration_s,
@@ -150,3 +217,5 @@ def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
         result.normalisation_factor,
         result.scaling.climate_factor,
     )
+    grid.validate(result)
+    return grid

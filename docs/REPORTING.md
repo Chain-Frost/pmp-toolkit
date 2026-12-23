@@ -256,8 +256,11 @@ IDs, factors, areas and volumes, not an independently verified event association
 The grid adapter retains all seven original float64 arrays. `cells_csv` and
 `manifest_json` preserve their full precision, with missing depths represented
 as empty CSV values and JSON nulls. Its DOCX appendix is a compact grid summary.
-The explicit spatial parent is checked for duration/scaling and area/volume
-agreement; matching totals do not independently prove geometry or event identity.
+The grid must pass the [cell and parent checks](GSDM_SPATIAL.md#conservative-grid-arrays).
+Before writing, the exporter compares the complete grid manifest against the
+current arrays, metadata and event reference. A stale manifest prevents
+publication. The caller remains responsible for the association between
+the grid, the spatial parent and the physical event.
 
 GeoTIFF uses lossless float64 encoding of full-cell area, covered-cell area,
 raw volume, gross volume, raw covered-cell depth, gross covered-cell depth and

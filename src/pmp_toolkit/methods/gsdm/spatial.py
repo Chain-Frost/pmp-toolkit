@@ -36,6 +36,8 @@ TABLE2_RESOURCE_ID = "gsdm.table2"
 TABLE2_SCHEMA_ID = "gsdm.table2-v1"
 
 _M2_PER_KM2 = 1_000_000
+SPATIAL_REL_TOL = 1e-9
+SPATIAL_ABS_TOL = 1e-12
 DepthSource = Literal["table2", "dda", "empty"]
 
 
@@ -53,7 +55,7 @@ def _nonnegative(value: float, name: str) -> float:
 
 def require_closure(actual: float, expected: float, name: str) -> None:
     """Require spatial area or volume closure at the provisional numerical tolerance."""
-    if not isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-12):
+    if not isclose(actual, expected, rel_tol=SPATIAL_REL_TOL, abs_tol=SPATIAL_ABS_TOL):
         raise GsdmError(f"{name} does not close: {actual!r} versus {expected!r}")
 
 
@@ -578,7 +580,7 @@ def calculate_spatial(
     for ellipse in template.ellipses:
         target_area = ellipse.target_area_km2
         if target_area is not None and not isclose(
-            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=1e-9, abs_tol=1e-12
+            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=SPATIAL_REL_TOL, abs_tol=SPATIAL_ABS_TOL
         ):
             raise GsdmError("uncalibrated nominal ellipse area; prepare an area-constrained parametric template")
     fit = fit_template(parent, template, placement)
@@ -587,7 +589,10 @@ def calculate_spatial(
     polygon = fit.catchment_polygon
     area_km2 = fit.area_km2
     supplied_area = estimate.inputs.area_km2
-    if not any(isclose(supplied_area, area, rel_tol=1e-9, abs_tol=1e-12) for area in (parent.area_km2, area_km2)):
+    if not any(
+        isclose(supplied_area, area, rel_tol=SPATIAL_REL_TOL, abs_tol=SPATIAL_ABS_TOL)
+        for area in (parent.area_km2, area_km2)
+    ):
         raise GsdmError("depth-input area does not match the catchment or spatial calculation area")
     if supplied_area != area_km2:
         # Reuse the bound factors and curves, not the preliminary area's depth.

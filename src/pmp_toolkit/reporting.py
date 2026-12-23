@@ -458,6 +458,8 @@ def write_assessment(
     full_worksheet: bool = False,
 ) -> dict[str, object]:
     """Publish requested files together and return the complete audit record."""
+    if full_worksheet and report_docx is None:
+        raise ValueError("A full worksheet requires a Word report destination")
     record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": report_json_record(asdict(run))}
     if run_json is not None and run_json.suffix.lower() != ".json":
         raise ValueError("Full assessment destination must have a .json suffix")

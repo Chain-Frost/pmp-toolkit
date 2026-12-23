@@ -230,15 +230,16 @@ def _qualification_bytes(args: Arguments) -> bytes | None:
     return None if args.qualification is None else _input_bytes(args.qualification)
 
 
-def _emit_assessment(
-    run: RuleAssessmentRun,
-    *,
-    calculate: bool,
-    report_docx: Path | None,
-    result_json: Path | None,
-    run_json: Path | None = None,
-) -> int:
-    _print_json(write_assessment(run, report_docx=report_docx, result_json=result_json, run_json=run_json))
+def _emit_assessment(run: RuleAssessmentRun, args: Arguments, *, calculate: bool) -> int:
+    _print_json(
+        write_assessment(
+            run,
+            report_docx=args.report_docx,
+            result_json=args.result_json,
+            run_json=args.run_json,
+            full_worksheet=args.full_worksheet,
+        )
+    )
     return assessment_status(run, calculate=calculate)
 
 
@@ -292,13 +293,7 @@ def _assess_wa_transition(
             for case in run.result.cases
         )
         run = replace(run, result=replace(run.result, cases=cases))
-    status = _emit_assessment(
-        run,
-        calculate=options is not None,
-        report_docx=args.report_docx,
-        run_json=args.run_json,
-        result_json=args.result_json,
-    )
+    status = _emit_assessment(run, args, calculate=options is not None)
     # A transition assessment can return a useful alternative while another
     # remains unqualified. Emit every result but signal the incomplete request.
     if any(case.applicability is not Applicability.APPLICABLE for case in run.result.cases) or any(
@@ -335,13 +330,7 @@ def _assess(args: Arguments) -> int:
         default_options=options,
         base=path.parent,
     )
-    return _emit_assessment(
-        run,
-        calculate=options is not None,
-        report_docx=args.report_docx,
-        run_json=args.run_json,
-        result_json=args.result_json,
-    )
+    return _emit_assessment(run, args, calculate=options is not None)
 
 
 def _assess_features(args: Arguments, path: Path) -> int:
@@ -449,13 +438,7 @@ def _assess_polygon(args: Arguments) -> int:
         qualification_bytes=qualification,
         expected_sha256=args.qualification_sha256,
     )
-    return _emit_assessment(
-        run,
-        calculate=args.assessment_area_evidence is not None,
-        report_docx=args.report_docx,
-        run_json=args.run_json,
-        result_json=args.result_json,
-    )
+    return _emit_assessment(run, args, calculate=args.assessment_area_evidence is not None)
 
 
 def _batch(args: Arguments) -> int:
@@ -619,6 +602,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = Arguments()
     parser.parse_args(argv, namespace=args)
     try:
+        if args.command in ("assess", "assess-polygon") and args.full_worksheet and args.report_docx is None:
+            raise ValueError("--full-worksheet requires --report-docx")
         if args.command == "data":
             _data_command(args)
         elif args.command == "inspect":

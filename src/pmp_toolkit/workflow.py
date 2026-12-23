@@ -76,11 +76,11 @@ class RuleAssessmentRun:
 
         write_assessment(self, result_json=Path(destination))
 
-    def write_docx(self, destination: Path | str) -> None:
-        """Write an editable assessment worksheet."""
+    def write_docx(self, destination: Path | str, *, full_worksheet: bool = False) -> None:
+        """Write an editable report, optionally expanding all evidence fields."""
         from pmp_toolkit.reporting import write_assessment
 
-        write_assessment(self, report_docx=Path(destination))
+        write_assessment(self, report_docx=Path(destination), full_worksheet=full_worksheet)
 
 
 def _rule_reference_check(registries: RegistrySet, rules: tuple[ZoneRule, ...]) -> None:

@@ -4,7 +4,7 @@
 # pyright: reportUnknownArgumentType=false
 import json
 from pathlib import Path
-from zipfile import is_zipfile
+from zipfile import ZipFile, is_zipfile
 
 import numpy as np
 import pytest
@@ -142,6 +142,7 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         "1",
         "--input-evidence",
         "invented factors",
+        "--full-worksheet",
         "--report-docx",
         str(report),
         "--result-json",
@@ -149,6 +150,8 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
         "--run-json",
         str(tmp_path / "run.json"),
     ]
+    assert main(args[: args.index("--report-docx")]) == 2
+    assert "--full-worksheet requires --report-docx" in capsys.readouterr().err
     invalid = args.copy()
     invalid[args.index("--result-json") + 1] = str(tmp_path / "invalid.txt")
     assert main(invalid) == 2
@@ -165,6 +168,8 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert json.loads((tmp_path / "run.json").read_text(encoding="utf-8")) == output
     assert output["run"]["catchment"]["source_geometry_sha256"]
     assert is_zipfile(report)
+    with ZipFile(report) as document:
+        assert b"Full evidence worksheet" in document.read("word/document.xml")
     result = result_from_json(canonical.read_text(encoding="utf-8"))
     assert result.cases[0].calculation is CalculationStatus.COMPUTED
     assert result.cases[0].depths[0].adopted_mm is None

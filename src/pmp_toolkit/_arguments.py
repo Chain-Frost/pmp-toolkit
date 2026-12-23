@@ -38,6 +38,7 @@ class Arguments(Namespace):
     assessment_route: str | None
     assessment_area_evidence: str | None
     report_docx: Path | None
+    full_worksheet: bool
     result_json: Path | None
     run_json: Path | None
     polygon: Path
@@ -165,6 +166,7 @@ def _rule_options(parser: ArgumentParser) -> None:
     parser.add_argument("--qualification", type=Path, help="explicitly reviewed vector-rule mapping")
     parser.add_argument("--qualification-sha256", help="independently reviewed qualification digest")
     parser.add_argument("--report-docx", type=Path, help="optional new editable assessment report")
+    parser.add_argument("--full-worksheet", action="store_true", help="expand all evidence fields in --report-docx")
     parser.add_argument(
         "--run-json",
         type=Path,

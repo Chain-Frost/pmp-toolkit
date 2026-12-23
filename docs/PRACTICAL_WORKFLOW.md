@@ -256,7 +256,9 @@ reuse the prepared rules until context exit. Omit area evidence for eligibility
 only. A new session reads updated project selections.
 
 `run.write_json("result.json")` writes the canonical result for replay.
-`run.write_docx("worksheet.docx")` writes a single worksheet. For related
+`run.write_docx("assessment.docx")` writes a report with shared evidence.
+Use `run.write_docx("worksheet.docx", full_worksheet=True)` for expanded
+evidence, or add `--full-worksheet` alongside `--report-docx`. For related
 outputs, use one `write_assessment` call as above. It checks destinations,
 stages every file and rolls back files it created if publication fails.
 Existing files are never overwritten. A crash or power failure can interrupt

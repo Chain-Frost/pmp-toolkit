@@ -120,6 +120,13 @@ catchment, durations and evidence-backed overrides. Retain line order and
 individual validation/provider errors. Nested/overlapping catchments can be
 evaluated independently; no aggregation, partition or routing inference.
 
+## Editable assessment reports
+
+For one assessment, pass `--report-docx assessment.docx` to `assess` or
+`assess-polygon`. The report lists decisions, depths and limitations before
+the evidence register. Add `--full-worksheet` to expand every evidence field.
+Both views leave the JSON records unchanged. See [reporting](REPORTING.md).
+
 ## Independent polygons from a CSV
 
 Use `assess-polygon --features-csv` when several catchments in one layer

@@ -356,6 +356,22 @@ Release-only acceptance runs from main through the automatic publisher or
 manual main dispatch. Ordinary PR CI does not publish or depend on
 unpublished v2 data.
 
+## Development build identity
+
+The [build version helper](../.github/scripts/build_version.py) uses the same
+first-parent calculation for development installs and CI. A source build or
+editable install adds `+g<12-digit-commit>` and, for a modified checkout,
+`.dirty`. A shallow checkout reports `0+g<commit>.shallow` with a dirty
+suffix when applicable. Unavailable Git provenance gives `0+unknown`.
+The number before the plus sign on a feature branch is provisional.
+Reinstall after changing an editable checkout because the metadata describes
+installation time. Use a verified release wheel for an engineering record.
+
+An unpacked sdist retains its recorded version without consulting a parent
+repository. The installed package and CLI read local distribution metadata.
+They do not need Git. CI stamps a clean release number before building in
+a disposable checkout. Never stamp a working source installation.
+
 ## Automatic standard releases
 
 An owner merge into protected main is the publication decision. The
@@ -367,8 +383,8 @@ merge or include `[skip release]` in the final merge message.
 1. CI counts first-parent commits since the last change to `.github/release-base`
    and adds that count to the base patch number. The cutover keeps the published
    0.1.1 intact. Skipped or superseded commits can
-   leave gaps. For a new series change both the base and the project version
-   together. Explicit development versions retain their separate path.
+   leave gaps. For a new series change only the release base.
+   Explicit development versions retain their separate path.
 2. In a full clean checkout, `python .github/scripts/release_publish.py stamp`
    reproduces the CI version in the working copy of pyproject.toml before the
    wheel and sdist are built. CI records the version and the original commit

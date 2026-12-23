@@ -32,6 +32,17 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
+## Current profiles
+
+| Purpose | Release | Profile | Installation |
+| --- | --- | --- | --- |
+| Burst calculations, spatial data and other baseline resources | [v1.3.0](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.0) | `complete` 1.2.0, 27 resources | [Baseline commands](#install-datapack-v12) |
+| Optional historical annual GSAM antecedent rainfall | [v1.3.1](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.1) | `bom-gsam-preburst` 1.3.1, five Coastal and four Inland series | Use the separate data root and trusted index in the release instructions. |
+
+The pre-burst supplement requires the baseline burst. Supply two independent
+registry selections to the [complete-storm workflow](MODEL_EXPORTS.md#automatic-gsam-pre-burst).
+Keep the evidence for eligibility and the longer-duration limits.
+
 ## Install Datapack v1.2
 
 Use the [current Toolkit wheel](RELEASE.md#current-standard-release).

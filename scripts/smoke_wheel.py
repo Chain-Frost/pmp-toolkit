@@ -85,7 +85,7 @@ def main() -> None:
 
     with tarfile.open(sdist) as archive:
         members = {member.name.split("/", 1)[1] for member in archive.getmembers() if member.isfile()}
-    expected = {".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
+    expected = {".github/scripts/build_version.py", ".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
     expected.update(f"src/pmp_toolkit/{name}" for name in PACKAGE_FILES)
     if members != expected:
         raise RuntimeError(f"Unexpected source distribution contents: {members ^ expected}")

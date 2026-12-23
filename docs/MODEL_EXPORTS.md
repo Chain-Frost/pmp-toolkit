@@ -356,8 +356,8 @@ Do not normalise to 100%. The burst begins immediately afterwards and ends
 57 h from the start of the complete storm.
 
 This API checks the supplied clock and arithmetic. It performs no lookup or
-authentication of the percentages. Separate profile preparation is tracked in
-[Hydrology Datapack #29](https://github.com/Chain-Frost/hydrology-datapack/issues/29).
+authentication of the percentages. For prepared percentages see the
+[optional pre-burst profile](DATAPACK.md#current-profiles).
 Keep the original input record and the returned component receipts.
 
 ### Automatic GSAM pre-burst
@@ -375,7 +375,7 @@ must conserve the independently chosen parent area and volume.
 | `custom_preburst` | A separately checked `custom_preburst` gross event, optional integer `dry_gap_seconds` and a `basis_reference` covering both applicability and comparison |
 
 Automatic generation requires an authorised, verified v2 `bom-gsam-preburst`
-profile from [Datapack #30](https://github.com/Chain-Frost/hydrology-datapack/pull/30).
+profile from the [supplement](DATAPACK.md#current-profiles).
 The public v1.2 bundle provides the burst AVM only. Use separate installed roots
 and trusted index pins. The [offline example](../examples/gsam_complete_storm.py)
 requires the models extra and two installed profiles.

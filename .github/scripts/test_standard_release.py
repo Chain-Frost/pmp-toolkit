@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest.mock import patch
 
+import build_version
 import release_acceptance as acceptance
 import release_publish as preview
 import standard_release as standard
@@ -88,7 +89,7 @@ class StandardReleaseTests(unittest.TestCase):
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("0.1.1")
         project = root / "pyproject.toml"
-        project.write_text('[project]\nversion = "0.1.1"\n')
+        project.write_text('[project]\ndynamic = ["version"]\n')
 
         def git(*args):
             subprocess.check_call(
@@ -107,10 +108,17 @@ class StandardReleaseTests(unittest.TestCase):
 
         with patch.object(preview, "ROOT", root), patch.object(subprocess, "run", self.real_run):
             git("init", "-q")
-            git("add", ".github/release-base", "pyproject.toml")
+            git("add", ".")
             git("commit", "-qm", "Cutover")
             self.assertEqual(preview.release_version(root), "0.1.1")
+            git("tag", "v0.1.1")
+            clean_version = build_version.distribution_version(root)
+            self.assertRegex(clean_version, r"^0\.1\.1\+g[0-9a-f]{12}$")
+            project.write_text(project.read_text() + "# modified")
+            self.assertEqual(build_version.distribution_version(root), clean_version + ".dirty")
+            git("restore", "pyproject.toml")
             git("commit", "--allow-empty", "-qm", "Next merge")
+            self.assertTrue(build_version.distribution_version(root).startswith("0.1.2+g"))
             self.assertEqual(preview.release_version(root), "0.1.2")
             self.assertEqual(preview.release_version(root), "0.1.2")
             git("commit", "--allow-empty", "-qm", "Another merge")
@@ -118,6 +126,25 @@ class StandardReleaseTests(unittest.TestCase):
             self.assertIn('version = "0.1.3"', project.read_text())
             with self.assertRaises(RuntimeError):
                 preview.release_version(root)
+
+    def test_unavailable_source_history(self):
+        self.assertEqual(build_version.distribution_version(self.root), "0+unknown")
+        (self.root / ".git").mkdir()
+        with patch.object(build_version, "_git", side_effect=["a" * 40, "", "true"]):
+            self.assertEqual(build_version.distribution_version(self.root), "0+gaaaaaaaaaaaa.shallow")
+        (self.root / ".github").mkdir()
+        (self.root / ".github/release-base").write_text("0.1.1")
+        (self.root / "pyproject.toml").write_text('[project]\ndynamic = ["version"]')
+        with patch.object(build_version, "_git", return_value="true"), self.assertRaisesRegex(RuntimeError, "Full"):
+            preview.release_version(self.root)
+
+    def test_source_distribution_uses_frozen_version(self):
+        info = self.root / "PKG-INFO"
+        info.write_text("Name: pmp-toolkit\nVersion: 0.1.3+g123456789abc\n")
+        self.assertEqual(build_version.distribution_version(self.root), "0.1.3+g123456789abc")
+        info.write_text("Name: other\nVersion: 1.0\n")
+        with self.assertRaises(ValueError):
+            build_version.distribution_version(self.root)
 
     def test_selection(self):
         source = {"head_sha": SHA, "id": 42, "run_attempt": 1}

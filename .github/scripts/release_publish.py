@@ -12,6 +12,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from build_version import release_version
 from release_acceptance import REPO, api, exact_tag, read_acceptance, require, trusted_main_ci, verify_file
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,30 +58,13 @@ def outputs(**values: str) -> None:
             stream.write(f"{key}={value}\n")
 
 
-def release_version(root: Path) -> str:
-    """Reproduce the build version from the checked-out first-parent history."""
-    base = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    marker = root / ".github/release-base"
-    if not marker.exists() or ".dev" in base:
-        return base
-    require(marker.read_text(encoding="utf-8").strip() == base, "Release base differs from pyproject")
-
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
-
-    require(git("rev-parse", "--is-shallow-repository") == "false", "Full history required")
-    anchor = git("log", "--first-parent", "-1", "--format=%H", "--", ".github/release-base")
-    require(bool(anchor), "Missing release base commit")
-    distance = int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
-    series, patch = base.rsplit(".", 1)
-    return f"{series}.{int(patch) + distance}"
-
-
 def stamp_version() -> None:
     """Only modify the disposable build checkout, before building either distribution."""
     path = ROOT / "pyproject.toml"
     version = release_version(ROOT)
-    text, count = re.subn(r'^version = "[^"]+"', f'version = "{version}"', path.read_text(encoding="utf-8"), flags=re.M)
+    text, count = re.subn(
+        r'^dynamic = \["version"\]', f'version = "{version}"', path.read_text(encoding="utf-8"), flags=re.M
+    )
     require(count == 1 and tomllib.loads(text)["project"]["version"] == version, "Cannot stamp release version")
     path.write_text(text, encoding="utf-8")
     print(f"Building PMP Toolkit {version}")

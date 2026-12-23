@@ -226,13 +226,12 @@ def _resolve(
         if request.methods == (Method.GSAM,) and resolved.source_geometry is not None and resolved.source_crs_wkt:
             native = reproject_polygon(resolved.source_geometry, resolved.source_crs_wkt, gsam.NATIVE_GRID_CRS)
         elif (
-            request.methods == (Method.GTSMR,)
-            and resolved.source_geometry is not None
+            resolved.source_geometry is not None
             and resolved.source_crs_wkt
             and CRS.from_wkt(resolved.source_crs_wkt) == CRS.from_user_input(engine.NATIVE_GRID_CRS)
         ):
-            # Replay the exact native TAF footprint in the spatial stage.
-            # An equal-area round trip can move vertices across grid centres.
+            # An equal-area round trip can move GSDM or GTSMR boundaries
+            # across native grid centres. Keep the original footprint.
             native = resolved.source_geometry
         else:
             native = reproject_polygon(resolved.geometry, AREA_CRS, engine.NATIVE_GRID_CRS)

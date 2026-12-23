@@ -13,7 +13,7 @@ from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, TAFSubarea, distribute_from_registry, distribute_taf
 from pmp_toolkit.spatial_plotting import gtsmr_spatial_figure
 from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
-from tests.test_gtsmr_registry import install_fixture
+from tests.native_fixtures import install_fixture
 
 
 @pytest.mark.parametrize("normalize", [False, True])

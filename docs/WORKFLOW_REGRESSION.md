@@ -6,7 +6,7 @@ offline. Run from the repository root. Pytest retains recent runs in its
 standard temporary directory.
 
 ```sh
-python -m pytest -q tests/test_gtsmr_registry.py::test_qualified_rule_native_gtsmr_dispatch tests/test_gtsmr_registry.py::test_native_gtsmr_keeps_grid_centre_on_source_boundary tests/test_gsam_registry.py::test_gsam_cli_preliminary_with_pinned_config_and_report
+python -m pytest -q tests/test_native_gsdm.py tests/test_gtsmr_registry.py::test_qualified_rule_native_gtsmr_dispatch tests/test_gtsmr_registry.py::test_native_gtsmr_keeps_grid_centre_on_source_boundary tests/test_gsam_registry.py::test_gsam_cli_preliminary_with_pinned_config_and_report
 ```
 
 ## What the controls establish
@@ -41,6 +41,15 @@ must preserve that footprint, including its exact TAF receipt. An unnecessary
 round trip through the area CRS dropped one centre on the development system,
 giving 110 mm preliminary instead of 100 mm. Never require that projection
 error on other systems. The equal-area calculation still determines area.
+
+The [GSDM tests](../tests/test_native_gsdm.py) use the same notch. They
+require the source WKB digest, four centres, a 60 mm mean and 140 mm
+preliminary at one hour. They compare the synthetic raw depth
+`240 − 40 log10(area in km²)` and the adjustment by EPW / 104.5 with
+relative tolerance 1e-12. Edge and vertex centres count, including hole
+boundaries. Hole interiors do not count. A selected masked cell must
+prevent the mean. The [numerical register](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
+identifies previous assessments for review.
 
 For GSAM the synthetic summer and autumn values are 450 and 375 mm. The
 selected 450 mm test depth yields four 112.5 mm increments and four dry

@@ -185,13 +185,12 @@ def test_main_advancing_during_acceptance_prevents_publication(
     assert "Superseded main CI; no release." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("mode", ["bootstrap", "bootstrap_hidden", "new", "skip", "stale"])
+@pytest.mark.parametrize("mode", ["draft", "new", "skip", "stale"])
 def test_select_only_verified_main_version(
     publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str
 ) -> None:
     sha = "b" * 40
-    initial = publisher.read_json(publisher.BOOTSTRAP)
-    version = "0.1.0.dev3" if mode == "new" else initial["version"]
+    version = "0.1.0.dev3" if mode == "new" else "0.1.0.dev2"
     (tmp_path / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n', encoding="utf-8")
     monkeypatch.setattr(publisher, "ROOT", tmp_path)
     monkeypatch.setattr(publisher, "checked_trigger", lambda: {"head_sha": sha, "id": 42, "run_attempt": 1})
@@ -223,16 +222,16 @@ def test_select_only_verified_main_version(
     monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
     release = (
         None
-        if mode in {"bootstrap_hidden", "new", "stale"}
+        if mode in {"new", "stale"}
         else {
-            "id": initial["release_id"],
+            "id": 42,
             "draft": mode != "skip",
             "immutable": mode == "skip",
             "prerelease": True,
-            "target_commitish": initial["candidate_sha"],
+            "target_commitish": "a" * 40,
         }
     )
-    ref = {"type": "commit", "sha": initial["candidate_sha"]} if mode == "skip" else None
+    ref = {"type": "commit", "sha": "a" * 40} if mode == "skip" else None
 
     def release_for_tag(_: str) -> dict[str, Any] | None:
         return release
@@ -242,13 +241,14 @@ def test_select_only_verified_main_version(
 
     monkeypatch.setattr(publisher, "release_for_tag", release_for_tag)
     monkeypatch.setattr(publisher, "exact_tag", exact_tag)
+    if mode == "draft":
+        with pytest.raises(RuntimeError, match="never replace"):
+            publisher.select()
+        assert not calls
+        return
     publisher.select()
     assert len(calls) == 1
-    expected_mode = {"bootstrap_hidden": "bootstrap", "stale": "skip"}.get(mode, mode)
-    assert calls[0]["mode"] == expected_mode
-    if expected_mode == "bootstrap":
-        assert calls[0]["candidate_sha"] == initial["candidate_sha"]
-        assert calls[0]["acceptance_sha256"] == initial["acceptance_sha256"]
-    elif mode == "new":
+    assert calls[0]["mode"] == ("skip" if mode == "stale" else mode)
+    if mode == "new":
         assert calls[0]["candidate_sha"] == sha
         assert calls[0]["artifact_sha256"] == "d" * 64

@@ -1,6 +1,5 @@
 """Verify and publish standard builds from approved main merges or recovery pins."""
 
-import json
 import os
 import re
 import subprocess
@@ -22,8 +21,6 @@ from release_acceptance import (
 )
 from release_publish import (
     ROOT,
-    approval_file,
-    approval_parent,
     approved_merge,
     check_tag_policy,
     download_and_verify,
@@ -101,51 +98,6 @@ def approval(sha: str, tag: str) -> tuple[str, str, str, str]:
     run_id = inputs["acceptance_run"]
     digest = inputs["acceptance_sha256"]
     return inputs["build_run"], run_id, accepted_attempt(run_id, sha, digest), digest
-
-
-def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    require(len(dict(pairs)) == len(pairs), "Duplicate approval field")
-    return dict(pairs)
-
-
-def recorded_approval(main_sha: str, tag: str) -> tuple[str, str, str, str, str]:
-    """Revalidate the immutable owner decision in both the read and write jobs."""
-    owner = REPO.split("/")[0]
-    trigger = trusted_main_ci()
-    require(
-        trigger["head_sha"] == main_sha
-        and os.environ["GITHUB_ACTOR"] == os.environ["GITHUB_TRIGGERING_ACTOR"] == owner,
-        "Owner main CI required",
-    )
-    sha = approval_parent(main_sha, tag)
-    if sha is None:
-        raise RuntimeError("Expected a single approval change")
-    fields = json.loads(approval_file(tag).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-    require(
-        isinstance(fields, dict)
-        and set(fields) == {"candidate_sha", "build_run", "acceptance_run", "acceptance_sha256", "confirm_tag"}
-        and all(isinstance(value, str) for value in fields.values())
-        and fields["candidate_sha"] == sha
-        and fields["confirm_tag"] == tag
-        and bool(re.fullmatch("[0-9a-f]{64}", fields["acceptance_sha256"])),
-        "Approval differs from candidate or required schema",
-    )
-    prs = api(f"repos/{REPO}/commits/{main_sha}/pulls?per_page=100")
-    (number,) = [pr["number"] for pr in prs if pr["merge_commit_sha"] == main_sha and pr["merged_at"]]
-    pr = api(f"repos/{REPO}/pulls/{number}")
-    require(
-        pr["merged"]
-        and pr["merge_commit_sha"] == main_sha
-        and pr["base"]["ref"] == "main"
-        and pr["base"]["repo"]["full_name"] == pr["head"]["repo"]["full_name"] == REPO
-        and pr["user"]["login"] == pr["merged_by"]["login"] == owner
-        and pr["changed_files"] == 1,
-        "Expected an owner-authored and owner-merged approval PR",
-    )
-    run_id = fields["acceptance_run"]
-    run = successful_run(run_id, sha, "auto-publish", "workflow_run")
-    require(run["updated_at"] <= pr["merged_at"], "Approval predates the successful rehearsal")
-    return sha, fields["build_run"], run_id, str(run["run_attempt"]), fields["acceptance_sha256"]
 
 
 def verify_candidate(
@@ -286,7 +238,6 @@ def main() -> None:
     main_sha = sha
     automatic = sys.argv[1:] == ["publish-merge"]
     rehearsal = sys.argv[1:] == ["rehearse"]
-    checking_record = sys.argv[1:] == ["check-record"]
     if rehearsal or automatic:
         source = trusted_main_ci()
         require(sha == source["head_sha"], "Wrong trigger")
@@ -300,8 +251,6 @@ def main() -> None:
             # Retrying only the write job reuses the successful acceptance job's artifact.
             attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(attempt))
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
-    elif checking_record or sys.argv[1:] == ["publish-record"]:
-        sha, build_id, run_id, attempt, digest = recorded_approval(main_sha, tag)
     else:
         require(not sys.argv[1:], "Unexpected arguments")
         build_id, run_id, attempt, digest = approval(sha, tag)
@@ -310,14 +259,12 @@ def main() -> None:
         build = verify_candidate(root, sha, tag, build_id, run_id, attempt, digest, main_sha=main_sha)
         if rehearsal:
             require(exact_tag(tag) is None and release_for_tag(tag) is None, "Already staged or tagged")
-        elif not checking_record:
+        else:
             publish(root, tag, build, main_sha=main_sha)
             if automatic:
                 record_publication(tag, build, run_id, digest)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
-            if main_sha != sha:
-                print(f"Owner approval commit `{main_sha}`", file=report)
-            print("Rehearsal passed" if rehearsal or checking_record else "Publication verified", tag, file=report)
+            print("Rehearsal passed" if rehearsal else "Publication verified", tag, file=report)
             for key, value in (
                 ("candidate_sha", sha),
                 ("build_run", build_id),

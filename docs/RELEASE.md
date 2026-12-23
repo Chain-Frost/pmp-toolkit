@@ -395,12 +395,11 @@ runs after successful main-push PMP CI for a merged PR. It ignores PR
 runs, superseded main CI and already published versions. It does not
 rebuild software or request another manual release dispatch.
 
-The first publication reuses the existing accepted dev2 draft and the
-exact historical acceptance artifact pinned in the
-[bootstrap record](../.github/release-bootstrap.json). That candidate
-remains the original source commit, not the newer automation merge.
-Subsequent unused development version metadata in `pyproject.toml`
-selects the exact successful main build, runs the existing release-only
+The [dev2 bootstrap record](../.github/release-bootstrap.json) is historical.
+No draft or approval file selects an earlier build. Recovery uses the
+owner dispatch with the exact acceptance pins described above.
+An unused development version selects the successful main build,
+runs the existing release-only
 Windows 3.11/3.14 acceptance and stages its draft automatically.
 Same-version merges do not replace published artifacts. Use a new
 package version when releasing changed distribution bytes.

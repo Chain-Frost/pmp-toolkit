@@ -122,7 +122,9 @@ Each case points to its evidence by document-local references. The appendix
 records each distinct catchment input, resolved geometry, native sample,
 parameter, factor, dataset and pack once. A repeated resource ID with a
 different pack pin, checksum, source or notice has a separate reference.
-A dataset points to its pack. These labels only link entries within this
+A dataset points to its pack. The rule qualification appears in a single
+editable cell. Diagnostic codes and messages have separate cells.
+These labels only link entries within this
 document. Use the canonical receipts for comparisons across runs.
 
 For a field-by-field audit, request the full worksheet. It keeps the results

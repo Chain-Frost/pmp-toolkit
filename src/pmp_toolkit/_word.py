@@ -102,8 +102,7 @@ class _Evidence:
 
     def append_to(self, document: "WordDocument") -> None:
         if self.qualification is not None and not self.full_worksheet:
-            document.add_heading("Rule qualification", 2)
-            document.add_paragraph(self.qualification, style="Body Text")
+            _evidence_table(document, "Rule qualification", {"qualification_reference": self.qualification}, full=False)
         for kind, group in self.records.items():
             if kind in ("Sampling", "Catchment"):
                 for label, entry in group.items():
@@ -132,8 +131,6 @@ def _fields(value: object, path: str = "", *, full: bool) -> list[tuple[object, 
     if isinstance(value, dict):
         rows: list[tuple[object, ...]] = []
         record = cast(dict[str, object], value)
-        if not full and set(record) == {"severity", "code", "message"}:
-            return [(f"{path} · {record['severity']}", f"{record['code']} — {record['message']}")]
         for key, item in sorted(record.items()):
             rows.extend(_fields(item, f"{path}.{key}" if path else key, full=full))
         return rows or ([(path, "None recorded")] if full else [])

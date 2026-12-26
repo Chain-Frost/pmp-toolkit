@@ -246,6 +246,14 @@ full-cell-equivalent gross depth. Outside-catchment depth is NaN, area
 covered and volume are zero. The full-cell equivalent conserves volume
 if a downstream model applies rainfall across the whole cell; clipped
 means require the corresponding covered area. Do not confuse these
-interpretations. Numeric arrays are read-only and independent of raster
-writing. WP15 can write the selected depth array with the declared CRS,
-extent, alignment and NoData; preserve the area/volume receipt separately.
+interpretations. Numeric arrays are read-only.
+
+Grid creation, reporting and GeoTIFF export check every cell. Covered area
+cannot exceed full area. Raw and gross depths times covered area must
+reproduce their volumes. Full-cell equivalent depth times full area must
+reproduce gross volume. Raw volume times the recorded normalisation and
+climate factors must also reproduce gross volume. Each comparison uses the
+existing spatial tolerance, the larger of 1e-9 relative and 1e-12 absolute
+in km² or mm km² as appropriate. The outside mask and zero volumes are exact.
+These checks complement the whole-grid totals so offsetting errors cannot
+hide a local mismatch. See [grid reporting](REPORTING.md#gsdm-rings-and-spatial-grids).

@@ -39,13 +39,19 @@ test replays a scenario from an installed pack through this public workflow.
 
 For spatial results, `storm_from_spatial_depths` accepts the shared
 `SubareaGrossDepth` receipts from merged WP12 (#46), also used by WP11.
-It calls the existing `rainfall_series` with the caller-selected parent
-pattern once for each subarea, checking spatial duration, partition area
-against the selected pattern area, and closure between the supplied subarea
-volumes and the resulting intervals. This is internal closure, not an
+It samples the selected parent pattern once per event. Each subarea uses
+the same immutable time edges and fractions, including dry intervals and
+a short final interval. This direct multiplication works with zero depths.
+The method checks spatial duration, partition area against the selected
+pattern area, and closure between supplied volumes and resulting intervals. This is internal closure, not an
 independent parent target check. The parent method receipt owns case, geometry
 and historical/scenario evidence; retain it and supply its selected depth
-reference. There is no reapplication of normalisation or climate factors.
+reference. The immutable `GrossStorm.spatial_depths` tuple retains those
+receipts in the same order. A historical storm rejects any subarea with a
+non-unit climate factor, even if its volume closes. A scenario already
+scaled upstream uses a unit spatial climate factor. A scenario scaled by
+the spatial method retains that method's factor. Normalisation is independent
+of climate scaling. The adapters apply neither factor again.
 
 For assessment/design use, bind an independently selected parent target
 from the original method receipt, rather than deriving it from subarea
@@ -69,6 +75,14 @@ storm = design_storm_from_spatial_depths(
     timestep_seconds=timestep_seconds,
 )
 ```
+
+If you already have an unmodified parent `RainfallSeries` from
+`generate_storm`, use `design_storm_from_series(parent=target,
+series=run.series, subareas=spatial_receipts)` to reuse its timing.
+The series must match the selected area, duration and gross depth.
+The caller remains responsible for binding the series to the original
+pattern and case. The method validates recorded fractions and depths
+without repeating the interpolation.
 
 The target includes any upstream adopted-depth normalisation and climate
 adjustment exactly once. The constructor verifies exact event identity and
@@ -351,8 +365,8 @@ Do not normalise to 100%. The burst begins immediately afterwards and ends
 57 h from the start of the complete storm.
 
 This API checks the supplied clock and arithmetic. It performs no lookup or
-authentication of the percentages. Separate profile preparation is tracked in
-[Hydrology Datapack #29](https://github.com/Chain-Frost/hydrology-datapack/issues/29).
+authentication of the percentages. For prepared percentages see the
+[optional pre-burst profile](DATAPACK.md#current-profiles).
 Keep the original input record and the returned component receipts.
 
 ### Automatic GSAM pre-burst
@@ -370,7 +384,7 @@ must conserve the independently chosen parent area and volume.
 | `custom_preburst` | A separately checked `custom_preburst` gross event, optional integer `dry_gap_seconds` and a `basis_reference` covering both applicability and comparison |
 
 Automatic generation requires an authorised, verified v2 `bom-gsam-preburst`
-profile from [Datapack #30](https://github.com/Chain-Frost/hydrology-datapack/pull/30).
+profile from the [supplement](DATAPACK.md#current-profiles).
 The public v1.2 bundle provides the burst AVM only. Use separate installed roots
 and trusted index pins. The [offline example](../examples/gsam_complete_storm.py)
 requires the models extra and two installed profiles.
@@ -390,7 +404,9 @@ For both complete modes supply independent `limits` and any additional
 `required_durations_seconds`. Inspect `result.consistency` and its `storm`
 components. Use `result.for_export()` for the checked gross input to either
 adapter. Existing lower-level writers accept arbitrary gross storms and do
-not perform these checks. See [comparison rules](STORM_CONSISTENCY.md).
+not perform these checks. Pass the original design to
+[`model_export_report_data`](STORM_CONSISTENCY.md#reporting-the-decision)
+to retain both the decision and the comparison evidence in JSON and Word.
 
 The automatic rule includes every standard longer GSAM duration fully
 covered by the event. Coastal 24 h requires 36 and 48 h, Inland 24 h requires

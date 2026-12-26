@@ -31,50 +31,17 @@ jobs:
       candidate_sha: ${{ steps.selection.outputs.candidate_sha }}
       build_run_id: ${{ steps.selection.outputs.build_run_id }}
       artifact_sha256: ${{ steps.selection.outputs.artifact_sha256 }}
-      acceptance_run_id: ${{ steps.selection.outputs.acceptance_run_id }}
-      acceptance_name: ${{ steps.selection.outputs.acceptance_name }}
-      acceptance_sha256: ${{ steps.selection.outputs.acceptance_sha256 }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Select candidate, approval record or development preview
+      - name: Select a standard release or development preview
         id: selection
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release_publish.py select
-
-      - name: Validate the owner approval and original archives without writes
-        if: steps.selection.outputs.mode == 'record'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/standard_release.py check-record
-
-  publish-standard:
-    needs: select
-    if: >-
-      needs.select.outputs.mode == 'record' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-      pull-requests: read
-      attestations: read
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Recheck approval and publish the original accepted standard build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/standard_release.py publish-record
 
   acceptance:
     needs: select
@@ -92,10 +59,7 @@ jobs:
 
   publish:
     needs: [select, acceptance]
-    if: >-
-      always() && needs.select.result == 'success' &&
-      ((needs.select.outputs.mode == 'bootstrap' && needs.acceptance.result == 'skipped') ||
-       (needs.select.outputs.mode == 'new' && needs.acceptance.result == 'success'))
+    if: needs.select.outputs.mode == 'new' && needs.acceptance.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -115,9 +79,9 @@ jobs:
           CANDIDATE_SHA: ${{ needs.select.outputs.candidate_sha }}
           BUILD_RUN_ID: ${{ needs.select.outputs.build_run_id }}
           ARTIFACT_SHA256: ${{ needs.select.outputs.artifact_sha256 }}
-          ACCEPTANCE_RUN_ID: ${{ needs.select.outputs.acceptance_run_id || github.run_id }}
-          ACCEPTANCE_ARTIFACT_NAME: ${{ needs.select.outputs.acceptance_name || needs.acceptance.outputs.artifact_name }}
-          ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.select.outputs.acceptance_sha256 || needs.acceptance.outputs.artifact_digest }}
+          ACCEPTANCE_RUN_ID: ${{ github.run_id }}
+          ACCEPTANCE_ARTIFACT_NAME: ${{ needs.acceptance.outputs.artifact_name }}
+          ACCEPTANCE_ARTIFACT_SHA256: ${{ needs.acceptance.outputs.artifact_digest }}
         run: python3 .github/scripts/release_publish.py publish
 
   publish-merge:

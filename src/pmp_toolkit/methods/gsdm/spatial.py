@@ -3,20 +3,18 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass, replace
-from math import cos, fsum, isclose, pi, radians, sin, sqrt
+from math import fsum, isclose
 from typing import Literal
 
 import shapely
 from pyproj import CRS
-from shapely.affinity import rotate, scale, translate
-from shapely.geometry import GeometryCollection, MultiPolygon, Point, Polygon
+from shapely.geometry import GeometryCollection, MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from pmp_toolkit.core.models import RawDepth, ResourceReference
 from pmp_toolkit.gis.catchments import (
     Polygonal,
     ResolvedCatchment,
-    local_equal_area_crs,
     reproject_polygon,
     reproject_polygon_partition,
     validate_polygon,
@@ -27,21 +25,26 @@ from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
 
 from .dda import GsdmError, LoadedDda, finite_number, positive_number, validate_duration
 from .engine import GsdmDepth, calculate_gsdm, calculate_manual
+from .placement import M2_PER_KM2, catchment_crs, require_spatial_evidence
+from .placement import SPATIAL_ABS_TOL as SPATIAL_ABS_TOL
+from .placement import SPATIAL_REL_TOL as SPATIAL_REL_TOL
+from .placement import EllipseFit as EllipseFit
+from .placement import EllipseParameters as EllipseParameters
+from .placement import Placement as Placement
+from .placement import SpatialTemplate as SpatialTemplate
+from .placement import TemplateEllipse as TemplateEllipse
+from .placement import TemplateFit as TemplateFit
+from .placement import fit_template as fit_template
+from .placement import require_closure as require_closure
+from .placement import require_real_polygon as require_real_polygon
 
 TEMPLATE_RESOURCE_ID = "gsdm.spatial-template"
 TEMPLATE_SCHEMA_ID = "gsdm.spatial-template-v1"
 PARAMETRIC_SCHEMA_ID = "gsdm.spatial-template-v2"
-_ELLIPSE_VERTICES = 2048
 TABLE2_RESOURCE_ID = "gsdm.table2"
 TABLE2_SCHEMA_ID = "gsdm.table2-v1"
 
-_M2_PER_KM2 = 1_000_000
 DepthSource = Literal["table2", "dda", "empty"]
-
-
-def _evidence(value: str) -> None:
-    if not value.strip():
-        raise GsdmError("explicit spatial evidence is required")
 
 
 def _nonnegative(value: float, name: str) -> float:
@@ -49,241 +52,6 @@ def _nonnegative(value: float, name: str) -> float:
     if value < 0:
         raise GsdmError(f"{name} must be nonnegative")
     return value
-
-
-def require_closure(actual: float, expected: float, name: str) -> None:
-    """Require spatial area or volume closure at the provisional numerical tolerance."""
-    if not isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-12):
-        raise GsdmError(f"{name} does not close: {actual!r} versus {expected!r}")
-
-
-def require_real_polygon(catchment: ResolvedCatchment) -> Polygonal:
-    """Return the original real polygon, not a round trip through another CRS."""
-    if catchment.screening or catchment.source_geometry is None:
-        raise GsdmError("spatial rainfall requires the original real catchment polygon")
-    return catchment.source_geometry
-
-
-@dataclass(frozen=True, slots=True)
-class EllipseParameters:
-    """Fitted Figure 6 parameters in local metres; angle is CCW from positive x."""
-
-    center_x_m: float
-    center_y_m: float
-    fitted_semi_major_m: float
-    fitted_semi_minor_m: float
-    major_axis_deg: float
-
-    def __post_init__(self) -> None:
-        finite_number(self.center_x_m, "ellipse centre x")
-        finite_number(self.center_y_m, "ellipse centre y")
-        major = positive_number(self.fitted_semi_major_m, "fitted semi-major axis")
-        minor = positive_number(self.fitted_semi_minor_m, "fitted semi-minor axis")
-        if major < minor:
-            raise GsdmError("ellipse semi-major axis must be at least its semi-minor axis")
-        if not 0 <= finite_number(self.major_axis_deg, "ellipse axis angle") < 180:
-            raise GsdmError("ellipse axis angle must be in [0, 180) degrees")
-        positive_number(self.fitted_area_km2, "fitted ellipse area")
-
-    @property
-    def fitted_area_km2(self) -> float:
-        return pi * self.fitted_semi_major_m * self.fitted_semi_minor_m / _M2_PER_KM2
-
-    def axes(self, nominal_area_km2: float | None) -> tuple[float, float]:
-        """Keep the fitted aspect ratio, substituting a prescribed continuous ellipse area."""
-        if nominal_area_km2 is None:
-            return self.fitted_semi_major_m, self.fitted_semi_minor_m
-        factor = sqrt(positive_number(nominal_area_km2, "nominal area") / self.fitted_area_km2)
-        return (
-            positive_number(self.fitted_semi_major_m * factor, "calibrated semi-major axis"),
-            positive_number(self.fitted_semi_minor_m * factor, "calibrated semi-minor axis"),
-        )
-
-    def polygon(self, nominal_area_km2: float | None) -> Polygon:
-        """Use a regular angular tessellation with the exact continuous-area correction."""
-        a, b = self.axes(nominal_area_km2)
-        n = _ELLIPSE_VERTICES
-        step = 2 * pi / n
-        # The regular inscribed polygon has area n*a*b*sin(step)/2.
-        correction = sqrt(2 * pi / (n * sin(step)))
-        angle = radians(self.major_axis_deg)
-        c, s = cos(angle), sin(angle)
-        points: list[tuple[float, float]] = []
-        for index in range(n):
-            u, v = a * correction * cos(index * step), b * correction * sin(index * step)
-            points.append((self.center_x_m + c * u - s * v, self.center_y_m + s * u + c * v))
-        polygon = Polygon(points)
-        validate_polygon(polygon)
-        require_closure(polygon.area / _M2_PER_KM2, pi * a * b / _M2_PER_KM2, "ellipse tessellation area")
-        return polygon
-
-
-@dataclass(frozen=True, slots=True)
-class TemplateEllipse:
-    """A local contour, with optional independent fitted parameters and prescribed area."""
-
-    identifier: str
-    polygon: Polygon
-    nominal_area_km2: float | None = None
-    parameters: EllipseParameters | None = None
-
-    @classmethod
-    def from_parameters(
-        cls, identifier: str, parameters: EllipseParameters, nominal_area_km2: float | None
-    ) -> "TemplateEllipse":
-        return cls(identifier, parameters.polygon(nominal_area_km2), nominal_area_km2, parameters)
-
-    @property
-    def target_area_km2(self) -> float | None:
-        if self.nominal_area_km2 is not None:
-            return self.nominal_area_km2
-        return None if self.parameters is None else self.parameters.fitted_area_km2
-
-    def __post_init__(self) -> None:
-        _evidence(self.identifier)
-        validated = validate_polygon(self.polygon)
-        if not isinstance(validated, Polygon) or validated.interiors:
-            raise GsdmError("template contours must be simple polygons without holes")
-        if self.nominal_area_km2 is not None:
-            positive_number(self.nominal_area_km2, "nominal ellipse area")
-
-
-@dataclass(frozen=True, slots=True)
-class SpatialTemplate:
-    """Nested supplied contours, relative to an explicit local anchor, inner to outer."""
-
-    ellipses: tuple[TemplateEllipse, ...]
-    evidence: str
-    resource: ResourceReference | None = None
-
-    def __post_init__(self) -> None:
-        _evidence(self.evidence)
-        if not self.ellipses or len({item.identifier for item in self.ellipses}) != len(self.ellipses):
-            raise GsdmError("template needs unique ordered ellipse identifiers")
-        for inner, outer in zip(self.ellipses, self.ellipses[1:]):
-            if not outer.polygon.covers(inner.polygon) or outer.polygon.area <= inner.polygon.area:
-                raise GsdmError("template contours must be strictly increasing and nested")
-
-
-@dataclass(frozen=True, slots=True)
-class Placement:
-    """Anchor in an explicit CRS or the parent input CRS, with clockwise grid rotation.
-
-    Geographic anchors use degrees and a local equal-area frame with north at
-    the anchor. Projected anchors use the CRS axis units and grid orientation.
-    """
-
-    x: float
-    y: float
-    clockwise_deg: float
-    evidence: str
-    crs: str | None = None
-
-    def __post_init__(self) -> None:
-        finite_number(self.x, "placement x")
-        finite_number(self.y, "placement y")
-        if not 0 <= finite_number(self.clockwise_deg, "placement angle") < 360:
-            raise GsdmError("placement rotation must be in [0, 360) degrees")
-        _evidence(self.evidence)
-        if self.crs is not None:
-            validated_crs(self.crs)
-
-
-def _input_crs(parent: ResolvedCatchment) -> CRS:
-    if parent.source_crs_wkt is None:
-        raise GsdmError("spatial rainfall requires a known input CRS")
-    return validated_crs(parent.source_crs_wkt)
-
-
-@dataclass(frozen=True, slots=True)
-class EllipseFit:
-    ellipse: TemplateEllipse
-    polygon: Polygonal
-    enclosed_area_km2: float
-    uncovered_area_km2: float
-    completely_filled: bool
-    encloses_catchment: bool
-
-    @property
-    def frame_polygon(self) -> Polygonal:
-        """The placed polygon in the calculation CRS."""
-        return self.polygon
-
-
-@dataclass(frozen=True, slots=True)
-class TemplateFit:
-    placement: Placement
-    ellipses: tuple[EllipseFit, ...]
-    outer_index: int | None
-    placement_crs_wkt: str
-    frame_crs_wkt: str
-    orientation_reference: Literal["grid", "true_north_at_anchor"]
-    catchment_polygon: Polygonal
-    km2_per_square_unit: float
-
-    @property
-    def area_crs_wkt(self) -> str:
-        """The area and placement frames are the same."""
-        return self.frame_crs_wkt
-
-    @property
-    def area_km2(self) -> float:
-        return self.catchment_polygon.area * self.km2_per_square_unit
-
-
-def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
-    """Place contours and intersect the catchment in one projected coordinate frame."""
-    input_crs = _input_crs(parent)
-    source = input_crs if placement.crs is None else validated_crs(placement.crs)
-    orientation: Literal["grid", "true_north_at_anchor"] = "grid"
-    if source.is_geographic:
-        frame = local_equal_area_crs(Point(placement.x, placement.y), source)
-        x, y = 0.0, 0.0
-        orientation = "true_north_at_anchor"
-    else:
-        frame = source
-        x, y = placement.x, placement.y
-    metres_per_unit = frame.axis_info[0].unit_conversion_factor
-    km2_per_square_unit = metres_per_unit**2 / _M2_PER_KM2
-    polygon = reproject_polygon(require_real_polygon(parent), input_crs, frame, densify=True)
-    fits: list[EllipseFit] = []
-    outer_index: int | None = None
-    for index, ellipse in enumerate(template.ellipses):
-        rotated = rotate(ellipse.polygon, -placement.clockwise_deg, origin=(0, 0))
-        if metres_per_unit != 1:
-            rotated = scale(rotated, xfact=1 / metres_per_unit, yfact=1 / metres_per_unit, origin=(0, 0))
-        in_frame = validate_polygon(translate(rotated, xoff=x, yoff=y))
-        require_closure(
-            in_frame.area * metres_per_unit**2 / _M2_PER_KM2,
-            ellipse.polygon.area / _M2_PER_KM2,
-            "placed template grid area",
-        )
-        placed = in_frame
-        if fits and not placed.covers(fits[-1].polygon):
-            raise GsdmError("placed contours are no longer nested")
-        encloses = placed.covers(polygon)
-        fits.append(
-            EllipseFit(
-                ellipse,
-                placed,
-                (polygon.area if encloses else polygon.intersection(placed).area) * km2_per_square_unit,
-                polygon.difference(placed).area * km2_per_square_unit,
-                polygon.covers(placed),
-                encloses,
-            )
-        )
-        if encloses and outer_index is None:
-            outer_index = index
-    return TemplateFit(
-        placement,
-        tuple(fits),
-        outer_index,
-        source.to_wkt(),
-        frame.to_wkt(),
-        orientation,
-        polygon,
-        km2_per_square_unit,
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,11 +71,11 @@ class Table2Depths:
 
     def __post_init__(self) -> None:
         validate_duration(self.duration_s)
-        _evidence(self.evidence)
+        require_spatial_evidence(self.evidence)
         if len({row.ellipse_id for row in self.rows}) != len(self.rows):
             raise GsdmError("duplicate Table 2 ellipse")
         for row in self.rows:
-            _evidence(row.ellipse_id)
+            require_spatial_evidence(row.ellipse_id)
             if not row.components or len({item.component for item in row.components}) != len(row.components):
                 raise GsdmError("Table 2 requires unique depth components")
             for item in row.components:
@@ -353,7 +121,7 @@ def derive_ring_depths(inputs: tuple[RingInput, ...], *, maf: float, eaf: float)
     previous_initial: float | None = None
     previous_adjusted: float | None = None
     for item in inputs:
-        _evidence(item.ellipse_id)
+        require_spatial_evidence(item.ellipse_id)
         area = _nonnegative(item.area_km2, "ring area")
         areas.append(area)
         enclosed = finite_number(fsum(areas), "enclosed area")
@@ -407,12 +175,12 @@ class SpatialScaling:
             _nonnegative(self.adopted_depth_mm, "adopted target depth")
             if self.adoption_evidence is None:
                 raise GsdmError("adopted-depth scaling requires evidence")
-            _evidence(self.adoption_evidence)
+            require_spatial_evidence(self.adoption_evidence)
         elif self.adoption_evidence is not None:
             raise GsdmError("adoption evidence requires an adopted target")
         positive_number(self.climate_factor, "climate factor")
         if self.climate_evidence is not None:
-            _evidence(self.climate_evidence)
+            require_spatial_evidence(self.climate_evidence)
         elif self.climate_factor != 1:
             raise GsdmError("climate scaling requires scenario evidence")
 
@@ -550,7 +318,7 @@ def calculate_spatial(
     output_crs: str | CRS | None = None,
 ) -> GsdmSpatialResult:
     """Compute volumes in the placement CRS; return polygons in the requested CRS."""
-    target = _input_crs(parent) if output_crs is None else validated_crs(output_crs)
+    target = catchment_crs(parent) if output_crs is None else validated_crs(output_crs)
     if estimate.screening or estimate != calculate_gsdm(estimate.inputs, dda):
         raise GsdmError("spatial calculation requires the matching bound non-screening depth estimate")
     input_estimate = estimate
@@ -578,7 +346,7 @@ def calculate_spatial(
     for ellipse in template.ellipses:
         target_area = ellipse.target_area_km2
         if target_area is not None and not isclose(
-            ellipse.polygon.area / _M2_PER_KM2, target_area, rel_tol=1e-9, abs_tol=1e-12
+            ellipse.polygon.area / M2_PER_KM2, target_area, rel_tol=SPATIAL_REL_TOL, abs_tol=SPATIAL_ABS_TOL
         ):
             raise GsdmError("uncalibrated nominal ellipse area; prepare an area-constrained parametric template")
     fit = fit_template(parent, template, placement)
@@ -587,7 +355,10 @@ def calculate_spatial(
     polygon = fit.catchment_polygon
     area_km2 = fit.area_km2
     supplied_area = estimate.inputs.area_km2
-    if not any(isclose(supplied_area, area, rel_tol=1e-9, abs_tol=1e-12) for area in (parent.area_km2, area_km2)):
+    if not any(
+        isclose(supplied_area, area, rel_tol=SPATIAL_REL_TOL, abs_tol=SPATIAL_ABS_TOL)
+        for area in (parent.area_km2, area_km2)
+    ):
         raise GsdmError("depth-input area does not match the catchment or spatial calculation area")
     if supplied_area != area_km2:
         # Reuse the bound factors and curves, not the preliminary area's depth.
@@ -680,8 +451,8 @@ def aggregate_subareas(
 ) -> tuple[SubareaGrossDepth, ...]:
     """Integrate a source-validated partition without independently projecting shared edges."""
     frame = validated_crs(result.fit.frame_crs_wkt)
-    source = _input_crs(result.parent)
-    if all(_input_crs(child) == source for _, child in children):
+    source = catchment_crs(result.parent)
+    if all(catchment_crs(child) == source for _, child in children):
         projected = reproject_polygon_partition(
             require_real_polygon(result.parent),
             tuple((identifier, require_real_polygon(child)) for identifier, child in children),
@@ -693,7 +464,7 @@ def aggregate_subareas(
         # network. Preserve the existing strict calculation-frame pathway;
         # do not reconcile unrelated transformed boundaries or infer coverage.
         projected = tuple(
-            (identifier, reproject_polygon(require_real_polygon(child), _input_crs(child), frame, densify=True))
+            (identifier, reproject_polygon(require_real_polygon(child), catchment_crs(child), frame, densify=True))
             for identifier, child in children
         )
         validate_polygon_partition(result.fit.catchment_polygon, projected)

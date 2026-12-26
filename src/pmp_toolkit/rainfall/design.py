@@ -1,6 +1,6 @@
 """Generate a gross burst or a checked complete storm for the existing model adapters."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Literal
 
 from pmp_toolkit.data.registry import RegistrySet
@@ -11,11 +11,10 @@ from pmp_toolkit.rainfall.gsam_preburst import compose_gsam_storm
 from pmp_toolkit.rainfall.model_exports import (
     GrossStorm,
     ParentGrossTarget,
-    design_storm_from_spatial_depths,
-    storm_from_series,
+    design_storm_from_series,
 )
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
-from pmp_toolkit.workflow import StormRequest, StormRun, generate_storm
+from pmp_toolkit.rainfall.storm import StormRequest, StormRun, generate_storm
 
 StormMode = Literal["burst_only", "complete_storm", "custom_preburst"]
 
@@ -29,13 +28,61 @@ class DesignStorm:
     burst: GrossStorm
     consistency: StormConsistency | None
 
+    def __post_init__(self) -> None:
+        if self.burst.is_complete_storm or self.burst.parent_target != _burst_target(
+            self.run.request, self.burst.event_id
+        ):
+            raise ValueError("Design burst differs from the requested parent target")
+        series = self.run.series
+        request = self.run.request
+        selection = series.selection
+        if series.time_edges_seconds != self.burst.time_edges_seconds or any(
+            row.end_seconds != min(row.start_seconds + request.timestep_s, request.duration_s)
+            for row in series.intervals
+        ):
+            raise ValueError("Design burst clock differs from the selected rainfall series")
+        if (
+            selection.method is not request.method
+            or selection.season is not request.season
+            or selection.zone != request.zone
+            or selection.pattern.pattern_id != request.pattern_id
+            or selection.catchment_area_km2 != request.area_km2
+            or series.gross_depth_mm != request.gross_depth_mm
+            or (
+                request.standard_area_km2 is not None
+                and selection.pattern.standard_area_km2 != request.standard_area_km2
+            )
+        ):
+            raise ValueError("Design storm selection differs from the recorded request")
+        # A replay can have the same clock and total but a different storm shape.
+        # Compare the saved increments directly without sampling the pattern again.
+        if any(row.depths_mm != series.interval_depths(row.gross_depth_mm) for row in self.burst.subareas):
+            raise ValueError("Design burst increments differ from the selected rainfall series")
+        if self.mode == "burst_only":
+            if self.consistency is not None:
+                raise ValueError("Burst-only design cannot carry a complete storm assessment")
+        elif (
+            self.mode not in ("complete_storm", "custom_preburst")
+            or self.consistency is None
+            or self.consistency.storm.burst != self.burst
+            or (self.mode == "complete_storm") != (self.consistency.storm.preburst_method == "hrs6")
+        ):
+            raise ValueError("Missing or inconsistent complete storm assessment")
+
     def for_export(self) -> GrossStorm:
         """Return gross inputs. Review antecedent wetting before choosing model losses."""
-        if self.mode == "burst_only":
-            return self.burst
-        if self.consistency is None or self.consistency.storm.burst != self.burst:
-            raise ValueError("Missing or inconsistent complete storm assessment")
-        return self.consistency.require_pass()
+        return self.burst if self.consistency is None else self.consistency.require_pass()
+
+
+def _burst_target(request: StormRequest, event_id: str) -> ParentGrossTarget:
+    return ParentGrossTarget(
+        event_id,
+        request.depth_kind.value,
+        request.depth_reference,
+        request.duration_s,
+        request.area_km2,
+        request.gross_depth_mm,
+    )
 
 
 def generate_design_storm(
@@ -70,28 +117,8 @@ def generate_design_storm(
     if mode == "burst_only" and (limits or required_durations_seconds or basis_reference is not None):
         raise ValueError("Longer-duration checks require a complete event")
     run = generate_storm(request, registries)
-    target = ParentGrossTarget(
-        event_id,
-        request.depth_kind.value,
-        request.depth_reference,
-        request.duration_s,
-        request.area_km2,
-        request.gross_depth_mm,
-    )
-    if subareas is None:
-        burst = replace(
-            storm_from_series(
-                event_id=event_id,
-                depth_kind=target.depth_kind,
-                depth_reference=target.depth_reference,
-                series=((event_id, target.area_km2, run.series),),
-            ),
-            parent_target=target,
-        )
-    else:
-        burst = design_storm_from_spatial_depths(
-            parent=target, subareas=subareas, selection=run.series.selection, timestep_seconds=request.timestep_s
-        )
+    target = _burst_target(request, event_id)
+    burst = design_storm_from_series(parent=target, series=run.series, subareas=subareas)
     if mode == "burst_only":
         return DesignStorm(mode, run, burst, None)
     if basis_reference is None:
@@ -101,12 +128,6 @@ def generate_design_storm(
             raise ValueError("Automatic GSAM requires a pre-burst registry and spatial basis")
         event = compose_gsam_storm(
             burst=burst, request=request, registries=preburst_registries, spatial_basis=spatial_basis
-        )
-        end = event.gross_storm.time_edges_seconds[-1]
-        required_durations_seconds += tuple(
-            h * 3600
-            for h in (36, 48, 72, 96)
-            if request.duration_s < h * 3600 <= end and h * 3600 not in required_durations_seconds
         )
     elif mode == "custom_preburst" and custom_preburst is not None:
         event = compose_complete_storm(

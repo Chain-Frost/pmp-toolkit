@@ -112,6 +112,30 @@ word_path = Path("assessment.docx")
 word_path.write_bytes(render_docx(report, temporal=(appendix,), figures=(figure,)))
 ```
 
+The default report opens with the recorded catchment identity, then gives
+each case's calculation, review, applicability and resource status where
+available. Read the warnings and the duration and depth-stage table together.
+Blocked cases retain their reasons and missing estimates. A missing adopted
+depth remains explicit even when the calculation succeeded.
+
+Each case points to its evidence by document-local references. The appendix
+records each distinct catchment input, resolved geometry, native sample,
+parameter, factor, dataset and pack once. A repeated resource ID with a
+different pack pin, checksum, source or notice has a separate reference.
+A dataset points to its pack. The rule qualification appears in a single
+editable cell. Diagnostic codes and messages have separate cells.
+These labels only link entries within this
+document. Use the canonical receipts for comparisons across runs.
+
+For a field-by-field audit, request the full worksheet. It keeps the results
+first and expands the original nested records, including repeated entries,
+indexed paths and empty collections. This choice leaves the JSON and CSV
+unchanged. The same keyword is available on `write_assessment`.
+
+```python
+Path("assessment-full.docx").write_bytes(render_docx(report, full_worksheet=True))
+```
+
 The document uses Word's built-in Title, Heading 1, Heading 2, Body Text,
 Normal, Strong and Table Grid styles without modifying their definitions.
 Headings remain semantic and additional subdivisions can use Heading 3.
@@ -256,8 +280,11 @@ IDs, factors, areas and volumes, not an independently verified event association
 The grid adapter retains all seven original float64 arrays. `cells_csv` and
 `manifest_json` preserve their full precision, with missing depths represented
 as empty CSV values and JSON nulls. Its DOCX appendix is a compact grid summary.
-The explicit spatial parent is checked for duration/scaling and area/volume
-agreement; matching totals do not independently prove geometry or event identity.
+The grid must pass the [cell and parent checks](GSDM_SPATIAL.md#conservative-grid-arrays).
+Before writing, the exporter compares the complete grid manifest against the
+current arrays, metadata and event reference. A stale manifest prevents
+publication. The caller remains responsible for the association between
+the grid, the spatial parent and the physical event.
 
 GeoTIFF uses lossless float64 encoding of full-cell area, covered-cell area,
 raw volume, gross volume, raw covered-cell depth, gross covered-cell depth and
@@ -320,7 +347,7 @@ spatial or temporal receipts when those identities are needed.
 from pmp_toolkit.model_reporting import model_export_report_data
 
 models = model_export_report_data(
-    gross_storm,
+    design_storm,
     rorb=rorb_export,
     tuflow=tuflow_export,
     source_references=resource_references,
@@ -343,15 +370,18 @@ unexported event is still reportable without a model dependency.
 are explicit caller inputs and do not independently verify the association
 to a parent calculation or a physical model boundary. This is format and
 provenance reporting, not native model execution, new rainfall scaling or
-engineering acceptance. A low-level `GrossStorm` without an independent
-selected parent target is explicitly marked `not_recorded` and
-`diagnostic_only`. The checked `design_storm_from_spatial_depths` route
-binds the independently selected parent event, area and final gross depth.
-Its validated receipt is marked `verified` and `design_candidate`; it
-records the target area, depth, volume and residual without asserting
-engineering adoption. Internally consistent raw TAF intervals alone do
-not establish closure to the parent target. The report does not silently
-normalise them. See the [WP18 acceptance register](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7257816469).
+engineering acceptance.
+
+For a complete event, pass the original `DesignStorm` or `StormConsistency`
+to preserve the longer-duration decision in the schema v2 report. A detached
+combined `GrossStorm` is diagnostic only, even when the total volume closes.
+A standalone spatial burst with an independently verified parent target can
+still be a design candidate. Parent verification records the target area,
+depth, volume and residual. The report performs no normalisation or
+engineering adoption. See [reporting the decision](STORM_CONSISTENCY.md#reporting-the-decision)
+for the decision fields and migration example.
+
+See the [WP18 acceptance register](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7257816469).
 
 ## Remaining acceptance
 

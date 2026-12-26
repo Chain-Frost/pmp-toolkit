@@ -17,9 +17,6 @@ from pmp_toolkit._publication import staged_output
 from pmp_toolkit.reporting import ReportAppendix, ReportCell, ReportTable, report_csv, report_json_record
 
 if TYPE_CHECKING:
-    from numpy import float64
-    from numpy.typing import NDArray
-
     from pmp_toolkit.methods.gsdm.grid import GriddedRainfall
     from pmp_toolkit.methods.gsdm.spatial import GsdmSpatialResult
     from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
@@ -47,17 +44,6 @@ class GsdmGridReport:
     appendix: ReportAppendix
     manifest_json: str
     cells_csv: str
-
-
-_GRID_FIELDS = (
-    "full_area_km2",
-    "covered_area_km2",
-    "raw_volume_mm_km2",
-    "gross_volume_mm_km2",
-    "raw_depth_mm",
-    "gross_depth_mm",
-    "full_cell_gross_depth_mm",
-)
 
 
 def _text(value: object, name: str) -> None:
@@ -291,69 +277,10 @@ def gsdm_spatial_report_data(
     )
 
 
-def _grid_arrays(grid: GriddedRainfall) -> tuple[NDArray[float64], ...]:
-    return (
-        grid.full_area_km2,
-        grid.covered_area_km2,
-        grid.raw_volume_mm_km2,
-        grid.gross_volume_mm_km2,
-        grid.raw_depth_mm,
-        grid.gross_depth_mm,
-        grid.full_cell_gross_depth_mm,
-    )
-
-
-def _validate_grid(grid: GriddedRainfall, spatial: GsdmSpatialResult) -> None:
-    import numpy as np
-
-    from pmp_toolkit.gis.catchments import validated_crs
-
-    if grid.duration_s != spatial.estimate.inputs.duration_s:
-        raise ValueError("Grid duration differs from the spatial result")
-    if (
-        grid.normalisation_factor != spatial.normalisation_factor
-        or grid.climate_factor != spatial.scaling.climate_factor
-    ):
-        raise ValueError("Grid scaling differs from the spatial result")
-    crs = validated_crs(grid.crs_wkt)
-    if grid.spec.crs is not None and crs != validated_crs(grid.spec.crs):
-        raise ValueError("Grid specification and receipt CRS differ")
-    arrays = _grid_arrays(grid)
-    if any(values.dtype != np.float64 or values.shape != (grid.spec.height, grid.spec.width) for values in arrays):
-        raise ValueError("Grid arrays require the canonical float64 shape")
-    if any(not np.isfinite(values).all() or (values < 0).any() for values in arrays[:4]):
-        raise ValueError("Grid areas and volumes must be finite and nonnegative")
-    if (grid.full_area_km2 <= 0).any():
-        raise ValueError("Full grid cell area must be positive")
-    outside = grid.covered_area_km2 == 0
-    if any(not np.isnan(values[outside]).all() for values in arrays[4:]):
-        raise ValueError("Outside-catchment depths must retain the canonical NoData mask")
-    if any(not np.isfinite(values[~outside]).all() or (values[~outside] < 0).any() for values in arrays[4:]):
-        raise ValueError("Covered grid depths must be finite and nonnegative")
-    if any((values[outside] != 0).any() for values in arrays[2:4]):
-        raise ValueError("Outside-catchment volume must be zero")
-    _close(float(np.sum(grid.covered_area_km2)), spatial.area_km2, "Grid covered area")
-    _close(float(np.sum(grid.raw_volume_mm_km2)), spatial.raw_volume_mm_km2, "Grid raw volume")
-    _close(float(np.sum(grid.gross_volume_mm_km2)), spatial.gross_volume_mm_km2, "Grid gross volume")
-
-
-def gsdm_grid_report_data(
-    grid: GriddedRainfall, spatial_result: GsdmSpatialResult, *, event_reference: str
-) -> GsdmGridReport:
-    """Retain every grid ordinate and its supplied canonical spatial context.
-
-    The parent association is caller supplied and checked for matching duration,
-    scaling, area and volume. It is not an independent geometry replay.
-    """
+def _grid_evidence(grid: GriddedRainfall, spatial_result: GsdmSpatialResult, event_reference: str) -> dict[str, object]:
     _text(event_reference, "Event reference")
-    _validate_grid(grid, spatial_result)
-    arrays = _grid_arrays(grid)
-    cells: tuple[tuple[ReportCell, ...], ...] = tuple(
-        (row, column, *(float(value[row, column]) if isfinite(value[row, column]) else None for value in arrays))
-        for row in range(grid.spec.height)
-        for column in range(grid.spec.width)
-    )
-    evidence = {
+    grid.validate(spatial_result)
+    return {
         "event_reference": event_reference,
         "event_kind": "scenario" if spatial_result.scaling.climate_evidence is not None else "historical",
         "review": "review_required",
@@ -370,10 +297,46 @@ def gsdm_grid_report_data(
             "raw_depth_mm and gross_depth_mm are means on the covered cell portion; "
             "full_cell_gross_depth_mm is the conservative equivalent over the full cell."
         ),
-        "association": "Caller supplied spatial result; duration, scaling and area/volume totals checked.",
+        "association": "Caller supplied the parent. Duration, scaling, cells and area and volume totals agree.",
         "array_order": "row 0 is northernmost; column 0 is westernmost; no resampling",
         "cell_data": "Every cell is retained in the independent CSV and JSON outputs; the DOCX contains the summary.",
     }
+
+
+def _grid_manifest(grid: GriddedRainfall, evidence: dict[str, object]) -> str:
+    manifest = {
+        "schema_version": 1,
+        "kind": "gsdm_grid_report",
+        **evidence,
+        "arrays": {
+            name: [
+                [float(value) if isfinite(value) else None for value in values[row]] for row in range(grid.spec.height)
+            ]
+            for name, values in grid.bands.items()
+        },
+    }
+    return _json(manifest)
+
+
+def gsdm_grid_report_data(
+    grid: GriddedRainfall, spatial_result: GsdmSpatialResult, *, event_reference: str
+) -> GsdmGridReport:
+    """Retain every grid ordinate and its supplied canonical spatial context.
+
+    The parent association is caller supplied and checked for matching duration,
+    scaling, area and volume. It is not an independent geometry replay.
+    """
+    evidence = _grid_evidence(grid, spatial_result, event_reference)
+    bands = grid.bands
+    cells = (
+        (
+            row,
+            column,
+            *(float(value[row, column]) if isfinite(value[row, column]) else None for value in bands.values()),
+        )
+        for row in range(grid.spec.height)
+        for column in range(grid.spec.width)
+    )
     table = ReportTable(
         "Grid rainfall summary",
         ("Quantity", "Canonical value"),
@@ -387,24 +350,13 @@ def gsdm_grid_report_data(
         ),
         (80, 80),
     )
-    manifest = {
-        "schema_version": 1,
-        "kind": "gsdm_grid_report",
-        **evidence,
-        "arrays": {
-            name: [
-                [float(value) if isfinite(value) else None for value in values[row]] for row in range(grid.spec.height)
-            ]
-            for name, values in zip(_GRID_FIELDS, arrays, strict=True)
-        },
-    }
     return GsdmGridReport(
         grid,
         spatial_result,
         event_reference,
         ReportAppendix(f"GSDM rainfall grid {grid.duration_s} s {event_reference}", evidence, (table,)),
-        _json(manifest),
-        report_csv(("row", "column", *_GRID_FIELDS), cells),
+        _grid_manifest(grid, evidence),
+        report_csv(("row", "column", *bands), cells),
     )
 
 
@@ -419,7 +371,10 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
     if destination.suffix.lower() != ".tif":
         raise ValueError("Expected a .tif destination")
     grid = report.result
-    _validate_grid(grid, report.spatial_result)
+    evidence = _grid_evidence(grid, report.spatial_result, report.event_reference)
+    if report.manifest_json != _grid_manifest(grid, evidence):
+        raise ValueError("Grid manifest does not match the current grid and event")
+    bands = grid.bands
     try:
         import rasterio  # pyright: ignore[reportMissingTypeStubs]
     except ImportError as error:
@@ -431,7 +386,7 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
             driver="GTiff",
             width=grid.spec.width,
             height=grid.spec.height,
-            count=len(_GRID_FIELDS),
+            count=len(bands),
             dtype="float64",
             crs=grid.crs_wkt,
             # The origin is the upper-left cell corner. Row indices increase southward.
@@ -445,7 +400,7 @@ def write_gsdm_geotiff(report: GsdmGridReport, destination: Path) -> Path:
             compress="DEFLATE",
             predictor=3,
         ) as output:
-            for index, (name, values) in enumerate(zip(_GRID_FIELDS, _grid_arrays(grid), strict=True), start=1):
+            for index, (name, values) in enumerate(bands.items(), start=1):
                 output.write(values, index)
                 output.set_band_description(index, name)
                 output.update_tags(

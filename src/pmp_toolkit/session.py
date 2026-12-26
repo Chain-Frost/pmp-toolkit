@@ -254,8 +254,6 @@ class AssessmentSession:
         for number, fields in table.rows:
             identifier = fields["feature_id"]
             try:
-                if fields.get("mean_elevation_m") and fields.get("eaf"):
-                    raise ValueError("Supply mean_elevation_m or eaf, not both")
                 overrides = polygon_overrides(
                     area_evidence=evidence,
                     mean_elevation_m=_optional_number(fields, "mean_elevation_m"),
@@ -264,8 +262,6 @@ class AssessmentSession:
                     rough_fraction=_optional_number(fields, "rough_fraction"),
                     input_evidence=fields.get("input_evidence") or None,
                 )
-                if fields.get("input_evidence") and not overrides:
-                    raise ValueError("Input evidence requires an explicit GSDM factor")
                 request = replace(template, catchment=replace(vector, feature_ids=(identifier,)), overrides=overrides)
                 run = assess(request)
                 code = assessment_status(run, calculate=options is not None)

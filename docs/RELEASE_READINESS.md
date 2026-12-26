@@ -5,6 +5,14 @@ Use the [current installation instructions](RELEASE.md#current-standard-release)
 The public data profile covers burst patterns. Automatic GSAM pre-bursts
 require separately authorised data and independent longer-duration checks.
 
+## Native GSDM polygons
+
+When an EPSG:4283 polygon touches a native EPW centre, replay previous
+GSDM estimates from the original source. Compare the [geometry, centre count,
+factor and depth](validation/numerical-dispositions.md) on the same data.
+The synthetic one-hour control retains four centres and gives 140 mm
+preliminary. No general rainfall correction applies.
+
 ## Native GTSMR polygons
 
 The PMP8 correction preserves an EPSG:4283 source polygon when sampling
@@ -33,4 +41,4 @@ The [release criteria](ROADMAP.md#proposed-first-standard-release-011) apply to 
 
 ## Scope limits
 
-Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence, specialist domains and public distribution of the [GSAM pre-burst profile](MODEL_EXPORTS.md#automatic-gsam-pre-burst) remain deferred. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.
+Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence and specialist domains remain deferred. Use the [separate GSAM pre-burst supplement](DATAPACK.md#current-profiles) for supported historical annual cases. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.

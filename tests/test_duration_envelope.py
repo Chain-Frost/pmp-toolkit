@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from pmp_toolkit.core.models import DepthEstimate, RawDepth
+from pmp_toolkit.core.models import DepthEstimate, Method, RawDepth
 from pmp_toolkit.rainfall.envelope import (
     EnvelopeInfeasible,
     EnvelopeResult,
@@ -13,6 +13,7 @@ from pmp_toolkit.rainfall.envelope import (
     check_scenario_envelope,
     fit_duration_envelope,
     review_envelope,
+    review_gsam_envelope,
 )
 
 
@@ -166,3 +167,30 @@ def test_generated_constraints_and_order_independence() -> None:
         assert all(value >= bound for value, bound in zip(rounded, bounds, strict=True))
         assert all(a <= b for a, b in zip(rounded, rounded[1:]))
         assert candidate == _fit((), tuple(reversed(long)))
+
+
+@pytest.mark.parametrize("method", [Method.GTSMR, Method.GSAM])
+@pytest.mark.parametrize("duration_s", [1, 899, 900, 21600, 21601])
+def test_short_anchors_respect_gsdm_duration_domain(method: Method, duration_s: int) -> None:
+    short = (DepthEstimate(duration_s, preliminary_rounded_mm=100.0),)
+    long = (DepthEstimate(86400, preliminary_rounded_mm=200.0),)
+
+    def assess() -> None:
+        if method is Method.GTSMR:
+            fit_duration_envelope(short, long, case_reference="case", eligibility_reference="synthetic")
+        else:
+            review_gsam_envelope(
+                short,
+                long,
+                {duration_s: 100.0, 86400: 200.0},
+                area_km2=10.0,
+                case_reference="case",
+                eligibility_reference="synthetic",
+                curve_reference="synthetic curve",
+            )
+
+    if 900 <= duration_s <= 21600:
+        assess()
+    else:
+        with pytest.raises(ValueError):
+            assess()

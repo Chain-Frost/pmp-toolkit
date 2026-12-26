@@ -8,6 +8,7 @@ from math import isfinite
 from typing import cast
 
 from pmp_toolkit.core.models import DepthEstimate, Diagnostic, Severity
+from pmp_toolkit.methods.gsdm.dda import validate_duration
 
 _HOUR = 3600
 _TWELVE = 12 * _HOUR
@@ -95,6 +96,13 @@ def _ordered(rows: object) -> tuple[DepthEstimate, ...]:
     return ordered
 
 
+def _short_anchors(rows: tuple[DepthEstimate, ...]) -> tuple[DepthEstimate, ...]:
+    anchors = _ordered(rows)
+    for row in anchors:
+        validate_duration(row.duration_s)
+    return anchors
+
+
 def _line(left: tuple[int, Fraction], right: tuple[int, Fraction], duration_s: int) -> Fraction:
     return left[1] + (right[1] - left[1]) * Fraction(duration_s - left[0], right[0] - left[0])
 
@@ -167,10 +175,8 @@ def fit_duration_envelope(
         _depth(twelve_hour_depth_mm)
     elif twelve_hour_depth_mm is not None:
         raise ValueError("explicit 12-hour depth requires provided policy")
-    short = _ordered(gsdm)
+    short = _short_anchors(gsdm)
     long = _ordered(gtsmr)
-    if any(row.duration_s > 6 * _HOUR for row in short):
-        raise ValueError("GSDM anchors must be at or below six hours")
     if not long or long[0].duration_s != _TWENTY_FOUR:
         raise ValueError("a 24-hour GTSMR preliminary depth is required")
     if any(row.duration_s not in _LONG_DURATIONS for row in long):
@@ -256,8 +262,8 @@ def review_gsam_envelope(
     _depth(area_km2)
     if not 1 <= area_km2 <= 40_000:
         raise ValueError("outside GSAM ordinary area bound")
-    short, long = _ordered(gsdm), _ordered(gsam)
-    if short and (area_km2 > 1000 or short[-1].duration_s > 6 * _HOUR):
+    short, long = _short_anchors(gsdm), _ordered(gsam)
+    if short and area_km2 > 1000:
         raise ValueError("GSDM anchors are limited to eligible short durations and areas up to 1000 km2")
     if (
         not long

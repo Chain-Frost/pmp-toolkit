@@ -19,10 +19,12 @@ from pmp_toolkit.data.contract import (
 )
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
+from pmp_toolkit.model_reporting import model_export_report_data
 from pmp_toolkit.rainfall.design import generate_design_storm
 from pmp_toolkit.rainfall.gsam_preburst import compose_gsam_storm
 from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget, SubareaRainfall
 from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
+from pmp_toolkit.rainfall.temporal import TemporalPattern, rainfall_series
 from pmp_toolkit.workflow import DepthKind, StormRequest
 from scripts.synthetic_pack import make_pack, stage_synthetic, stage_temporal
 
@@ -298,3 +300,121 @@ def test_automatic_scope_and_missing_limits(tmp_path: Path, hours: int, expected
     assert tuple(x.duration_seconds for x in result.consistency.checks) == tuple(h * 3600 for h in expected)
     with pytest.raises(ValueError, match="missing_limit|no durations"):
         result.for_export()
+
+
+def test_historical_gsam_rejects_hidden_climate_scaling_and_reports_its_decision(tmp_path: Path) -> None:
+    registry = _avm(tmp_path)
+    pre = preburst_registry(tmp_path / "pre")
+    request = replace(_case()[0], timestep_s=10800)
+    limits = tuple(
+        ParentGrossTarget("event", "historical", f"{h}h control", h * 3600, 300, mm) for h, mm in ((36, 104), (48, 106))
+    )
+    with pytest.raises(ValueError, match="Historical rainfall"):
+        generate_design_storm(
+            request,
+            registry,
+            event_id="event",
+            mode="complete_storm",
+            subareas=(SubareaGrossDepth("A", "a", 300, 24000, climate_factor=1.25),),
+            preburst_registries=pre,
+            spatial_basis="uniform",
+            basis_reference="control",
+            limits=limits,
+        )
+    valid = generate_design_storm(
+        request,
+        registry,
+        event_id="event",
+        mode="complete_storm",
+        subareas=(SubareaGrossDepth("A", "a", 300, 24000, normalisation_factor=1.25),),
+        preburst_registries=pre,
+        spatial_basis="uniform",
+        basis_reference="control",
+        limits=limits,
+    )
+    report = model_export_report_data(valid)
+    assert report.storm is valid.for_export()
+    assert report.storm.mean_depth_mm == pytest.approx(105.5, rel=1e-12)
+    evidence = json.loads(report.manifest_json)["evidence"]
+    assert evidence["burst_spatial_depths"][0]["normalisation_factor"] == 1.25
+    assert evidence["longer_duration_verification"] == "passed"
+    assert evidence["required_durations_seconds"] == [36 * 3600, 48 * 3600]
+    other = generate_design_storm(request, registry, event_id="another event")
+    with pytest.raises(ValueError, match="inconsistent complete storm"):
+        replace(valid, burst=other.burst)
+
+
+def test_design_samples_each_parent_edge_once_for_one_hundred_subareas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = _avm(tmp_path)
+    request = replace(_case()[0], timestep_s=10800)
+    times: list[float] = []
+    validations: list[str] = []
+    cumulative = TemporalPattern.cumulative_at
+    validate = GrossStorm.__post_init__
+
+    def sample(pattern: TemporalPattern, time_fraction: float) -> float:
+        times.append(time_fraction)
+        return cumulative(pattern, time_fraction)
+
+    def check(storm: GrossStorm) -> None:
+        validations.append(storm.event_id)
+        validate(storm)
+
+    monkeypatch.setattr(TemporalPattern, "cumulative_at", sample)
+    monkeypatch.setattr(GrossStorm, "__post_init__", check)
+    areas = tuple(SubareaGrossDepth(str(i), f"geometry-{i}", 3, 300) for i in range(100))
+    design = generate_design_storm(request, registry, event_id="synthetic", subareas=areas)
+    storm = design.for_export()
+    assert times == [i / 8 for i in range(1, 9)]
+    assert validations == ["synthetic"]
+    assert all(row.depths_mm == (12.5,) * 8 for row in storm.subareas)
+    assert storm.total_area_km2 == 300 and storm.total_volume_m3 == 30_000_000
+
+
+def test_design_binds_burst_to_original_clock_and_selection(tmp_path: Path) -> None:
+    registry = _avm(tmp_path)
+    request = replace(_case()[0], timestep_s=10800)
+    original = generate_design_storm(request, registry, event_id="event")
+    other = generate_design_storm(replace(request, timestep_s=21600), registry, event_id="event")
+    with pytest.raises(ValueError, match="burst clock"):
+        replace(original, run=other.run)
+    with pytest.raises(ValueError, match="burst clock"):
+        replace(original, run=replace(original.run, request=other.run.request))
+    with pytest.raises(ValueError, match="selection"):
+        replace(original, run=replace(original.run, request=replace(request, pattern_id="another")))
+
+    selection = original.run.series.selection
+    pattern = replace(selection.pattern, cumulative_fractions=tuple(x * x for x in selection.pattern.time_fractions))
+    changed = rainfall_series(replace(selection, pattern=pattern), request.gross_depth_mm, request.timestep_s)
+    assert changed.intervals[0].depth_mm == 1.5625
+    assert original.burst.subareas[0].depths_mm[0] == 12.5
+    with pytest.raises(ValueError, match="burst increments"):
+        replace(original, run=replace(original.run, series=changed))
+
+
+def test_replaying_automatic_gsam_cannot_drop_a_required_window(tmp_path: Path) -> None:
+    request = replace(_case()[0], timestep_s=10800)
+    design = generate_design_storm(
+        request,
+        _avm(tmp_path),
+        event_id="event",
+        mode="complete_storm",
+        spatial_basis="uniform",
+        preburst_registries=preburst_registry(tmp_path / "pre"),
+        basis_reference="control",
+        limits=(ParentGrossTarget("event", "historical", "48h control", 48 * 3600, 300, 106),),
+    )
+    assert design.consistency is not None
+    replay = replace(design.consistency, required_durations_seconds=(48 * 3600,))
+    assert {c.duration_seconds: c.status for c in replay.checks} == {
+        36 * 3600: "missing_limit",
+        48 * 3600: "below_limit",
+    }
+    held = replace(design, consistency=replay)
+    with pytest.raises(ValueError, match="missing_limit"):
+        held.for_export()
+    assert json.loads(model_export_report_data(replay).manifest_json)["evidence"]["use"] == "held"
+    with pytest.raises(ValueError, match="inconsistent complete storm"):
+        replace(design, mode="custom_preburst")

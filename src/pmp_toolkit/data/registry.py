@@ -98,8 +98,22 @@ class Registry:
             raise MissingResource(f"Missing source: {source_id}")
         return self._manifest["sources"][source_id].copy()
 
-    def _read(self, name: str) -> bytes:
+    def source_records(self, resource_ids: tuple[str, ...]) -> tuple[dict[str, Source], dict[str, str]]:
+        """Collect distinct source and notice records for one verified profile selection."""
         self.verify()
+        try:
+            source_ids = dict.fromkeys(
+                source_id for identifier in resource_ids for source_id in self._resource(identifier)["source_ids"]
+            )
+            sources = {source_id: self._manifest["sources"][source_id].copy() for source_id in source_ids}
+            names = dict.fromkeys(source["notice"] for source in sources.values())
+            notices = {name: self._read_payload(name).decode("utf-8") for name in names}
+            return sources, notices
+        finally:
+            self.verify()
+
+    def _read_payload(self, name: str) -> bytes:
+        """Check the file and its own digest inside a verified profile operation."""
         path = self._directory / name
         for parent in path.parents:
             require_regular(parent, directory=True)
@@ -114,14 +128,16 @@ class Registry:
     def notice(self, name: str) -> str:
         if name != NOTICE_INDEX and name not in {source["notice"] for source in self._manifest["sources"].values()}:
             raise PackError(f"Unknown notice: {name}")
-        return self._read(name).decode("utf-8")
+        self.verify()
+        return self._read_payload(name).decode("utf-8")
 
     def json_lookup(self, resource_id: str, schema: str, validate: Callable[[object], T]) -> T:
         """Read exact JSON and require a dataset-specific decoder; never infer a schema."""
         item = self._resource(resource_id)
         if item["format"] != "json" or item["schema"] != schema:
             raise IncompatibleResource(f"Incompatible JSON resource: {resource_id}")
-        return validate(read_json(self._read(item["path"])))
+        self.verify()
+        return validate(read_json(self._read_payload(item["path"])))
 
     @contextmanager
     def file_resource(

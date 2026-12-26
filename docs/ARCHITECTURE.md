@@ -27,11 +27,12 @@ Prefer official numerical and spatial assets over chart/map digitisation. Distin
 | `gis/` | Catchments, source identity, vector batches and qualified spatial rules |
 | `methods/` | Separate GSDM, GTSMR and GSAM engines |
 | `rainfall/` | Envelopes, climate, distributions and gross model exports |
-| `workflow.py` | Group duration decisions, assess each case and assemble the auditable run |
+| `_candidates.py` | Resolve catchments, compute preliminary candidates and fit qualified envelopes |
+| `workflow.py` | Preserve the public API, group duration decisions, assess each case and assemble the auditable run |
 | `session.py` | Project selection, session-scoped rule reuse and independent feature assessments |
-| `reporting.py` and method-specific reporting modules | Worksheet data, Word rendering, JSON projection and GIS output |
+| `reporting.py` and `_word.py` | Worksheet data, Word rendering, JSON projection and GIS output |
 | `_publication.py` | Exclusive file publication and rollback |
-| `cli.py` | Parse user inputs and emit command records |
+| `_arguments.py` and `cli.py` | Define arguments separately from command execution and output |
 
 The [session example](PRACTICAL_WORKFLOW.md#reuse-a-python-assessment-session)
 uses the same batch implementation as the CLI. The distribution build includes
@@ -46,23 +47,9 @@ GTSMR: Sections 2–4 of 2003/2005 guidebook describe zone-specific raw depth ×
 
 GSAM is a separately implemented and qualified ordinary preliminary extension, not derived from GTSMR constants. Use its own authoritative guide, separately pinned and admitted GSAM/vector profiles with authorised access, and independently evidenced case eligibility. See [GSAM qualification](GSAM_QUALIFICATION.md). National automatic calculation and transition/envelope/short-anchor alternatives remain unqualified or conditional. Climate scaling and notional probabilities require independent current ARR source/baseline qualification; no default climate uplift.
 
-## Interface proposals
-```text
-pmp-toolkit data status
-pmp-toolkit data install --version VERSION [--data-root PATH]
-pmp-toolkit data install --pack PREPARED_PACK [--data-root PATH]
-pmp-toolkit data verify
-pmp-toolkit data update --version VERSION
-pmp-toolkit data sources [--dataset ID]
-pmp-toolkit inspect --catchment FILE --layer LAYER
-pmp-toolkit calculate --latitude LAT --longitude LON --area-km2 A --mode screening
-pmp-toolkit calculate --config CONFIG --output DIR
-pmp-toolkit batch --config CONFIG
-pmp-toolkit storm --config CONFIG
-pmp-toolkit export --format FORMAT
-pmp-toolkit verify
-```
-These are proposed interfaces, not working commands. Prefer immutable typed request/result records. Results include method, zone, season, duration, all factors and their source IDs, approximation flags, review state, diagnostics and dataset checksums. Use optional NumPy/SciPy, Shapely/PyProj/GeoPandas/Pyogrio/Rasterio, Pandas, Xarray and Matplotlib as appropriate; assess dependency licences and Windows wheels before adoption. Manual path should not require GDAL. Offline by default. Original source preparation belongs only in developer tooling; data install accepts prepared packs, not original BoM archives.
+## Working interfaces
 
-Outputs: pmp_depths.csv, catchment_parameters.csv, manifest.json, temporal_patterns.csv, depth_duration.svg, assessment.docx, optional spatial_rainfall.tif, catchment_parameters.gpkg, rainfall.nc and model-specific outputs. Source restrictions apply to every output. Model-format logic should reuse PyRORB canonical codecs where possible.
-
+Use the [CLI guide](CLI.md) for commands, the [practical workflow](PRACTICAL_WORKFLOW.md)
+for Python and polygon examples, and the [common contracts](COMMON_CONTRACTS.md)
+for request and result semantics. The [installation guide](DATAPACK.md) describes
+the independent dataset versions, profiles and trusted indices.

@@ -18,15 +18,8 @@ _MAX_DRY_CELLS = 1_000_000
 def _parent(storm: GrossStorm) -> ParentGrossTarget:
     if type(storm) is not GrossStorm or storm.parent_target is None:
         raise ValueError("Both components require independently checked parent targets")
-    if storm.depth_reference.startswith("{"):
-        try:
-            reference = json.loads(storm.depth_reference)
-        except json.JSONDecodeError:
-            # Ordinary source labels are opaque and need not be JSON.
-            pass
-        else:
-            if "complete_storm" in reference:
-                raise ValueError("Cannot use an already complete storm as a component")
+    if storm.is_complete_storm:
+        raise ValueError("Cannot use an already complete storm as a component")
     return storm.parent_target
 
 
@@ -56,6 +49,7 @@ class CompleteStorm:
     burst: GrossStorm
     dry_gap_seconds: int
     applicability_reference: str
+    preburst_method: Literal["custom", "hrs6"] = "custom"
     gross_storm: GrossStorm = field(init=False)
 
     @property
@@ -64,6 +58,10 @@ class CompleteStorm:
 
     def __post_init__(self) -> None:
         require_identity(self.applicability_reference)
+        if self.preburst_method not in ("custom", "hrs6"):
+            raise ValueError("Unknown pre-burst method")
+        if self.preburst_method == "hrs6" and self.dry_gap_seconds:
+            raise ValueError("HRS6 antecedent rainfall must end at the burst start")
         before, peak = self.preburst, self.burst
         antecedent, target = _parent(before), _parent(peak)
         if (before.event_id, before.depth_kind) != (peak.event_id, peak.depth_kind):
@@ -213,6 +211,10 @@ def compose_hrs6_storm(
         tuple(rows),
         parent_target=parent,
     )
-    return compose_complete_storm(
-        preburst=preburst, burst=burst, dry_gap_seconds=0, applicability_reference=applicability_reference
+    return CompleteStorm(
+        preburst=preburst,
+        burst=burst,
+        dry_gap_seconds=0,
+        applicability_reference=applicability_reference,
+        preburst_method="hrs6",
     )

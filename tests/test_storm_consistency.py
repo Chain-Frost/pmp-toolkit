@@ -1,15 +1,20 @@
 """Synthetic independent controls for longer-duration PMP checks."""
 
+import io
+import json
 from dataclasses import replace
 from itertools import accumulate
 from math import inf, nextafter
 from random import Random
 
 import pytest
+from docx import Document
 
+from pmp_toolkit.model_reporting import model_export_report_data
 from pmp_toolkit.rainfall.complete_storm import CompleteStorm, compose_complete_storm
 from pmp_toolkit.rainfall.consistency import RainfallWindow, StormConsistency, check_storm_consistency
-from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget, SubareaRainfall
+from pmp_toolkit.rainfall.model_exports import GrossStorm, ParentGrossTarget, SubareaRainfall, render_tuflow_csv
+from pmp_toolkit.reporting import ReportData, render_docx
 
 HOUR = 3600
 
@@ -172,3 +177,74 @@ def test_identity_and_longer_duration_contract() -> None:
         _check(storm, bound, bound)
     with pytest.raises(ValueError):
         replace(_check(storm, bound), basis_reference="")
+
+
+@pytest.mark.parametrize(
+    ("hours", "limit", "status", "margin"),
+    [
+        (36, 609, "exceeded", -1.0),
+        (36, 610, "at_limit", 0.0),
+        (36, 611, "below_limit", 1.0),
+        (36, None, "missing_limit", None),
+        (72, 630, "incomplete_window", 10.0),
+    ],
+)
+def test_checked_model_report_retains_decision_and_observed_clock(
+    hours: int, limit: int | None, status: str, margin: float | None
+) -> None:
+    storm = _storm()
+    duration = hours * HOUR
+    limits = () if limit is None else (_limit(duration, limit),)
+    result = _check(storm, *limits, required=(duration,))
+    report = model_export_report_data(result)
+    assert report.consistency is result
+    assert report.storm is storm.gross_storm
+    assert report.intervals_csv == storm.gross_storm.to_csv()
+    record = json.loads(report.manifest_json)
+    assert record["schema_version"] == 2
+    evidence = record["evidence"]
+    assert evidence["basis_reference"] == "same basis"
+    assert evidence["required_durations_seconds"] == [duration]
+    assert evidence["parent_target_verification"] == "verified"
+    decision = "passed" if status == "below_limit" else "held"
+    assert evidence["longer_duration_verification"] == decision
+    assert evidence["use"] == ("design_candidate" if decision == "passed" else "held")
+    (row,) = record["duration_checks"]
+    assert row["status"] == status and row["margin_mm"] == margin
+    assert row["fully_observed"] is (hours == 36)
+    assert (
+        row["ending"]
+        == row["peak"]
+        == {
+            "start_seconds": (21 if hours == 36 else 0) * HOUR,
+            "end_seconds": 57 * HOUR,
+            "depth_mm": 610 if hours == 36 else 620,
+        }
+    )
+    if limit is None:
+        assert row["limit"] is None
+    else:
+        assert row["limit"]["gross_depth_mm"] == limit
+    document = Document(io.BytesIO(render_docx(ReportData("Control", "{}", "", {}, ()), appendices=(report.appendix,))))
+    text = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
+    assert {"same basis", str(duration), status, "Ending", "Peak", str(57 * HOUR), decision} <= text
+    if margin is not None:
+        assert str(margin) in text
+
+
+def test_unchecked_and_incomplete_profile_are_distinct_from_verified_parent_volume() -> None:
+    storm = _storm()
+    bare = json.loads(model_export_report_data(storm.gross_storm).manifest_json)
+    assert bare["duration_checks"] is None
+    assert bare["evidence"]["parent_target_verification"] == "verified"
+    assert bare["evidence"]["use"] == "diagnostic_only"
+    assert bare["evidence"]["longer_duration_verification"] == "not_recorded"
+    empty = json.loads(model_export_report_data(_check(storm)).manifest_json)
+    assert empty["duration_checks"] == [] and empty["evidence"]["use"] == "held"
+    tied = _check(storm, _limit(36 * HOUR, 640), _limit(48 * HOUR, 640))
+    audit = json.loads(model_export_report_data(tied).manifest_json)
+    assert audit["evidence"]["use"] == "held"
+    assert audit["evidence"]["equal_depth_durations_seconds"] == [48 * HOUR]
+    burst_only = render_tuflow_csv(storm.burst, (("a", "rain"),))
+    with pytest.raises(ValueError, match="TUFLOW export and reported storm differ"):
+        model_export_report_data(tied, tuflow=burst_only)

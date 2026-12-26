@@ -11,11 +11,19 @@ the burst, pre-burst and any explicit dry interval unchanged.
 
 Use a `CompleteStorm` with a verified parent burst target. Supply independently
 established longer-duration `ParentGrossTarget` values and a reference documenting
-why they are comparable. The caller determines the required durations and
+why they are comparable. The caller specifies any additional durations and
 establishes that the catchment, physical support, method, zone, season, scenario,
 depth stage and adjustment basis are compatible. The function checks event ID,
 depth kind and parent area for agreement. A reference identifies the evidence
 but cannot establish its scientific validity.
+
+For a custom pre-burst, supply the required duration scope explicitly. A storm
+composed by the HRS6 adapter retains its pre-burst method. Every consistency
+check of that event also includes the standard GSAM durations longer than
+the burst and contained within the storm. For example, a 24 h burst following
+33 h of antecedent rainfall requires both 36 h and 48 h limits. Supplying
+only the 48 h limit leaves a hold for the missing 36 h comparison, including
+when reconstructing the check independently of the design workflow.
 
 For a **synthetic** historical event named `event` over 4 km², take 33 h of
 rainfall in successive 3 h increments of 1, 2, 1, 2, 1, 2, 1, 1, 2, 3, 4 mm
@@ -89,3 +97,42 @@ only `below_limit` outcomes. `require_pass()` returns the unchanged gross
 storm on success and raises `ValueError` otherwise. Success covers only the
 durations tested. It does not confer scientific qualification or engineering
 adoption, or estimate a flood.
+
+## Reporting the decision
+
+Pass the `StormConsistency` result above or the `DesignStorm` returned by
+`generate_design_storm` to `model_export_report_data`. This works even
+when export is held. Use the original result for the export decision.
+For example, migrate a complete-storm report from
+`model_export_report_data(result.storm.gross_storm)` to the following.
+
+```python
+import json
+
+from pmp_toolkit.model_reporting import model_export_report_data
+
+report = model_export_report_data(result)
+record = json.loads(report.manifest_json)
+assert record["schema_version"] == 2
+print(record["evidence"]["longer_duration_verification"])
+for row in record["duration_checks"]:
+    print(row["duration_seconds"], row["status"], row["margin_mm"])
+```
+
+The v2 `model_export_report` manifest keeps parent-volume verification
+separate from the longer-duration decision. The Word appendix
+(`report.appendix`) and JSON give the comparison basis, required durations,
+limits, observed ending and peak windows, signed margins and profile
+violations. The component spatial receipts preserve any separate
+normalisation and climate factors.
+
+| Complete event input | `longer_duration_verification` | `use` | `duration_checks` |
+| --- | --- | --- | --- |
+| All required checks passed | `passed` | `design_candidate` | Results in duration order |
+| Failed, incomplete or missing comparison | `held` | `held` | Results, or an empty list when no durations were checked |
+| Detached complete `GrossStorm` | `not_recorded` | `diagnostic_only` | `null` |
+
+A v1 report cannot establish longer-duration compliance. Retain the
+original checked event or repeat its comparison with the same evidence.
+A standalone burst with a verified parent can still be a design candidate
+without an antecedent comparison. Every case requires engineering review.

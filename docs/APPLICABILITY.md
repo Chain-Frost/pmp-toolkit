@@ -170,8 +170,8 @@ inapplicability. External-method cases and unsupported calculations remain in
 the result. No governing rainfall, flood or engineering adoption is selected.
 
 CLI output contains the canonical assessment, rule decisions and any
-preliminary calculation receipts. See `tests/test_bom_rules.py` for fully
-invented qualification and pack examples. No BoM policy is established by
+preliminary calculation receipts. See the [synthetic profiles](../tests/bom_fixtures.py) and
+[rule tests](../tests/test_bom_rules.py) for invented qualification examples. No BoM policy is established by
 these synthetic tests. Owner-local verification must bind the held edition,
 actual attributes, overlap/precedence, blank record interpretation, coverage,
 seasonal and distance convention, and representative catchments before

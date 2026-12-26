@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from collections.abc import Iterable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from math import isnan
 from typing import Protocol, cast
 from xml.etree import ElementTree as ET
@@ -25,17 +25,20 @@ from pmp_toolkit.core.models import (
     CalculationStatus,
     DepthEstimate,
     Diagnostic,
+    GeometryCatchment,
     ManualCatchment,
     Method,
     MethodCaseResult,
     PackReference,
     ParameterValue,
+    PointAreaCatchment,
     RawDepth,
     ResourceReference,
     ReviewStatus,
     Season,
     SeasonKind,
     Severity,
+    VectorCatchment,
 )
 from pmp_toolkit.plotting import depth_duration_figure
 from pmp_toolkit.rainfall.envelope import adopt_envelope, check_scenario_envelope, fit_duration_envelope
@@ -46,12 +49,14 @@ from pmp_toolkit.reporting import (
     ReportFigure,
     ReportTable,
     assessment_report_data,
+    candidate_report_data,
     envelope_report_data,
     render_docx,
     report_csv,
     temporal_report_data,
 )
 from pmp_toolkit.spatial_reporting import gtsmr_spatial_report_data
+from pmp_toolkit.workflow import CandidateOptions, CandidateRun, CatchmentReceipt, FactorRoute
 
 
 def _assessment() -> AssessmentResult:
@@ -164,6 +169,139 @@ def test_plot_data_is_numerical_and_matches_canonical_record() -> None:
 def _paragraph_style(paragraph: Paragraph) -> str | None:
     style = paragraph.style
     return None if style is None else style.name
+
+
+def test_results_and_refusals_precede_evidence_in_both_word_views() -> None:
+    result = _assessment()
+    report = assessment_report_data(result)
+    for full in (False, True):
+        contents = render_docx(report, full_worksheet=full)
+        document = Document(io.BytesIO(contents))
+        paragraphs = [p.text for p in document.paragraphs]
+        split = paragraphs.index("Full evidence worksheet" if full else "Evidence and provenance")
+        opening = "\n".join(paragraphs[:split])
+        assert "Catchment — manual · 12.345678901234567 km²" in opening
+        assert "GSDM · annual" in opening and "GTSMR · annual" in opening
+        assert "No adopted depth recorded" in opening
+        assert "Missing duration" in opening and "Missing resource" in opening
+        assert "Calculation: blocked" in opening and "Applicability uncertain" in opening
+        assert [p.text for p in document.paragraphs[:split] if _paragraph_style(p) == "Caption Table"] == [
+            "Rainfall depths — synthetic<&>",
+            "Rainfall depths — blocked",
+        ]
+        for table, section in zip(document.tables[:2], report.sections, strict=True):
+            assert [tuple(cell.text for cell in row.cells) for row in table.rows[1:]] == [
+                (
+                    str(row.duration_s),
+                    row.stage,
+                    row.component or "Not recorded",
+                    "Not recorded" if row.depth_mm is None else str(row.depth_mm),
+                )
+                for row in section.rows
+            ]
+        text = _docx_text(contents)
+        assert ("resources[1].pack.manifest_sha256" in text) is full
+        assert text.count("a" * 64) == (2 if full else 1)
+        assert report == assessment_report_data(result)
+
+
+@pytest.mark.parametrize(
+    ("source", "receipt", "identity"),
+    [
+        (
+            PointAreaCatchment(140, -30, "EPSG:4283", 1),
+            CatchmentReceipt(1, "declared", "screening"),
+            "Point-area screening only · 1 km² · (140, -30) · EPSG:4283",
+        ),
+        (
+            VectorCatchment("sites.gpkg", "basins", "id", ("001",)),
+            CatchmentReceipt(1, "equal_area", "polygon", layer="basins", feature_ids=("001",)),
+            "sites.gpkg · Layer basins · Features 001",
+        ),
+        (
+            GeometryCatchment("POLYGON ((140 -30,141 -30,141 -31,140 -30))", "EPSG:4283"),
+            CatchmentReceipt(1, "equal_area", "polygon", source_geometry_sha256="c" * 64),
+            "Source geometry SHA-256 cccccccccccc… · EPSG:4283",
+        ),
+    ],
+)
+def test_word_candidate_identifies_source_and_season_before_depths(
+    source: PointAreaCatchment | VectorCatchment | GeometryCatchment, receipt: CatchmentReceipt, identity: str
+) -> None:
+    screening = isinstance(source, PointAreaCatchment)
+    method, season = (Method.GSDM, SeasonKind.ANNUAL) if screening else (Method.GTSMR, SeasonKind.WINTER)
+    options = (
+        CandidateOptions(FactorRoute.POINT_EPW, "screening")
+        if screening
+        else CandidateOptions(FactorRoute.NATIVE, "survey", zone="swwa")
+    )
+    run = CandidateRun(
+        AssessmentRequest(source, (method,), (Season(season),), (3600 if screening else 86400,)),
+        options,
+        receipt,
+        (),
+        "synthetic",
+        Applicability.UNCERTAIN if screening else Applicability.NOT_ASSESSED,
+        CalculationStatus.BLOCKED,
+        Availability.MISSING,
+        (Diagnostic("missing", Severity.ERROR, "Missing resource"),),
+    )
+    report = candidate_report_data(run)
+    for full in (False, True):
+        document = Document(io.BytesIO(render_docx(report, full_worksheet=full)))
+        paragraphs = [p.text for p in document.paragraphs]
+        opening = "\n".join(paragraphs[: paragraphs.index("Depth estimates")])
+        assert identity in opening
+        assert ("Point-area screening only" in opening) == screening
+        assert ("GSDM · annual" if screening else "GTSMR · winter · Zone swwa") in opening
+        assert "Missing resource" in opening
+    assert report == candidate_report_data(run)
+
+
+def test_word_references_distinguish_complete_receipts_and_share_identical_ones() -> None:
+    result = _assessment()
+    partial, blocked = result.cases
+    resource = partial.resources[0]
+    other_pack = replace(resource.pack, profile="another-profile", manifest_sha256="f" * 64)
+    other = replace(resource, pack=other_pack, notice_paths=("OTHER-NOTICE",))
+    blocked = replace(blocked, resources=(resource, other), parameters=partial.parameters)
+    request = replace(result.request, packs=(resource.pack, other_pack))
+    report = assessment_report_data(replace(result, request=request, cases=(partial, blocked)))
+    appendix = ReportAppendix(
+        "Another use",
+        {"resource": asdict(resource)},
+        (ReportTable("Source", ("Method",), (("GSDM",),), (90,)),),
+    )
+    contents = render_docx(report, appendices=(appendix,))
+    document = Document(io.BytesIO(contents))
+    references = [p.text for p in document.paragraphs if p.text.startswith("Evidence — ")]
+    assert references == [
+        "Evidence — Catchment 1, Dataset 1, Input 1",
+        "Evidence — Catchment 1, Dataset 1, Dataset 2, Input 1",
+    ]
+    text = _docx_text(contents)
+    assert text.count("a" * 64) == text.count("f" * 64) == 1
+    assert text.count("manual evidence") == 1
+    assert text.count(resource.resource_id) == 2
+    assert "OTHER-NOTICE" in text and "source-1" in text
+    assert document.tables[-2].rows[1].cells[1].text == "Dataset 1"
+
+
+def test_word_indexes_geometry_and_factors_by_evidence_not_point_values() -> None:
+    report = assessment_report_data(_assessment())
+    geometry = {"mode": "polygon", "area_km2": 3.5, "area_method": "fixture", "geometry_sha256": "c" * 64}
+    factor = {"raw_factor": 1.0, "evidence": "original factor receipt"}
+    receipt = {"catchment": geometry, "elevation": factor}
+    other = {
+        "catchment": dict(geometry, geometry_sha256="d" * 64),
+        "elevation": dict(factor, evidence="separate factor receipt"),
+    }
+    section = replace(report.sections[0], evidence={"traces": [receipt, receipt, other]})
+    contents = render_docx(replace(report, evidence={"catchment_receipt": geometry}, sections=(section,)))
+    text = _docx_text(contents)
+    assert "Evidence — Catchment 1, Catchment 2, Factor 1, Factor 2" in text
+    assert text.count("c" * 64) == text.count("d" * 64) == 1
+    assert text.count("original factor receipt") == text.count("separate factor receipt") == 1
 
 
 def test_docx_uses_named_styles_without_direct_font_formatting() -> None:

@@ -12,10 +12,10 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from release_acceptance import REPO, api, exact_tag, read_acceptance, read_json, require, trusted_main_ci, verify_file
+from build_version import release_version
+from release_acceptance import REPO, api, exact_tag, read_acceptance, require, trusted_main_ci, verify_file
 
 ROOT = Path(__file__).resolve().parents[2]
-BOOTSTRAP = ROOT / ".github" / "release-bootstrap.json"
 
 
 def release_for_tag(tag: str) -> dict[str, Any] | None:
@@ -58,53 +58,13 @@ def outputs(**values: str) -> None:
             stream.write(f"{key}={value}\n")
 
 
-def approval_file(tag: str) -> Path:
-    return ROOT / ".github" / "standard-approvals" / f"{tag}.json"
-
-
-def approval_parent(sha: str, tag: str) -> str | None:
-    """Only a single added approval file may distinguish main from its candidate."""
-    path = approval_file(tag)
-    if not path.is_file():
-        return None
-    commit = api(f"repos/{REPO}/commits/{sha}")
-    files = commit["files"]
-    if len(files) != 1 or files[0]["filename"] != path.relative_to(ROOT).as_posix():
-        return None
-    require(
-        files[0]["status"] == "added"
-        and len(commit["parents"]) == 1
-        and not path.is_symlink()
-        and not path.parent.is_symlink(),
-        "Expected one new approval file in a squash merge",
-    )
-    return commit["parents"][0]["sha"]
-
-
-def release_version(root: Path) -> str:
-    """Reproduce the build version from the checked-out first-parent history."""
-    base = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    marker = root / ".github/release-base"
-    if not marker.exists() or ".dev" in base:
-        return base
-    require(marker.read_text(encoding="utf-8").strip() == base, "Release base differs from pyproject")
-
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
-
-    require(git("rev-parse", "--is-shallow-repository") == "false", "Full history required")
-    anchor = git("log", "--first-parent", "-1", "--format=%H", "--", ".github/release-base")
-    require(bool(anchor), "Missing release base commit")
-    distance = int(git("rev-list", "--first-parent", "--count", f"{anchor}..HEAD"))
-    series, patch = base.rsplit(".", 1)
-    return f"{series}.{int(patch) + distance}"
-
-
 def stamp_version() -> None:
     """Only modify the disposable build checkout, before building either distribution."""
     path = ROOT / "pyproject.toml"
     version = release_version(ROOT)
-    text, count = re.subn(r'^version = "[^"]+"', f'version = "{version}"', path.read_text(encoding="utf-8"), flags=re.M)
+    text, count = re.subn(
+        r'^dynamic = \["version"\]', f'version = "{version}"', path.read_text(encoding="utf-8"), flags=re.M
+    )
     require(count == 1 and tomllib.loads(text)["project"]["version"] == version, "Cannot stamp release version")
     path.write_text(text, encoding="utf-8")
     print(f"Building PMP Toolkit {version}")
@@ -152,13 +112,8 @@ def select() -> None:
     standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
     require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
-    if standard and approval_parent(sha, tag) is not None:
-        # Also permit a failed attestation check to be retried on this exact merge.
-        outputs(mode="record")
-        return
     release = release_for_tag(tag)
     ref = exact_tag(tag)
-    bootstrap = read_json(BOOTSTRAP)
     if release is not None and not release["draft"]:
         require(
             release["immutable"]
@@ -168,11 +123,6 @@ def select() -> None:
             "Existing version is not the expected immutable release",
         )
         require(ref["sha"] == release["target_commitish"], "Published tag target differs")
-        if version == bootstrap["version"]:
-            require(
-                release["id"] == bootstrap["release_id"] and ref["sha"] == bootstrap["candidate_sha"],
-                "Published dev2 differs from the selected draft",
-            )
         print(f"{tag} is already published; no replacement or replay.")
         outputs(mode="skip")
         return
@@ -180,34 +130,7 @@ def select() -> None:
         print("Release skipped by merge message or PR label.")
         outputs(mode="skip")
         return
-    require(not standard or not approval_file(tag).exists(), "Stale or mixed approval change")
     check_tag_policy()
-    if version == bootstrap["version"]:
-        # The read-only token may not see drafts. The publish job verifies the pinned draft.
-        require(
-            (
-                release is None
-                or (
-                    release["id"] == bootstrap["release_id"]
-                    and release["draft"]
-                    and release["prerelease"]
-                    and release["target_commitish"] == bootstrap["candidate_sha"]
-                )
-            )
-            and (ref is None or (ref["type"] == "commit" and ref["sha"] == bootstrap["candidate_sha"])),
-            "Expected the previously verified dev2 draft",
-        )
-        outputs(
-            mode="bootstrap",
-            version=version,
-            candidate_sha=bootstrap["candidate_sha"],
-            build_run_id=bootstrap["build_run_id"],
-            artifact_sha256=bootstrap["artifact_sha256"],
-            acceptance_run_id=bootstrap["acceptance_run_id"],
-            acceptance_name=bootstrap["acceptance_name"],
-            acceptance_sha256=bootstrap["acceptance_sha256"],
-        )
-        return
     require(release is None and ref is None, "Version already staged or tagged; never replace it")
     run_id = str(source["id"])
     artifacts = api(f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
@@ -259,41 +182,12 @@ def publish() -> None:
     accepted_run = os.environ["ACCEPTANCE_RUN_ID"]
     accepted_name = os.environ["ACCEPTANCE_ARTIFACT_NAME"]
     accepted_digest = os.environ["ACCEPTANCE_ARTIFACT_SHA256"].removeprefix("sha256:")
-    bootstrap = read_json(BOOTSTRAP)
     tag = f"v{version}"
     require(bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", tag)), "Invalid development tag")
-    if version == bootstrap["version"]:
-        require(
-            (sha, build_run, build_digest, accepted_run, accepted_name, accepted_digest)
-            == tuple(
-                bootstrap[key]
-                for key in (
-                    "candidate_sha",
-                    "build_run_id",
-                    "artifact_sha256",
-                    "acceptance_run_id",
-                    "acceptance_name",
-                    "acceptance_sha256",
-                )
-            ),
-            "Selected dev2 acceptance pins changed",
-        )
-        run = api(f"repos/{REPO}/actions/runs/{accepted_run}")
-        require(
-            run["path"] == ".github/workflows/release-acceptance.yml"
-            and run["head_repository"]["full_name"] == REPO
-            and run["head_branch"] == "main"
-            and run["event"] == "workflow_dispatch"
-            and run["conclusion"] == "success",
-            "Historical release acceptance did not pass",
-        )
-    else:
-        require(
-            sha == source["head_sha"]
-            and build_run == str(source["id"])
-            and accepted_run == os.environ["GITHUB_RUN_ID"],
-            "New release must use this successful main build and acceptance job",
-        )
+    require(
+        sha == source["head_sha"] and build_run == str(source["id"]) and accepted_run == os.environ["GITHUB_RUN_ID"],
+        "New release must use this successful main build and acceptance job",
+    )
     require(
         api(f"repos/{REPO}/compare/{sha}...main")["status"] in {"ahead", "identical"},
         "Selected candidate is not in main history",
@@ -310,11 +204,6 @@ def publish() -> None:
             return
         require(release is not None, "No accepted draft")
         assert release is not None
-        if version == bootstrap["version"]:
-            require(
-                release["id"] == bootstrap["release_id"] and build["artifact_id"] == bootstrap["build_artifact_id"],
-                "Unexpected dev2 draft or original build artifact",
-            )
         verify_release(release, build)
         download_and_verify(root / "before", tag, build)
         ref = exact_tag(tag)

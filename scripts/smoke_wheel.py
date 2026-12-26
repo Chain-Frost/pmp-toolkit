@@ -13,6 +13,7 @@ from zipfile import ZipFile
 PACKAGE_FILES = {
     "__init__.py",
     "cli.py",
+    "_arguments.py",
     "session.py",
     "_publication.py",
     "core/validation.py",
@@ -24,6 +25,7 @@ PACKAGE_FILES = {
     "methods/gsdm/grid.py",
     "methods/gsdm/spatial_resources.py",
     "methods/gsdm/spatial.py",
+    "methods/gsdm/placement.py",
     "methods/gtsmr.py",
     "methods/gsam.py",
     "rainfall/__init__.py",
@@ -35,6 +37,7 @@ PACKAGE_FILES = {
     "rainfall/gsam_preburst.py",
     "rainfall/_gross.py",
     "rainfall/temporal.py",
+    "rainfall/storm.py",
     "rainfall/climate.py",
     "rainfall/seasonal.py",
     "rainfall/rare.py",
@@ -42,10 +45,12 @@ PACKAGE_FILES = {
     "rainfall/gtsmr_spatial.py",
     "rainfall/spatial.py",
     "workflow.py",
+    "_candidates.py",
     "core/__init__.py",
     "core/models.py",
     "core/codec.py",
     "reporting.py",
+    "_word.py",
     "historical.py",
     "climate_reporting.py",
     "model_reporting.py",
@@ -60,6 +65,8 @@ PACKAGE_FILES = {
     "gis/batch.py",
     "gis/applicability.py",
     "gis/bom_rules.py",
+    "gis/qualification.py",
+    "gis/regions.py",
     "gis/screening.py",
     "data/__init__.py",
     "data/contract.py",
@@ -85,7 +92,7 @@ def main() -> None:
 
     with tarfile.open(sdist) as archive:
         members = {member.name.split("/", 1)[1] for member in archive.getmembers() if member.isfile()}
-    expected = {".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
+    expected = {".github/scripts/build_version.py", ".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
     expected.update(f"src/pmp_toolkit/{name}" for name in PACKAGE_FILES)
     if members != expected:
         raise RuntimeError(f"Unexpected source distribution contents: {members ^ expected}")

@@ -5,6 +5,7 @@
 # pyright: reportUnknownVariableType=false
 
 import csv
+import hashlib
 import io
 import json
 from dataclasses import asdict, replace
@@ -32,8 +33,8 @@ from pmp_toolkit.methods.gsdm.engine import calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
 from pmp_toolkit.methods.gsdm.spatial import GsdmSpatialResult, SpatialScaling, aggregate_subareas, calculate_spatial
 from pmp_toolkit.reporting import ReportData, render_docx
-from tests.test_gsdm_spatial import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
-from tests.test_gsdm_spatial import dda as dda
+from tests.gsdm_fixtures import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
+from tests.gsdm_fixtures import dda as dda
 
 
 @pytest.fixture(scope="module")
@@ -162,6 +163,19 @@ def test_geotiff_exact_bands_mask_crs_and_no_overwrite(
         for index, name in enumerate(dataset.descriptions, start=1):
             assert name is not None
             np.testing.assert_array_equal(dataset.read(index), getattr(grid, name))
+        full, covered, raw, gross, raw_depth, gross_depth, equivalent = dataset.read()
+        inside = covered > 0
+        assert (covered <= full).all()
+        for depth, area, volume in (
+            (raw_depth, covered, raw),
+            (gross_depth, covered, gross),
+            (equivalent, full, gross),
+        ):
+            np.testing.assert_allclose(depth[inside] * area[inside], volume[inside], rtol=1e-12, atol=0)
+            assert np.isnan(depth[~inside]).all()
+            assert (volume[~inside] == 0).all()
+        np.testing.assert_allclose(gross, raw * spatial.normalisation_factor * 1.2, rtol=1e-12, atol=0)
+        assert dataset.tags()["report_manifest_sha256"] == hashlib.sha256(report.manifest_json.encode()).hexdigest()
         assert np.isnan(dataset.nodata)
         np.testing.assert_array_equal(dataset.read(6, masked=True).mask, grid.covered_area_km2 == 0)
         # Full area remains a meaningful, unmasked value outside the catchment.
@@ -209,6 +223,57 @@ def test_grid_receipt_mismatches_are_refused(spatial: GsdmSpatialResult) -> None
     invalid[grid.covered_area_km2 > 0] *= 2
     with pytest.raises(ValueError, match="gross volume"):
         gsdm_grid_report_data(replace(grid, gross_volume_mm_km2=invalid), spatial, event_reference="wrong")
+
+
+def test_grid_checks_depth_area_and_scaling_in_every_cell(spatial: GsdmSpatialResult, tmp_path: Path) -> None:
+    grid = grid_rainfall(spatial, GridSpec(-2000, -2_999_000, 1000, 1000, 4, 2))
+    report = gsdm_grid_report_data(grid, spatial, event_reference="control")
+    path = tmp_path / "refused.tif"
+    depth = grid.gross_depth_mm.copy()
+    depth[0, 0] *= 2
+    invalid = replace(grid, gross_depth_mm=depth)
+    with pytest.raises(ValueError, match=r"cell \(0, 0\).*gross volume"):
+        gsdm_grid_report_data(invalid, spatial, event_reference="bad cell")
+    with pytest.raises(ValueError, match="gross volume"):
+        write_gsdm_geotiff(replace(report, result=invalid), path)
+    assert not path.exists()
+
+    with pytest.raises(ValueError, match="raw volume"):
+        replace(grid, raw_depth_mm=grid.raw_depth_mm * 2).validate(spatial)
+    with pytest.raises(ValueError, match="full-cell gross volume"):
+        replace(grid, full_cell_gross_depth_mm=grid.full_cell_gross_depth_mm * 2).validate(spatial)
+    with pytest.raises(ValueError, match="covered area limit"):
+        replace(grid, full_area_km2=grid.covered_area_km2 * 0.9).validate(spatial)
+
+    # Keep total gross mass and both depth/area identities. Only the local scaling is wrong.
+    gross = grid.gross_volume_mm_km2.copy()
+    gross[0, 0] += 1
+    gross[0, 1] -= 1
+    assert gross.sum() == pytest.approx(grid.gross_volume_mm_km2.sum(), rel=1e-14)
+    redistributed = replace(
+        grid,
+        gross_volume_mm_km2=gross,
+        gross_depth_mm=gross / grid.covered_area_km2,
+        full_cell_gross_depth_mm=gross / grid.full_area_km2,
+    )
+    with pytest.raises(ValueError, match="gross scaling"):
+        redistributed.validate(spatial)
+
+
+def test_geotiff_requires_matching_grid_manifest(spatial: GsdmSpatialResult, tmp_path: Path) -> None:
+    spec = GridSpec(-2000, -2_999_000, 1000, 1000, 4, 2)
+    grid = grid_rainfall(spatial, spec)
+    report = gsdm_grid_report_data(grid, spatial, event_reference="control")
+    other = grid_rainfall(spatial, replace(spec, west=-1900))
+    path = tmp_path / "refused.tif"
+    for stale in (
+        replace(report, result=other),
+        replace(report, event_reference="another event"),
+        replace(report, manifest_json="{}"),
+    ):
+        with pytest.raises(ValueError, match="manifest"):
+            write_gsdm_geotiff(stale, path)
+        assert not path.exists()
 
 
 def test_editable_maps_retain_selected_array_and_explicit_crs(spatial: GsdmSpatialResult) -> None:

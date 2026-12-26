@@ -1,24 +1,20 @@
 """Exercise the pinned provider with invented depth tables and native grids."""
 
-# Rasterio lacks complete type information.
+# Shapely and Pyogrio lack complete type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 import csv
 import json
 from collections.abc import Iterator
-from copy import deepcopy
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import pytest
-import rasterio
 from docx import Document
 from pyogrio.raw import read
 from pyproj import CRS, Geod
 from pyrorb.rorb_codec import parse_design_stm
-from rasterio.transform import Affine
 from shapely.geometry import box
 
 from pmp_toolkit.cli import main
@@ -36,7 +32,7 @@ from pmp_toolkit.core.models import (
     Season,
     SeasonKind,
 )
-from pmp_toolkit.data.contract import PackError, Resource, TrustedIndex, file_digest, json_bytes, parse_manifest
+from pmp_toolkit.data.contract import PackError, TrustedIndex, file_digest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.raster import RasterCoverageError
 from pmp_toolkit.data.registry import Registry, RegistrySet
@@ -45,8 +41,6 @@ from pmp_toolkit.gis.catchments import resolve_catchment
 from pmp_toolkit.methods.gtsmr import (
     ANNUAL_EPW_ID,
     DAF_ID,
-    GRID_SCHEMA,
-    TABLE_SCHEMA,
     TAF_ID,
     WINTER_EPW_ID,
     AreaInterpolation,
@@ -55,7 +49,6 @@ from pmp_toolkit.methods.gtsmr import (
     calculate_from_registry,
     calculate_with_manual_factors,
     resource_id,
-    standard_durations,
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
@@ -81,117 +74,10 @@ from pmp_toolkit.workflow import (
     calculate_candidate,
     fit_candidate_envelope,
 )
-from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic, stage_synthetic_gsdm
+from scripts.synthetic_pack import DATASET, make_pack, stage_synthetic
+from tests.native_fixtures import NOTCH_WKT, install_fixture, install_gsdm, partition
 
 POLYGON = "POLYGON ((140 -30,140.01 -30,140.01 -30.01,140 -30.01,140 -30))"
-
-
-def install_fixture(
-    tmp_path: Path,
-    root: Path,
-    *,
-    profile: Literal["core", "gtsmr", "spatial"] = "core",
-    crs: str = "EPSG:4326",
-    interpolation: AreaInterpolation = AreaInterpolation.LINEAR_AREA,
-    missing: bool = False,
-    shifted: bool = False,
-    taf_values: tuple[float, float, float, float] = (1.0, 1.0, 1.5, 1.5),
-) -> tuple[TrustedIndex, Registry]:
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    staged = tmp_path / "staged"
-    stage_synthetic(staged, "0.1.0-synthetic.1", profile=profile)
-    manifest_path = staged / "manifest.json"
-    manifest = parse_manifest(manifest_path.read_bytes())
-    template = manifest["resources"].pop()
-    old = template["path"]
-    (staged / old).unlink()
-    del manifest["files"][old]
-
-    def add_resource(identifier: str, path: str, schema: str, units: str, format_: str) -> Resource:
-        item = deepcopy(template)
-        item.update(
-            id=identifier,
-            path=path,
-            schema=schema,
-            units=units,
-            format=format_,
-            locator="Invented GTSMR integration fixture",
-            precision="Synthetic binary64 values",
-            coverage="Synthetic test only",
-            interpolation="Invented test policy",
-        )
-        manifest["resources"].append(item)
-        return item
-
-    for kind in () if profile == "spatial" else tuple(TableKind):
-        identifier = resource_id(kind)
-        path = f"resources/{kind.value}.json"
-        payload = {
-            "table_kind": kind.value,
-            "interpolation": interpolation.value,
-            "policy_evidence": "invented test",
-            "curves": [
-                {
-                    "duration_s": duration,
-                    "samples": [
-                        {"area_km2": 1, "depth_mm": 200, "missing_reason": None},
-                        {"area_km2": 100, "depth_mm": 100, "missing_reason": None},
-                    ],
-                }
-                for duration in standard_durations(kind)
-            ],
-        }
-        (staged / path).write_bytes(json_bytes(payload))
-        item = add_resource(identifier, path, TABLE_SCHEMA, "mm", "json")
-        item["interpolation"] = interpolation.value
-        manifest["files"][path] = file_digest(staged / path)
-
-    grids = (
-        (ANNUAL_EPW_ID, "mm", (30, 50, 70, 90)),
-        (WINTER_EPW_ID, "mm", (41.15, 41.15, 41.15, 41.15)),
-        (DAF_ID, "dimensionless", (0.8, 0.8, 0.8, 0.8)),
-        (TAF_ID, "dimensionless", taf_values),
-    )
-    for identifier, units, values in () if profile == "gtsmr" else grids:
-        path = f"resources/{identifier}.tif"
-        item = add_resource(identifier, path, GRID_SCHEMA, units, "geotiff")
-        item["crs"] = crs
-        grid = np.array(values, dtype=np.float64).reshape(2, 2)
-        if identifier == DAF_ID and missing:
-            grid[0, 0] = -9999
-        # Shift one grid by less than the distance from a centre to the polygon boundary.
-        # A slightly larger grid extent keeps the polygon covered while changing the affine.
-        if identifier == DAF_ID and shifted:
-            grid = np.full((3, 3), 0.8, dtype=np.float64)
-            origin = Affine(0.005, 0, 139.999, 0, -0.005, -29.999)
-        else:
-            origin = Affine(0.005, 0, 140, 0, -0.005, -30)
-        with rasterio.open(
-            staged / path,
-            "w",
-            driver="GTiff",
-            width=grid.shape[1],
-            height=grid.shape[0],
-            count=1,
-            dtype="float64",
-            crs=crs,
-            transform=origin,
-            nodata=-9999,
-        ) as dataset:
-            dataset.write(grid, 1)
-        manifest["files"][path] = file_digest(staged / path)
-
-    source = staged.parent / "invented-gtsmr-fixture.json"
-    source.write_bytes(json_bytes({"test": "invented GTSMR table and factor grid fixture"}))
-    source_record = manifest["sources"]["synthetic.samples"]
-    source_record["title"] = "Invented GTSMR test fixture"
-    source_record["original_name"] = source.name
-    source_record["sha256"] = file_digest(source)["sha256"]
-    manifest_path.write_bytes(json_bytes(manifest))
-    index, bundle = make_pack(staged, tmp_path)
-    trusted = TrustedIndex(index, file_digest(index)["sha256"])
-    install_pack(trusted, bundle, root)
-    return trusted, Registry(root, trusted, allow_synthetic=True)
 
 
 def make_registry(tmp_path: Path, *, missing: bool = False, shifted: bool = False) -> RegistrySet:
@@ -289,7 +175,6 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
     _, numeric = install_fixture(tmp_path / "numeric", root, profile="gtsmr")
     _, spatial = install_fixture(tmp_path / "spatial", root, profile="spatial", crs="EPSG:4283")
     registries = RegistrySet((numeric, spatial))
-    # Stay clear of the outer raster boundary after the library CRS round trip.
     geometry = GeometryCatchment(
         "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
         "EPSG:4283",
@@ -333,13 +218,7 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
     assert replay.gtsmr is not None
     assert replay.gtsmr.grid_means == ()
 
-    gsdm_work = tmp_path / "gsdm"
-    gsdm_work.mkdir()
-    stage_synthetic_gsdm(gsdm_work / "staged", "0.1.0-synthetic.1")
-    index, archive = make_pack(gsdm_work / "staged", gsdm_work)
-    trusted = TrustedIndex(index, file_digest(index)["sha256"])
-    install_pack(trusted, archive, root)
-    gsdm = Registry(root, trusted, allow_synthetic=True)
+    _, gsdm = install_gsdm(tmp_path / "gsdm", root)
     gsdm_request = AssessmentRequest(
         geometry,
         methods=(Method.GSDM,),
@@ -363,13 +242,7 @@ def test_candidate_workflow_native_and_manual(tmp_path: Path) -> None:
 def test_candidate_envelope_replay(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "installed"
     tropical_index, tropical = install_fixture(tmp_path / "long", root, profile="gtsmr")
-    short_work = tmp_path / "short"
-    short_work.mkdir()
-    stage_synthetic_gsdm(short_work / "staged", "0.1.0-synthetic.1")
-    index, archive = make_pack(short_work / "staged", short_work)
-    short_index = TrustedIndex(index, file_digest(index)["sha256"])
-    install_pack(short_index, archive, root)
-    short = Registry(root, short_index, allow_synthetic=True)
+    short_index, short = install_gsdm(tmp_path / "short", root)
     registries = RegistrySet((tropical, short))
     long_request = AssessmentRequest(
         ManualCatchment(1),
@@ -523,14 +396,6 @@ def test_cli_native_coverage_refusal(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "candidate" not in row
 
 
-def _partition(split: float) -> tuple[str, tuple[tuple[str, str], ...]]:
-    # Node the parent at the endpoints of the shared edge before area projection.
-    parent = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140.01 -30.01,140 -30.01,140 {split},140 -30))"
-    north = f"POLYGON ((140 -30,140.01 -30,140.01 {split},140 {split},140 -30))"
-    south = f"POLYGON ((140 {split},140.01 {split},140.01 -30.01,140 -30.01,140 {split}))"
-    return parent, (("north", north), ("south", south))
-
-
 def _geodetic_area(top: float, bottom: float, width: float = 0.01) -> float:
     # Independent GRS80 polygon-area check on the small synthetic rectangles.
     # Split each horizontal edge into 100 equal segments to follow parallels.
@@ -544,7 +409,7 @@ def _geodetic_area(top: float, bottom: float, width: float = 0.01) -> float:
 def test_spatial_taf_native_receipts_and_fractional_physical_volume(spatial_registry: Registry) -> None:
     registry = spatial_registry
     registries = RegistrySet((registry,))
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     depth = SelectedGrossDepth(86400, 100, "synthetic historical")
     result = distribute_from_registry(
         registries,
@@ -630,7 +495,7 @@ def test_spatial_taf_shared_boundary_and_refusals(spatial_registry: Registry) ->
     registry = spatial_registry
     registries = RegistrySet((registry,))
     depth = SelectedGrossDepth(86400, 100, "synthetic")
-    parent, children = _partition(-30.0025)
+    parent, children = partition(-30.0025)
     result = distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     assert result.shared_boundary_centre_excess == 2
     assert [receipt.native_mean.centre_count for _, receipt in result.subareas] == [2, 4]
@@ -645,7 +510,7 @@ def test_spatial_taf_shared_boundary_and_refusals(spatial_registry: Registry) ->
         )
     with pytest.raises(PackError, match="CRS"):
         distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4326")
-    parent, children = _partition(-30.001)
+    parent, children = partition(-30.001)
     with pytest.raises(RasterCoverageError, match="No native"):
         distribute_from_registry(registries, depth, catchment_wkt=parent, subareas=children, crs="EPSG:4283")
     outside = "POLYGON ((140 -30,140.02 -30,140.02 -30.01,140 -30.01,140 -30))"
@@ -660,7 +525,7 @@ def test_spatial_taf_invalid_native_data(tmp_path: Path, values: tuple[float, fl
     _, registry = install_fixture(
         tmp_path, tmp_path / "installed", profile="spatial", crs="EPSG:4283", taf_values=values
     )
-    parent, children = _partition(-30.005)
+    parent, children = partition(-30.005)
     with pytest.raises((RasterCoverageError, ValueError), match="masked|TAF"):
         distribute_from_registry(
             RegistrySet((registry,)),
@@ -853,7 +718,7 @@ def test_qualified_rule_native_gtsmr_dispatch(
 @pytest.mark.parametrize("normalize", [False, True])
 def test_spatial_taf_to_model_exports_preserves_selected_scenario(spatial_registry: Registry, normalize: bool) -> None:
     registry = spatial_registry
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     selected_depth = SelectedGrossDepth(86400, 125, "synthetic historical", "synthetic +25%")
     result = distribute_from_registry(
         RegistrySet((registry,)),
@@ -909,7 +774,7 @@ def test_spatial_geopackage_roundtrip(
     tmp_path: Path, spatial_registry: Registry, normalize: bool, output_crs: str | None
 ) -> None:
     registry = spatial_registry
-    parent, children = _partition(-30.004)
+    parent, children = partition(-30.004)
     result = distribute_from_registry(
         RegistrySet((registry,)),
         SelectedGrossDepth(86400, 125, "synthetic depth", "synthetic scenario"),
@@ -943,15 +808,11 @@ def test_spatial_geopackage_roundtrip(
     assert file_digest(path) == before
 
 
-def test_native_gtsmr_keeps_grid_centre_on_source_boundary(tmp_path: Path) -> None:
+@pytest.mark.parametrize("crs", ["EPSG:4283", CRS.from_epsg(4283).to_wkt(version="WKT1_ESRI")], ids=["epsg", "esri"])
+def test_native_gtsmr_keeps_grid_centre_on_source_boundary(tmp_path: Path, crs: str) -> None:
     """A notch places the 50 mm EPW centre on the eastern edge at 140.0075°E."""
     _, registry = install_fixture(tmp_path, tmp_path / "installed", crs="EPSG:4283")
-    geometry = GeometryCatchment(
-        "POLYGON ((140.0001 -30.0001,140.0099 -30.0001,140.0099 -30.0024,"
-        "140.0075 -30.0024,140.0075 -30.0026,140.0099 -30.0026,"
-        "140.0099 -30.0099,140.0001 -30.0099,140.0001 -30.0001))",
-        "EPSG:4283",
-    )
+    geometry = GeometryCatchment(NOTCH_WKT, crs)
     request = AssessmentRequest(
         geometry, methods=(Method.GTSMR,), seasons=(Season(SeasonKind.ANNUAL),), durations_s=(86400,)
     )

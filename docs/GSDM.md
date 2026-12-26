@@ -91,6 +91,11 @@ candidate = calculate_manual(
 assert candidate.depth.adopted_mm is None
 ```
 
+For polygon assessments already in EPSG:4283, sample the validated source
+polygon directly. Use the EPSG:9473 geometry for area. See the
+[boundary correction and replay guidance](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
+before reusing estimates from v0.1.3 or earlier.
+
 For a selected registry, use `load_dda(registry)` from
 `pmp_toolkit.methods.gsdm.dda` and `calculate_gsdm(inputs, dda)` from
 `engine`. The existing registry set's `resolve("gsdm.dda")` selects the

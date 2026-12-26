@@ -22,6 +22,10 @@ python scripts/smoke_wheel.py build/verification --wheelhouse wheelhouse
 
 The wheel check inspects both distributions and installs the wheel offline in a fresh environment. The installed CLI provides help and version information. Track proposed request, result and provenance contracts in [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4).
 
+Source and editable installations carry the checkout identity at build time.
+Reinstall after switching branches or changing tracked files.
+See [development versions](docs/RELEASE.md#development-build-identity).
+
 ## Datapack development checkout
 
 The optional Datapack Git submodule allows both repositories to be browsed in one IDE workspace while keeping their histories, CI, dependencies and release policies independent.

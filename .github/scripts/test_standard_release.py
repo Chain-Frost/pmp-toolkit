@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest.mock import patch
 
+import build_version
 import release_acceptance as acceptance
 import release_publish as preview
 import standard_release as standard
@@ -88,7 +89,7 @@ class StandardReleaseTests(unittest.TestCase):
         marker.parent.mkdir(exist_ok=True)
         marker.write_text("0.1.1")
         project = root / "pyproject.toml"
-        project.write_text('[project]\nversion = "0.1.1"\n')
+        project.write_text('[project]\ndynamic = ["version"]\n')
 
         def git(*args):
             subprocess.check_call(
@@ -107,10 +108,17 @@ class StandardReleaseTests(unittest.TestCase):
 
         with patch.object(preview, "ROOT", root), patch.object(subprocess, "run", self.real_run):
             git("init", "-q")
-            git("add", ".github/release-base", "pyproject.toml")
+            git("add", ".")
             git("commit", "-qm", "Cutover")
             self.assertEqual(preview.release_version(root), "0.1.1")
+            git("tag", "v0.1.1")
+            clean_version = build_version.distribution_version(root)
+            self.assertRegex(clean_version, r"^0\.1\.1\+g[0-9a-f]{12}$")
+            project.write_text(project.read_text() + "# modified")
+            self.assertEqual(build_version.distribution_version(root), clean_version + ".dirty")
+            git("restore", "pyproject.toml")
             git("commit", "--allow-empty", "-qm", "Next merge")
+            self.assertTrue(build_version.distribution_version(root).startswith("0.1.2+g"))
             self.assertEqual(preview.release_version(root), "0.1.2")
             self.assertEqual(preview.release_version(root), "0.1.2")
             git("commit", "--allow-empty", "-qm", "Another merge")
@@ -118,6 +126,25 @@ class StandardReleaseTests(unittest.TestCase):
             self.assertIn('version = "0.1.3"', project.read_text())
             with self.assertRaises(RuntimeError):
                 preview.release_version(root)
+
+    def test_unavailable_source_history(self):
+        self.assertEqual(build_version.distribution_version(self.root), "0+unknown")
+        (self.root / ".git").mkdir()
+        with patch.object(build_version, "_git", side_effect=["a" * 40, "", "true"]):
+            self.assertEqual(build_version.distribution_version(self.root), "0+gaaaaaaaaaaaa.shallow")
+        (self.root / ".github").mkdir()
+        (self.root / ".github/release-base").write_text("0.1.1")
+        (self.root / "pyproject.toml").write_text('[project]\ndynamic = ["version"]')
+        with patch.object(build_version, "_git", return_value="true"), self.assertRaisesRegex(RuntimeError, "Full"):
+            preview.release_version(self.root)
+
+    def test_source_distribution_uses_frozen_version(self):
+        info = self.root / "PKG-INFO"
+        info.write_text("Name: pmp-toolkit\nVersion: 0.1.3+g123456789abc\n")
+        self.assertEqual(build_version.distribution_version(self.root), "0.1.3+g123456789abc")
+        info.write_text("Name: other\nVersion: 1.0\n")
+        with self.assertRaises(ValueError):
+            build_version.distribution_version(self.root)
 
     def test_selection(self):
         source = {"head_sha": SHA, "id": 42, "run_attempt": 1}
@@ -288,7 +315,7 @@ class StandardReleaseTests(unittest.TestCase):
             self.assertEqual(sum("PATCH" in cmd for cmd in commands), 1)
 
 
-class RecordedApprovalTests(unittest.TestCase):
+class MergeApprovalTests(unittest.TestCase):
     merge = "e" * 40
 
     def setUp(self):
@@ -298,17 +325,7 @@ class RecordedApprovalTests(unittest.TestCase):
         self.enterContext(patch.object(preview, "ROOT", root))
         self.enterContext(patch.object(standard, "ROOT", root))
         (root / "pyproject.toml").write_text(f'[project]\nversion = "{TAG[1:]}"')
-        path = preview.approval_file(TAG)
-        path.parent.mkdir(parents=True)
-        self.path = path
-        self.fields = dict(
-            candidate_sha=SHA, confirm_tag=TAG, build_run="42", acceptance_run="43", acceptance_sha256="b" * 64
-        )
-        path.write_text(json.dumps(self.fields))
-        self.change = {
-            "files": [{"filename": path.relative_to(root).as_posix(), "status": "added"}],
-            "parents": [{"sha": SHA}],
-        }
+        self.change = {"commit": {"message": "Implement feature"}}
         repo = {"full_name": standard.REPO}
         self.pr = {
             "user": {"login": "Chain-Frost"},
@@ -321,22 +338,10 @@ class RecordedApprovalTests(unittest.TestCase):
             "merge_commit_sha": self.merge,
             "merged_at": "2026-12-20T10:00:00Z",
         }
-        self.run = {
-            "head_repository": repo,
-            "head_sha": SHA,
-            "head_branch": "main",
-            "event": "workflow_run",
-            "status": "completed",
-            "conclusion": "success",
-            "path": ".github/workflows/auto-publish.yml",
-            "updated_at": "2026-12-20T09:59:00Z",
-            "run_attempt": 1,
-        }
         self.responses = {
             f"commits/{self.merge}": self.change,
             f"commits/{self.merge}/pulls?per_page=100": [self.pr],
             "pulls/7": self.pr,
-            "actions/runs/43": self.run,
             "git/ref/heads/main": {"object": {"sha": self.merge}},
         }
         for module in (standard, preview):
@@ -406,68 +411,13 @@ class RecordedApprovalTests(unittest.TestCase):
             publish.assert_called_once()
             receipt.assert_called_once()
 
-    def test_approval_selects_record_without_rebuilding(self):
-        with (
-            patch.object(preview, "checked_trigger", return_value={"head_sha": self.merge}),
-            patch.object(preview, "outputs") as output,
-        ):
-            preview.select()
-            output.assert_called_once_with(mode="record")
-
-    def test_read_only_then_publish_original_candidate(self):
-        build = {"source_commit": SHA, "source_tree": "c" * 40, "release_files": []}
-        for command in ("check-record", "publish-record"):
+    def test_obsolete_commands_cannot_publish(self):
+        for command in ("check-record", "publish-record", "rehearse"):
             with (
                 patch.object(standard.sys, "argv", ["script", command]),
-                patch.object(standard, "verify_candidate", return_value=build) as verify,
-                patch.object(standard, "publish") as publish,
+                self.assertRaisesRegex(RuntimeError, "Unexpected arguments"),
             ):
                 standard.main()
-                self.assertEqual(verify.call_args.args[1:], (SHA, TAG, "42", "43", "1", "b" * 64))
-                self.assertEqual(verify.call_args.kwargs, {"main_sha": self.merge})
-                if command == "check-record":
-                    publish.assert_not_called()
-                else:
-                    publish.assert_called_once_with(verify.call_args.args[0], TAG, build, main_sha=self.merge)
-
-    def test_record_must_be_only_change_and_match_parent(self):
-        file = self.change["files"][0]
-        for change in (
-            {"files": []},
-            {"files": [file, file]},
-            {"files": [dict(file, status="modified")]},
-            {"parents": [{"sha": self.merge}]},
-            {"parents": [REF, REF]},
-        ):
-            with patch.dict(self.change, change), self.assertRaises(RuntimeError):
-                standard.recorded_approval(self.merge, TAG)
-
-    def test_stale_or_ambiguous_record(self):
-        for fields in ({"confirm_tag": "v2.0.0"}, {"acceptance_sha256": "wrong"}, {"extra": True}):
-            self.path.write_text(json.dumps(self.fields | fields))
-            with self.assertRaises(RuntimeError):
-                standard.recorded_approval(self.merge, TAG)
-        self.path.write_text('{"confirm_tag": "v2.0.0",' + json.dumps(self.fields)[1:])
-        with self.assertRaisesRegex(RuntimeError, "Duplicate"):
-            standard.recorded_approval(self.merge, TAG)
-
-    def test_owner_and_run_provenance(self):
-        for field in ("GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR"):
-            with patch.dict(os.environ, {field: "other"}), self.assertRaises(RuntimeError):
-                standard.recorded_approval(self.merge, TAG)
-        for change in (
-            {"user": {"login": "other"}},
-            {"merged_by": {"login": "other"}},
-            {"head": {"repo": {"full_name": "fork"}}},
-            {"merged": False},
-            {"changed_files": 2},
-            {"merged_at": "2026-12-20T09:00:00Z"},
-        ):
-            with patch.dict(self.pr, change), self.assertRaises(RuntimeError):
-                standard.recorded_approval(self.merge, TAG)
-        for change in ({"event": "pull_request"}, {"head_sha": self.merge}, {"conclusion": "failure"}):
-            with patch.dict(self.run, change), self.assertRaises(RuntimeError):
-                standard.recorded_approval(self.merge, TAG)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,31 @@ results. Historical BoM cases use existing receipts, without a fresh extraction
 or any change to the published values. Signed differences are calculated minus
 published at the indicated stage.
 
+## Native GSDM grid boundaries
+
+For native GDA94 (EPSG:4283) polygons the original validated geometry determines
+the grid centres, including boundary centres. The EPSG:9473 geometry still
+determines physical area. A round trip through that area CRS can change
+whether the polygon covers a centre.
+
+The [synthetic control](../../tests/test_native_gsdm.py) compared the released
+[v0.1.3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.3) workflow
+and direct native sampling with the same one-hour raw depth of 239.621381 mm
+and elevation factor 1. Both use an area of 1.0220343155 km².
+
+| Geometry | Centres | Mean EPW (mm) | Adjusted depth (mm) | Preliminary depth (mm) |
+| --- | ---: | ---: | ---: | ---: |
+| Reprojected on Linux with PROJ 9.8.1 | 3 | 63.333333 | 145.225079 | 150 |
+| Original native polygon | 4 | 60.000000 | 137.581654 | 140 |
+
+Recheck previous native GSDM polygon assessments that used grid-derived EPW,
+starting with edges near grid centres. Use the original geometry, the same
+pinned resources and the recorded factors. Compare the selected centres,
+geometry digest, EPW and all depth stages before reusing the results. Record
+any changes against the study. Reprojection errors depend on the geometry
+and software environment. The synthetic difference gives no general
+correction factor. Manual moisture factors and point screening are unchanged.
+
 ## PMP8-C — Annual rainfall interpolation
 
 **Equation implementation passes. Worked-example reproduction fails.**

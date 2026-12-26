@@ -129,8 +129,9 @@ def test_all_zones_and_partial_applicable_durations(prepared: tuple[RegistrySet,
     assert sum(row.stage == "no_estimate" for row in report.depth_rows) == 4
     assert all(row.depth_mm is None for row in report.depth_rows if row.stage == "adopted")
     document = Document(io.BytesIO(render_docx(report)))
-    values = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
-    assert "invented rule evidence" in values
+    cells = [cell.text for table in document.tables for row in table.rows for cell in row.cells]
+    assert cells.count("invented rule evidence") == 1
+    values = set(cells)
     assert "eligible_subset" in values
     assert {decision.applicability.value for decision in run.decisions} <= values
     assert {decision.reason for decision in run.decisions} <= values

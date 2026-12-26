@@ -6,8 +6,11 @@ on:
     paths:
       - src/pmp_toolkit/gis/applicability.py
       - src/pmp_toolkit/gis/bom_rules.py
+      - src/pmp_toolkit/gis/qualification.py
+      - src/pmp_toolkit/gis/regions.py
       - src/pmp_toolkit/gis/vector.py
       - src/pmp_toolkit/gis/catchments.py
+      - src/pmp_toolkit/_candidates.py
       - src/pmp_toolkit/workflow.py
       - src/pmp_toolkit/session.py
       - .github/workflows/polygon-regression.yml

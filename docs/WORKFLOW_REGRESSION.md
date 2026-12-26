@@ -6,7 +6,7 @@ offline. Run from the repository root. Pytest retains recent runs in its
 standard temporary directory.
 
 ```sh
-python -m pytest -q tests/test_gtsmr_registry.py::test_qualified_rule_native_gtsmr_dispatch tests/test_gtsmr_registry.py::test_native_gtsmr_keeps_grid_centre_on_source_boundary tests/test_gsam_registry.py::test_gsam_cli_preliminary_with_pinned_config_and_report
+python -m pytest -q tests/test_native_gsdm.py tests/test_gtsmr_registry.py::test_qualified_rule_native_gtsmr_dispatch tests/test_gtsmr_registry.py::test_native_gtsmr_keeps_grid_centre_on_source_boundary tests/test_gsam_registry.py::test_gsam_cli_preliminary_with_pinned_config_and_report
 ```
 
 ## What the controls establish
@@ -18,11 +18,11 @@ describes the separate source-backed assessment route.
 | Case | Reproducible check |
 |---|---|
 | Small GSDM polygon | [GSDM partition](../tests/test_gsdm_model_exports.py) independently integrates a 4.5 km² catchment, then checks raw, normalised and climate-scaled model data. [Spatial reports](../tests/test_gsdm_reporting.py) check the GIS layers and empty contours separately. |
-| Coastal annual, Inland annual, SW WA winter GTSMR | The three dispatch cases above check the applicable raw table and seasonal grid, reopen the editable report and GeoPackage, and reconstruct rainfall from both model files. [The polygon workflow](../tests/test_bom_rules.py) additionally loads a pattern from a registry and applies an explicit climate scenario. |
+| Coastal annual, Inland annual, SW WA winter GTSMR | The three dispatch cases above check the applicable raw table and seasonal grid, reopen the editable report and GeoPackage, and reconstruct rainfall from both model files. [The polygon workflow](../tests/test_polygon_workflow.py) additionally loads a pattern from a registry and applies an explicit climate scenario. |
 | Ordinary GSAM | The CLI control above refuses missing eligibility evidence. With synthetic evidence it compares the reported preliminary value with a native candidate, reuses its modified TAF receipt, then reopens the GeoPackage, direct STM and TUFLOW CSV. |
-| WA transition | [Transition tests](../tests/test_bom_rules.py) retain computed Coastal and blocked Inland cases. The [installed polygon check](../.github/scripts/polygon_regression.py) uses separate pinned data and a 610 mm Coastal preliminary control. |
+| WA transition | [Transition tests](../tests/test_wa_transition.py) retain computed Coastal and blocked Inland cases. The [installed polygon check](../.github/scripts/polygon_regression.py) uses separate pinned data and a 610 mm Coastal preliminary control. |
 | Boundary or overlapping methods | [Rule workflow](../tests/test_rule_workflow.py) retains multiple eligible alternatives and blocks uncertain footprints. An uncertain decision must never supply a model storm. |
-| Mixed batch | [Independent feature rows](../tests/test_bom_rules.py) cover valid, invalid and blocked inputs in one invocation. [Batch exports](../tests/test_model_exports.py) separately check repeated identifiers, clocks, dry periods and refusal of a wrong parent volume. |
+| Mixed batch | [Independent feature rows](../tests/test_feature_batch.py) cover valid, invalid and blocked inputs in one invocation. [Batch exports](../tests/test_model_exports.py) separately check repeated identifiers, clocks, dry periods and refusal of a wrong parent volume. |
 
 ## Expected values and tolerances
 
@@ -41,6 +41,19 @@ must preserve that footprint, including its exact TAF receipt. An unnecessary
 round trip through the area CRS dropped one centre on the development system,
 giving 110 mm preliminary instead of 100 mm. Never require that projection
 error on other systems. The equal-area calculation still determines area.
+
+The [GSDM tests](../tests/test_native_gsdm.py) use the same notch. They
+require the source WKB digest, four centres, a 60 mm mean and 140 mm
+preliminary at one hour. They compare the synthetic raw depth
+`240 − 40 log10(area in km²)` and the adjustment by EPW / 104.5 with
+relative tolerance 1e-12. Edge and vertex centres count, including hole
+boundaries. Hole interiors do not count. A selected masked cell must
+prevent the mean. Equivalent ESRI GDA94 WKT must reproduce the four-centre
+selection for both methods. The [CSV batch control](../tests/test_feature_batch.py)
+requires 4, 3 and 4 centres for the exact, just outside and just inside
+boundaries, with a distinct digest for each source polygon.
+The [numerical register](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
+identifies previous assessments for review.
 
 For GSAM the synthetic summer and autumn values are 450 and 375 mm. The
 selected 450 mm test depth yields four 112.5 mm increments and four dry

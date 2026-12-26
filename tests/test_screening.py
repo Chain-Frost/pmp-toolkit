@@ -15,7 +15,7 @@ from pmp_toolkit.gis.applicability import evaluate_applicability
 from pmp_toolkit.gis.bom_rules import ANNUAL, WINTER, load_australian_rules
 from pmp_toolkit.gis.catchments import resolve_point_area
 from pmp_toolkit.gis.screening import ScreeningSite, write_screening_map
-from tests.test_bom_rules import _prepare  # pyright: ignore[reportPrivateUsage]
+from tests.bom_fixtures import prepare_rules
 
 SITES = (
     ScreeningSite("west", 140.4, -31),
@@ -28,7 +28,7 @@ SITES = (
 
 
 def test_named_screening_reopens_and_agrees_with_individual_decisions(tmp_path: Path) -> None:
-    registries, _, _ = _prepare(tmp_path, bundled_rules=True)
+    registries, _, _ = prepare_rules(tmp_path, bundled_rules=True)
     rules = load_australian_rules(registries, durations_s=(86400,))
 
     def screen(name: str, sites: tuple[ScreeningSite, ...]):
@@ -115,7 +115,7 @@ def test_named_screening_reopens_and_agrees_with_individual_decisions(tmp_path: 
 
 
 def test_screening_winter_and_approximate_overlap(tmp_path: Path) -> None:
-    registries, _, _ = _prepare(tmp_path, bundled_rules=True)
+    registries, _, _ = prepare_rules(tmp_path, bundled_rules=True)
     for footprint in (Footprint.POINT_SAMPLE, Footprint.CIRCLE):
         rows = write_screening_map(
             tmp_path / footprint.value,
@@ -139,7 +139,7 @@ def test_screening_winter_and_approximate_overlap(tmp_path: Path) -> None:
 
 
 def test_bad_sites_do_not_publish(tmp_path: Path) -> None:
-    registries, _, _ = _prepare(tmp_path, bundled_rules=True)
+    registries, _, _ = prepare_rules(tmp_path, bundled_rules=True)
     for sites in ((), (SITES[0], SITES[0]), (*SITES, ScreeningSite("bad", 0, 0))):
         with pytest.raises(ValueError):
             write_screening_map(
@@ -153,3 +153,34 @@ def test_bad_sites_do_not_publish(tmp_path: Path) -> None:
                 durations_s=(86400,),
             )
         assert not (tmp_path / "failed").exists()
+
+
+def test_offline_guard_precedes_rule_projection_and_screening(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from pmp_toolkit.core.models import AssessmentRequest
+    from pmp_toolkit.gis.bom_rules import assess_australian
+
+    registries, _, _ = prepare_rules(tmp_path, bundled_rules=True)
+    point = PointAreaCatchment(140.4, -31, "EPSG:4283", 100)
+    destination = tmp_path / "never-published"
+    with (
+        patch("pyproj.network.is_network_enabled", return_value=True),
+        patch("pyproj.Transformer.from_crs", side_effect=AssertionError("projection before offline check")),
+    ):
+        with pytest.raises(ValueError, match="PROJ network"):
+            assess_australian(AssessmentRequest(point, durations_s=(86400,)), registries)
+        with pytest.raises(ValueError, match="PROJ network"):
+            resolve_point_area(point)
+        with pytest.raises(ValueError, match="PROJ network"):
+            write_screening_map(
+                destination,
+                registries,
+                SITES,
+                crs="EPSG:4283",
+                area_km2=100,
+                footprint=Footprint.POINT_SAMPLE,
+                season=ANNUAL,
+                durations_s=(86400,),
+            )
+    assert not destination.exists()

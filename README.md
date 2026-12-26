@@ -43,9 +43,8 @@ ARR worked-example discrepancies remain open.
 
 For [named-site screening maps](docs/APPLICABILITY.md), use the Python GIS API.
 [Historical comparison](docs/HISTORICAL.md) accepts manually transcribed values.
-[Automatic GSAM pre-burst generation](docs/MODEL_EXPORTS.md#automatic-gsam-pre-burst)
-requires a separately authorised profile. The public complete profile alone
-cannot provide those intervals.
+Use the [optional GSAM pre-burst supplement](docs/DATAPACK.md#current-profiles)
+with a separate data root and the baseline profile for complete storms.
 
 ## Install and assess
 
@@ -70,7 +69,8 @@ the original BoM archives or conversion tools. GSAM uses the same installed prof
 independently evidenced applicability. Once dependencies and data are
 installed, calculations run offline using the selected index.
 
-For development from a reviewed Toolkit checkout:
+For development from a reviewed Toolkit checkout, follow the
+[source version guidance](docs/RELEASE.md#development-build-identity).
 
 ```sh
 python -m venv .venv

@@ -314,3 +314,24 @@ use the selected frame; output CRS is independent. This does not change
 the shared preliminary or GTSMR area convention. See
 [GSDM spatial rainfall](GSDM_SPATIAL.md). Do not relabel coordinates or
 infer an unknown source CRS.
+
+### Native grid centres
+
+For GSDM and GTSMR a validated geographic GDA94 polygon already uses the
+native grid coordinates. Sample its original footprint, including boundary
+centres. Compare CRS definitions using the Toolkit's XY convention so an
+equivalent ESRI axis order retains that footprint. Record the source CRS and
+geometry independently. A projected GDA94 input or a different datum still
+requires the qualified transformation. Calculate area separately in EPSG:9473.
+
+The [boundary controls](WORKFLOW_REGRESSION.md#expected-values-and-tolerances)
+cover the native selection. See the [numerical register](validation/numerical-dispositions.md#native-gsdm-grid-boundaries)
+before reusing affected assessments.
+
+### Offline projection
+
+Disable PROJ network access before loading national rules, running named-site
+screening or transforming catchments. Toolkit checks the current PyProj
+setting before constructing a transformer and leaves that setting unchanged.
+Install any required transformation grids locally. A missing transformation
+does not authorise a ballpark operation.

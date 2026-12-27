@@ -11,11 +11,13 @@ from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
 
 from packaging.version import Version
 
 from pmp_toolkit._publication import staged_output
+from pmp_toolkit.core.units import Quantity
+from pmp_toolkit.core.validation import require_instance, require_items
 from pmp_toolkit.rainfall._gross import closes as _close
 from pmp_toolkit.rainfall._gross import nonnegative as _number
 from pmp_toolkit.rainfall._gross import rainfall_sum as _sum
@@ -37,6 +39,26 @@ class SubareaRainfall:
     area_km2: float
     gross_depth_mm: float
     depths_mm: tuple[float, ...]
+
+    @classmethod
+    def from_quantities(
+        cls,
+        *,
+        subarea_id: str,
+        area: Quantity,
+        gross_depth: Quantity,
+        depths: tuple[Quantity, ...],
+    ) -> Self:
+        """Create subarea rainfall from an area and ordered gross interval depths in explicit units."""
+        require_instance(area, Quantity, "area")
+        require_instance(gross_depth, Quantity, "gross_depth")
+        require_items(depths, Quantity, "depths")
+        return cls(
+            subarea_id=subarea_id,
+            area_km2=area.as_value("km2", kind="area"),
+            gross_depth_mm=gross_depth.as_value("mm", kind="rainfall_depth"),
+            depths_mm=tuple(depth.as_value("mm", kind="rainfall_depth") for depth in depths),
+        )
 
     def __post_init__(self) -> None:
         _identity(self.subarea_id)
@@ -74,6 +96,30 @@ class ParentGrossTarget:
     duration_seconds: int
     area_km2: float
     gross_depth_mm: float
+
+    @classmethod
+    def from_quantities(
+        cls,
+        *,
+        event_id: str,
+        depth_kind: str,
+        depth_reference: str,
+        duration: Quantity,
+        area: Quantity,
+        gross_depth: Quantity,
+    ) -> Self:
+        """Create an independent parent target with explicit units."""
+        require_instance(area, Quantity, "area")
+        require_instance(duration, Quantity, "duration")
+        require_instance(gross_depth, Quantity, "gross_depth")
+        return cls(
+            event_id=event_id,
+            depth_kind=depth_kind,
+            depth_reference=depth_reference,
+            duration_seconds=duration.seconds(),
+            area_km2=area.as_value("km2", kind="area"),
+            gross_depth_mm=gross_depth.as_value("mm", kind="rainfall_depth"),
+        )
 
     def __post_init__(self) -> None:
         _identity(self.event_id)
@@ -113,6 +159,32 @@ class GrossStorm:
     rainfall_kind: str = "gross"
     parent_target: ParentGrossTarget | None = None
     spatial_depths: tuple[SubareaGrossDepth, ...] = ()
+
+    @classmethod
+    def from_quantities(
+        cls,
+        *,
+        event_id: str,
+        depth_kind: str,
+        depth_reference: str,
+        time_edges: tuple[Quantity, ...],
+        subareas: tuple[SubareaRainfall, ...],
+        rainfall_kind: str = "gross",
+        parent_target: ParentGrossTarget | None = None,
+        spatial_depths: tuple[SubareaGrossDepth, ...] = (),
+    ) -> Self:
+        """Create a gross storm on the exact elapsed-second clock supplied by the caller."""
+        require_items(time_edges, Quantity, "time_edges")
+        return cls(
+            event_id=event_id,
+            depth_kind=depth_kind,
+            depth_reference=depth_reference,
+            time_edges_seconds=tuple(edge.seconds() for edge in time_edges),
+            subareas=subareas,
+            rainfall_kind=rainfall_kind,
+            parent_target=parent_target,
+            spatial_depths=spatial_depths,
+        )
 
     def __post_init__(self) -> None:
         _identity(self.event_id)

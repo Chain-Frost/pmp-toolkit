@@ -95,7 +95,7 @@ Build wheel/sdist and prefetch dependencies explicitly for the clean offline ins
 
 ```sh
 python -m build
-python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27"
+python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "pint>=0.25.2,<1" pyrorb "python-docx>=1.2,<2"
 python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
 ```
 

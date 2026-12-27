@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import Self
+
+from pmp_toolkit.core.units import Quantity
+from pmp_toolkit.core.validation import require_instance
 
 
 def _finite_number(value: object) -> bool:
@@ -27,6 +31,29 @@ class SubareaGrossDepth:
     raw_volume_mm_km2: float
     normalisation_factor: float = 1.0
     climate_factor: float = 1.0
+
+    @classmethod
+    def from_quantities(
+        cls,
+        *,
+        identifier: str,
+        geometry_sha256: str,
+        area: Quantity,
+        raw_volume: Quantity,
+        normalisation_factor: float = 1.0,
+        climate_factor: float = 1.0,
+    ) -> Self:
+        """Create a receipt from physical area and volume before spatial scaling."""
+        require_instance(area, Quantity, "area")
+        require_instance(raw_volume, Quantity, "raw_volume")
+        return cls(
+            identifier=identifier,
+            geometry_sha256=geometry_sha256,
+            area_km2=area.as_value("km2", kind="area"),
+            raw_volume_mm_km2=raw_volume.as_value("mm km²", kind="volume"),
+            normalisation_factor=normalisation_factor,
+            climate_factor=climate_factor,
+        )
 
     def __post_init__(self) -> None:
         if not self.identifier.strip() or not self.geometry_sha256:

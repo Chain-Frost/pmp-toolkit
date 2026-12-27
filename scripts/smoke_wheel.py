@@ -48,6 +48,7 @@ PACKAGE_FILES = {
     "_candidates.py",
     "core/__init__.py",
     "core/models.py",
+    "core/units.py",
     "core/codec.py",
     "reporting.py",
     "_word.py",
@@ -133,6 +134,9 @@ def main() -> None:
                 "from pmp_toolkit.core.codec import request_from_json, request_to_json, "
                 "result_from_json, result_to_json; "
                 "request = AssessmentRequest(ManualCatchment(1.0)); "
+                "from pmp_toolkit.core.units import Quantity; "
+                "assert ManualCatchment.from_quantity(Quantity(100, 'ha')) == request.catchment; "
+                "assert Quantity(0.5, 'h').seconds() == 1800; "
                 "assert request_from_json(request_to_json(request)) == request; "
                 "installed_version = version('pmp-toolkit'); "
                 "result = AssessmentResult(request, (), installed_version); "

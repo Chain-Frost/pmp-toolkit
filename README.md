@@ -48,6 +48,9 @@ with a separate data root and the baseline profile for complete storms.
 
 ## Install and assess
 
+For area, duration, rainfall and override inputs in alternative units, see the
+[Python quantity examples](docs/COMMON_CONTRACTS.md#declared-engineering-units).
+
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 [software verification and installation](docs/RELEASE.md#current-standard-release) and
 [v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions.

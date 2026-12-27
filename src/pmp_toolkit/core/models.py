@@ -3,8 +3,9 @@
 from dataclasses import dataclass, field
 from enum import StrEnum
 from re import fullmatch
-from typing import Literal
+from typing import Literal, Self
 
+from pmp_toolkit.core.units import Quantity
 from pmp_toolkit.core.validation import require_instance as _instance
 from pmp_toolkit.core.validation import require_items as _items
 from pmp_toolkit.core.validation import require_number as _number
@@ -16,6 +17,34 @@ class Method(StrEnum):
     GTSMR = "gtsmr"
     GSAM = "gsam"
     WCTAS = "wctas"
+
+
+_OVERRIDE_UNITS: dict[Method, dict[str, str]] = {
+    Method.GSDM: {
+        "maximum_duration_s": "s",
+        "eaf": "dimensionless",
+        "mean_elevation_m": "m",
+        "smooth_fraction": "dimensionless",
+        "rough_fraction": "dimensionless",
+        "maf": "dimensionless",
+        "epw_mm": "mm",
+    },
+    Method.GTSMR: {"epw_mm": "mm", "daf": "dimensionless", "taf": "dimensionless"},
+    Method.GSAM: {"summer_epw_mm": "mm", "autumn_epw_mm": "mm", "taf": "dimensionless"},
+}
+_OVERRIDE_KINDS = {
+    "mean_elevation_m": "elevation",
+    "smooth_fraction": "terrain_fraction",
+    "rough_fraction": "terrain_fraction",
+    "epw_mm": "epw",
+    "summer_epw_mm": "epw",
+    "autumn_epw_mm": "epw",
+}
+
+
+def manual_override_units(method: Method) -> dict[str, str]:
+    """Return canonical units for all supported overrides of a method."""
+    return _OVERRIDE_UNITS.get(method, {}).copy()
 
 
 class SeasonKind(StrEnum):
@@ -155,6 +184,23 @@ class PointAreaCatchment:
     orientation_deg: float | None = None
     kind: Literal["point_area"] = field(default="point_area", init=False)
 
+    @classmethod
+    def from_quantity(
+        cls,
+        x: float,
+        y: float,
+        crs: str,
+        area: Quantity,
+        *,
+        role: CoordinateRole = CoordinateRole.REPRESENTATIVE,
+        footprint: Footprint = Footprint.POINT_SAMPLE,
+        aspect_ratio: float | None = None,
+        orientation_deg: float | None = None,
+    ) -> Self:
+        """Construct a screening input from an explicitly unit-tagged area."""
+        _instance(area, Quantity, "area")
+        return cls(x, y, crs, area.as_value("km2", kind="area"), role, footprint, aspect_ratio, orientation_deg)
+
     def __post_init__(self) -> None:
         _number(self.x, "x")
         _number(self.y, "y")
@@ -179,6 +225,12 @@ class PointAreaCatchment:
 class ManualCatchment:
     area_km2: float
     kind: Literal["manual"] = field(default="manual", init=False)
+
+    @classmethod
+    def from_quantity(cls, area: Quantity) -> Self:
+        """Construct a manual catchment from an explicitly unit-tagged area."""
+        _instance(area, Quantity, "area")
+        return cls(area.as_value("km2", kind="area"))
 
     def __post_init__(self) -> None:
         _number(self.area_km2, "area_km2", nonnegative=True)
@@ -251,6 +303,23 @@ class ManualOverride:
     reason: str
     method: Method | None = None
 
+    @classmethod
+    def from_quantity(
+        cls, parameter_id: str, quantity: Quantity, evidence_id: str, reason: str, *, method: Method
+    ) -> Self:
+        """Normalise a supported method override to its existing parameter unit."""
+        _instance(method, Method, "method")
+        _text(parameter_id, "parameter_id")
+        _instance(quantity, Quantity, "quantity")
+        unit = _OVERRIDE_UNITS.get(method, {}).get(parameter_id)
+        if unit is None:
+            raise ValueError(f"Unsupported override for {method}: {parameter_id}")
+        if parameter_id == "maximum_duration_s":
+            value = quantity.seconds()
+        else:
+            value = quantity.as_value(unit, kind=_OVERRIDE_KINDS.get(parameter_id, parameter_id))
+        return cls(ParameterValue(parameter_id, value, unit, evidence_id), reason, method)
+
     def __post_init__(self) -> None:
         _instance(self.parameter, ParameterValue, "parameter")
         _text(self.reason, "override reason")
@@ -266,6 +335,24 @@ class AssessmentRequest:
     durations_s: tuple[int, ...] | None = None
     overrides: tuple[ManualOverride, ...] = ()
     packs: tuple[PackReference, ...] = ()
+
+    @classmethod
+    def from_quantities(
+        cls,
+        catchment: CatchmentInput,
+        *,
+        methods: tuple[Method, ...] | None = None,
+        seasons: tuple[Season, ...] | None = None,
+        durations: tuple[Quantity, ...] | None = None,
+        overrides: tuple[ManualOverride, ...] = (),
+        packs: tuple[PackReference, ...] = (),
+    ) -> Self:
+        """Normalise ordered duration quantities to exact integer seconds."""
+        durations_s = None
+        if durations is not None:
+            _items(durations, Quantity, "durations")
+            durations_s = tuple(duration.seconds() for duration in durations)
+        return cls(catchment, methods, seasons, durations_s, overrides, packs)
 
     def __post_init__(self) -> None:
         _validate_catchment(self.catchment)

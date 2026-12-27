@@ -17,6 +17,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from pmp_toolkit.core.models import Footprint, GeometryCatchment, ManualCatchment, PointAreaCatchment, VectorCatchment
+from pmp_toolkit.core.units import Quantity
 from pmp_toolkit.gis.batch import read_catchment_batch, read_point_batch
 from pmp_toolkit.gis.catchments import (
     AREA_CRS,
@@ -56,6 +57,28 @@ def test_geographic_area_against_independent_geodesic_boundary() -> None:
     assert result.area_km2 == pytest.approx(abs(reference) / 1_000_000, rel=2e-6)
     from_wkt = resolve_catchment(GeometryCatchment(polygon.wkt, "EPSG:7844"))
     assert result.geometry_sha256 == from_wkt.geometry_sha256
+
+
+@pytest.mark.parametrize(
+    ("crs", "x", "y"),
+    [
+        ("EPSG:7844", 145.0, -38.0),
+        ("EPSG:7855", 324396.629207, 5792297.632638),
+        ("EPSG:9473", 1147633.143149, -4212901.007179),
+    ],
+)
+@pytest.mark.parametrize(("value", "unit"), [(2500, "ha"), (25, "km²"), (25_000_000, "m2")])
+def test_quantity_area_across_crs(crs: str, x: float, y: float, value: int, unit: str) -> None:
+    """Same GDA2020 point in lon/lat, MGA zone 55 and Australian Albers."""
+    request = PointAreaCatchment.from_quantity(x, y, crs, Quantity(value, unit), footprint=Footprint.CIRCLE)
+    result = resolve_point_area(request)
+    assert result.screening
+    assert result.area_km2 == 25
+    assert result.footprint_area_km2 == pytest.approx(25, rel=1e-5)
+    assert result.sample_point is not None
+    # Fixed projected control, with 1 mm allowance for same-datum projection roundoff.
+    assert result.sample_point.x == pytest.approx(1147633.143149, abs=0.001)
+    assert result.sample_point.y == pytest.approx(-4212901.007179, abs=0.001)
 
 
 def test_crs_axis_and_units() -> None:

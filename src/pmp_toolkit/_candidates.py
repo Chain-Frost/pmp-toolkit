@@ -27,6 +27,7 @@ from pmp_toolkit.core.models import (
     SeasonKind,
     Severity,
     VectorCatchment,
+    manual_override_units,
 )
 from pmp_toolkit.core.validation import require_text
 from pmp_toolkit.data.contract import IncompatibleResource
@@ -241,17 +242,11 @@ def _gsdm(
     receipt: CatchmentReceipt,
     wkt: str | None,
 ) -> tuple[tuple[engine.GsdmDepth, ...], tuple[Diagnostic, ...]]:
-    allowed = {
-        "maximum_duration_s": "s",
-        "eaf": "dimensionless",
-        "mean_elevation_m": "m",
-        "smooth_fraction": "dimensionless",
-        "rough_fraction": "dimensionless",
-    }
-    if options.route is FactorRoute.MANUAL:
-        allowed["maf"] = "dimensionless"
-    elif options.route is FactorRoute.POINT_EPW:
-        allowed["epw_mm"] = "mm"
+    allowed = manual_override_units(Method.GSDM)
+    if options.route is not FactorRoute.MANUAL:
+        del allowed["maf"]
+    if options.route is not FactorRoute.POINT_EPW:
+        del allowed["epw_mm"]
     overrides = _overrides(request, Method.GSDM, allowed)
     limit = _required(overrides, "maximum_duration_s").parameter
     if int(limit.value) != limit.value:
@@ -326,7 +321,7 @@ def _gtsmr(
         if duration not in native
     )
     if options.route is FactorRoute.MANUAL:
-        overrides = _overrides(request, Method.GTSMR, {"epw_mm": "mm", "daf": "dimensionless", "taf": "dimensionless"})
+        overrides = _overrides(request, Method.GTSMR, manual_override_units(Method.GTSMR))
         epw, daf, taf = (_required(overrides, name) for name in ("epw_mm", "daf", "taf"))
         factors = tropical.CatchmentFactors(
             epw.parameter.value,
@@ -372,9 +367,7 @@ def _gsam(
         raise ValueError("GSAM replay requires standard source durations from 24 to 96 hours")
     grid_means: tuple[NativePointMean, ...] = ()
     if options.route is FactorRoute.MANUAL:
-        overrides = _overrides(
-            request, Method.GSAM, {"summer_epw_mm": "mm", "autumn_epw_mm": "mm", "taf": "dimensionless"}
-        )
+        overrides = _overrides(request, Method.GSAM, manual_override_units(Method.GSAM))
         summer, autumn, taf = (_required(overrides, name) for name in ("summer_epw_mm", "autumn_epw_mm", "taf"))
         factors = gsam.CatchmentFactors(
             summer.parameter.value,

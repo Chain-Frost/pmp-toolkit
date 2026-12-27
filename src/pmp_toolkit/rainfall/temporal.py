@@ -405,6 +405,8 @@ def load_pattern(
     """Select a pattern from a verified installed profile, retaining its reference."""
     if resource_id not in RESOURCE_IDS:
         raise IncompatibleResource(f"Unsupported temporal resource: {resource_id}")
+    if registry.metadata(resource_id)["units"] != "dimensionless":
+        raise IncompatibleResource("Temporal patterns require dimensionless fractions")
     catalog = registry.json_lookup(resource_id, SCHEMA, decode_temporal)
     if (catalog.method, catalog.zone) != RESOURCE_IDS[resource_id]:
         raise IncompatibleResource("Temporal resource identity does not match payload")

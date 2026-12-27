@@ -39,3 +39,69 @@ assert request_from_json(request_to_json(request)) == request
 - #5 owns resolved layer/feature selection, validated CRS, resolved geometry fingerprint, area method and geometry/area used in a run. A path or the raw request alone cannot identify a resolved catchment. Keep the representation provisional until #5 can verify it for vector, WKT, screening and manual inputs. #7 selects applicable method cases. #8/#10/#11/#12/#13/#14/#15 populate stages and implement scientific validation. #16 handles config-file input, reports and path privacy.
 - `toolkit_version` records the installed distribution version. #20 release evidence also needs the exact source commit and wheel digest, plus the resolved input and dataset identities. Builds from different commits can share the same development version.
 - This PR does not resolve exact 500/1000 km² limits, zone rules, factor ranges, source rights, source digitisation, data-pack security or calculations. Do not claim engineering capability based on these models.
+
+## Declared engineering units
+
+Use the numeric constructors for canonical data. For labelled Python inputs, select a
+quantity factory explicitly. The resulting request uses the same v1 fields and validation.
+
+```python
+from pmp_toolkit.core.models import AssessmentRequest, ManualCatchment
+from pmp_toolkit.core.units import Quantity
+
+area = Quantity(2500, "ha", kind="area")
+request = AssessmentRequest.from_quantities(ManualCatchment.from_quantity(area), durations=(Quantity(24, "h"),))
+assert request == AssessmentRequest(ManualCatchment(25.0), durations_s=(86400,))
+converted = area.to("km2")
+assert converted.supplied is area and converted.value_in("km²") == 25
+```
+
+| Input | Accepted scales | Canonical representation |
+| --- | --- | --- |
+| Area | m², ha, km² | km² |
+| Duration, timestep, elapsed edge | s, min, h | whole seconds |
+| Rainfall depth, EPW, elevation | mm, cm, m, km, in | mm for depths and EPW, m for elevation |
+| Volume | L, m³, mm km² | mm km² for raw spatial volumes |
+| Terrain proportion or adjustment factor | %, fraction, 1, dimensionless, m/m | dimensionless |
+| Intensity (standalone conversion) | mm/s, mm/min, mm/h | never treated as a depth |
+
+The [Ryan Tools conventions](https://github.com/Chain-Frost/ryan-tools/blob/9f240b117fe0be5a4e7b18c416438963cfc30e01/ryan_library/functions/engineering_units.py)
+apply to shared labels. See [the supported aliases](../src/pmp_toolkit/core/units.py).
+Only listed spellings are accepted. `value_in` accepts a same-scale alias and returns
+None for other scales. Use `to` for explicit conversion. Keep its returned declaration
+with project evidence when the original units matter. Canonical model objects, CLI flags
+and v1 JSON retain their existing units and do not store the original declaration.
+[Historical CSV](HISTORICAL.md) retains the original depth text, unit and precision.
+
+Declare `kind` when passing data between workflows. Supported kinds are `area`,
+`duration`, `rainfall_depth`, `rainfall_intensity`, `epw`, `elevation`, `volume`,
+`terrain_fraction`, `maf`, `daf`, `taf` and `eaf`. With no kind, the receiving
+field supplies the meaning. Units alone cannot distinguish rainfall from elevation.
+For example, `ManualOverride.from_quantity("rough_fraction", Quantity(25, "%", kind="terrain_fraction"), "survey", "mapped terrain", method=Method.GSDM)`
+records 0.25. Method routes, evidence and validity limits still apply.
+
+Use `PointAreaCatchment.from_quantity` for screening. Coordinates retain their CRS.
+`StormRequest`, `SubareaGrossDepth`, `SubareaRainfall`, `ParentGrossTarget` and
+`GrossStorm` provide keyword-only `from_quantities` factories. Preserve explicit
+clock edges and gross depths. No intensity integration, losses, climate adjustment,
+resampling, ARF or frequency transformation is inferred from units. Conversion
+uses exact scale factors before casting to the target numeric representation.
+Pint loads on the first change of scale. Numerical engines continue to use canonical numbers.
+
+### Prepared resource audit (PMP-U6)
+
+Checked against [Datapack's inventory](https://github.com/Chain-Frost/hydrology-datapack/blob/efff8dde394012ebcee0fdf72934d7ee6faf64b0/docs/DISTRIBUTION_CANDIDATE.md)
+and [GSAM preparation records](https://github.com/Chain-Frost/hydrology-datapack/blob/efff8dde394012ebcee0fdf72934d7ee6faf64b0/docs/GSAM_PREPARATION.md).
+Prepared manifest labels remain strict. User aliases do not authorize reinterpretation.
+
+| Reader | Required declaration |
+| --- | --- |
+| GSDM, GTSMR, GSAM depth tables and EPW grids | mm |
+| GSDM template and Table 2 | m and mm respectively |
+| TAF and DAF grids | dimensionless |
+| PMP temporal pattern loader | dimensionless fractions, checked before selection |
+| GSAM pre-burst | percent of burst |
+| ARR scenario rates, projections and monthly changes | %/degC, degC and % respectively |
+
+This is a consumer contract audit with synthetic manifest replay. Packaging and
+source-to-manifest verification are tracked in [Datapack #39](https://github.com/Chain-Frost/hydrology-datapack/issues/39).

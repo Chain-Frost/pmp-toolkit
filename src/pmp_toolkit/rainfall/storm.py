@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib.metadata import version
+from typing import Self
 
 from pmp_toolkit.core.models import (
     Method,
@@ -12,7 +13,8 @@ from pmp_toolkit.core.models import (
     ReviewStatus,
     SeasonKind,
 )
-from pmp_toolkit.core.validation import require_text
+from pmp_toolkit.core.units import Quantity
+from pmp_toolkit.core.validation import require_instance, require_text
 from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.rainfall import temporal
 
@@ -38,6 +40,45 @@ class StormRequest:
     eligibility_reference: str
     zone: str | None = None
     standard_area_km2: float | None = None
+
+    @classmethod
+    def from_quantities(
+        cls,
+        *,
+        method: Method,
+        season: SeasonKind,
+        area: Quantity,
+        duration: Quantity,
+        timestep: Quantity,
+        gross_depth: Quantity,
+        pattern_id: str,
+        depth_kind: DepthKind,
+        depth_reference: str,
+        eligibility_reference: str,
+        zone: str | None = None,
+        standard_area: Quantity | None = None,
+    ) -> Self:
+        """Create a request with explicit units for each physical input."""
+        require_instance(area, Quantity, "area")
+        require_instance(duration, Quantity, "duration")
+        require_instance(timestep, Quantity, "timestep")
+        require_instance(gross_depth, Quantity, "gross_depth")
+        if standard_area is not None:
+            require_instance(standard_area, Quantity, "standard_area")
+        return cls(
+            method=method,
+            season=season,
+            area_km2=area.as_value("km2", kind="area"),
+            duration_s=duration.seconds(),
+            timestep_s=timestep.seconds(),
+            gross_depth_mm=gross_depth.as_value("mm", kind="rainfall_depth"),
+            pattern_id=pattern_id,
+            depth_kind=depth_kind,
+            depth_reference=depth_reference,
+            eligibility_reference=eligibility_reference,
+            zone=zone,
+            standard_area_km2=None if standard_area is None else standard_area.as_value("km2", kind="area"),
+        )
 
     def __post_init__(self) -> None:
         if type(self.method) is not Method or type(self.season) is not SeasonKind:

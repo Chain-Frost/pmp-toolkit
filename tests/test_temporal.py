@@ -1,5 +1,6 @@
 """Synthetic temporal source and model-interface checks."""
 
+import json
 from dataclasses import replace
 from math import fsum
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from pmp_toolkit.core.models import SeasonKind
-from pmp_toolkit.data.contract import TrustedIndex, file_digest
+from pmp_toolkit.data.contract import IncompatibleResource, TrustedIndex, file_digest, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.rainfall.temporal import (
@@ -190,3 +191,24 @@ def test_offline_registry(tmp_path: Path) -> None:
     )
     assert selection.resource == registry.reference("gsdm.temporal")
     assert [r.depth_mm for r in rainfall_series(selection, 100, 300).intervals] == [25, 0, 50, 25]
+
+
+def test_temporal_refuses_contradictory_manifest_units(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_temporal(staged, "0.1.0-synthetic.1")
+    path = staged / "manifest.json"
+    manifest = parse_manifest(path.read_bytes())
+    manifest["resources"][0]["units"] = "percent of burst"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    index, bundle = make_pack(staged, tmp_path)
+    trusted = TrustedIndex(index, file_digest(index)["sha256"])
+    root = tmp_path / "installed"
+    install_pack(trusted, bundle, root)
+    with pytest.raises(IncompatibleResource, match="dimensionless"):
+        load_pattern(
+            Registry(root, trusted, allow_synthetic=True),
+            "gsdm.temporal",
+            duration_seconds=1200,
+            catchment_area_km2=10,
+            pattern_id="fixture",
+        )

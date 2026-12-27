@@ -35,9 +35,12 @@ pmp-history/1,S,2001,"p2, T1",A,polygon-1,20,east,gtsmr,annual,86400,historical,
   status is reported independently. Separate envelope files and preliminary
   calculation receipts require their own evidence and are outside this API.
 - Use nonnegative decimal text for depth and a positive printed increment
-  for resolution, both in `mm`, `cm`, `m` or `in` (25.4 mm). Use plain decimal
-  notation, up to 64 characters including the point. Record 10 for whole
-  depths published to the nearest 10 mm. Trailing zeros survive import.
+  for resolution. The unit applies to both values and accepts `mm`, `cm`,
+  `m` and `in` (25.4 mm), and their singular British and American spellings
+  such as `millimetre`, `millimeter` and `inch`. Use plain decimal notation,
+  up to 64 characters including the point. Record 10 for whole depths published to
+  the nearest 10 mm. Import preserves the declared unit and the original
+  decimal text, including trailing zeros.
 
 ## Run offline
 

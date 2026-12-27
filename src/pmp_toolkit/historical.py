@@ -13,10 +13,13 @@ from typing import Literal
 
 from pmp_toolkit.core.codec import result_to_json
 from pmp_toolkit.core.models import AssessmentResult, ManualCatchment, Method, PointAreaCatchment, Season
+from pmp_toolkit.core.units import convert_exact
 from pmp_toolkit.reporting import ReportDepthRow, assessment_report_data
 
 _SCHEMA = "pmp-history/1"
-_MM = {"mm": Fraction(1), "cm": Fraction(10), "m": Fraction(1000), "in": Fraction(127, 5)}
+_DEPTH_UNITS = frozenset(
+    ("mm", "millimeter", "millimetre", "cm", "centimeter", "centimetre", "m", "meter", "metre", "in", "inch")
+)
 
 
 def _number(text: str) -> float:
@@ -65,22 +68,22 @@ class HistoricalDepth:
         if type(self.area_km2) not in (int, float) or not math.isfinite(self.area_km2) or self.area_km2 < 0:
             raise ValueError("Invalid area_km2")
         _number(self.depth)
-        if self.unit not in _MM or _number(self.resolution) <= 0:
+        if self.unit not in _DEPTH_UNITS or _number(self.resolution) <= 0:
             raise ValueError("Unsupported unit, depth or resolution")
 
     @property
     def depth_mm(self) -> float:
-        return float(Fraction(self.depth) * _MM[self.unit])
+        return float(convert_exact(Fraction(self.depth), self.unit, "mm"))
 
     @property
     def half_step_mm(self) -> float:
-        return float(Fraction(self.resolution) * _MM[self.unit] / 2)
+        return float(convert_exact(Fraction(self.resolution) / 2, self.unit, "mm"))
 
     def within_half_step(self, value_mm: float) -> bool:
         # Convert each decimal endpoint to binary64 once. Subtracting rounded
         # floats instead can reject an exact boundary, e.g. 100.55 mm for 10.06 cm.
-        centre = Fraction(self.depth) * _MM[self.unit]
-        half = Fraction(self.resolution) * _MM[self.unit] / 2
+        centre = convert_exact(Fraction(self.depth), self.unit, "mm")
+        half = convert_exact(Fraction(self.resolution) / 2, self.unit, "mm")
         return float(centre - half) <= value_mm <= float(centre + half)
 
 

@@ -103,5 +103,10 @@ Prepared manifest labels remain strict. User aliases do not authorize reinterpre
 | GSAM pre-burst | percent of burst |
 | ARR scenario rates, projections and monthly changes | %/degC, degC and % respectively |
 
-This is a consumer contract audit with synthetic manifest replay. Packaging and
+The published complete 1.2.0 manifest distributed with v1.3.0
+(SHA-256 `53acfa976a87447a603f170580648f37b17e5665279fcd258a5734a2ae8e6363`)
+declares `dimensionless fractions` for GSDM/GTSMR and `fraction` for GSAM.
+The loader also accepts the synthetic fixture label `dimensionless`.
+The audit checked all 27 manifest entries against the pinned index and exercised
+the three temporal labels in synthetic installs. Packaging and
 source-to-manifest verification are tracked in [Datapack #39](https://github.com/Chain-Frost/hydrology-datapack/issues/39).

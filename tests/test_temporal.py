@@ -178,9 +178,14 @@ def test_invalid_pattern(times: tuple[float, ...], depths: tuple[float, ...]) ->
         TemporalPattern("p", "gsdm", None, None, "fixture", times, depths)
 
 
-def test_offline_registry(tmp_path: Path) -> None:
+@pytest.mark.parametrize("units", ["dimensionless", "dimensionless fractions", "fraction"])
+def test_offline_registry(tmp_path: Path, units: str) -> None:
     staged = tmp_path / "staged"
     stage_temporal(staged, "0.1.0-synthetic.1")
+    path = staged / "manifest.json"
+    manifest = parse_manifest(path.read_bytes())
+    manifest["resources"][0]["units"] = units
+    path.write_text(json.dumps(manifest), encoding="utf-8")
     index, bundle = make_pack(staged, tmp_path)
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"

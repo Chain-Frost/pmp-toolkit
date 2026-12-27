@@ -397,6 +397,9 @@ merge or include `[skip release]` in the final merge message.
    release, checks the direct tag and all four public downloads and verifies
    GitHub attestations. It posts the receipt to #1. No PyPI or data writes.
 
+After creating a draft, the publisher allows up to 60 seconds of waiting
+between release-list reads if the tag is absent. It creates the draft once.
+A conflicting identity, duplicate, incomplete upload or API error stops the job.
 If interrupted, inspect the run and release before retrying the failed job.
 Only a matching complete draft on unchanged main can be resumed. Never move a
 tag or overwrite a draft. An already published version is skipped by selection.

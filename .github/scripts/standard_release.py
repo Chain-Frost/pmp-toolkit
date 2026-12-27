@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +141,20 @@ def metadata(tag: str, sha: str) -> tuple[str, str]:
     return title, notes
 
 
+def read_created_release(tag: str) -> dict[str, Any]:
+    """Allow GitHub's release list to catch up after a single successful draft creation."""
+    for delay in (0, 1, 2, 4, 8, 15, 30):
+        if delay:
+            print(f"Waiting {delay}s for {tag} to appear in the release list", flush=True)
+            time.sleep(delay)
+        release = release_for_tag(tag)
+        if release is not None:
+            return release
+    raise RuntimeError(
+        f"Created {tag} but it is still absent from the release list. Inspect the draft before retrying."
+    )
+
+
 def publish(root: Path, tag: str, build: dict[str, Any], *, main_sha: str) -> None:
     sha = build["source_commit"]
     title, notes = metadata(tag, sha)
@@ -166,9 +181,7 @@ def publish(root: Path, tag: str, build: dict[str, Any], *, main_sha: str) -> No
             ],
             check=True,
         )
-        release = release_for_tag(tag)
-    if release is None:
-        raise RuntimeError("Missing standard release")
+        release = read_created_release(tag)
     verify_release(release, build, prerelease=False)
     if release["draft"]:
         require(release["name"] == title and release["body"] == notes, "Draft metadata differs")

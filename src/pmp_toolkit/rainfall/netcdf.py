@@ -133,6 +133,8 @@ def write_grid_rf(grid: GrossGrid, series: RainfallSeries, destination: Path, *,
         clock = ds.createVariable("time", "f8", ("time",))
         clock.units, clock.axis, clock.standard_name, clock.bounds = "hours", "T", "time", "time_bounds"
         edges = np.array(series.time_edges_seconds, dtype=np.float64) / 3600
+        if not np.isfinite(edges).all() or (np.diff(edges) <= 0).any():
+            raise ValueError("Rainfall clock cannot be represented in hours")
         clock[:] = edges
         bounds = ds.createVariable("time_bounds", "f8", ("time", "bounds"))
         bounds[:] = np.column_stack((np.r_[0.0, edges[:-1]], edges))

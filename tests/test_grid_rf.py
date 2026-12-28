@@ -14,7 +14,13 @@ from pmp_toolkit.methods.gsdm.engine import calculate_gsdm
 from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
 from pmp_toolkit.methods.gsdm.spatial import SpatialScaling, calculate_spatial
 from pmp_toolkit.rainfall.netcdf import GrossGrid, Tile, write_grid_rf
-from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
+from pmp_toolkit.rainfall.temporal import (
+    RainfallInterval,
+    RainfallSeries,
+    SelectedPattern,
+    TemporalPattern,
+    rainfall_series,
+)
 from tests.gsdm_fixtures import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
 from tests.gsdm_fixtures import dda as dda
 
@@ -62,6 +68,18 @@ def test_tiled_grid_rf(tmp_path: Path) -> None:
     def whole(y: slice, x: slice) -> Tile:
         return depth, areas
 
+    end = 2**54
+    oversized = RainfallSeries(
+        replace(series.selection, duration_seconds=end + 1),
+        series.gross_depth_mm,
+        (
+            RainfallInterval(0, end, 1.0, series.gross_depth_mm, series.gross_depth_mm),
+            RainfallInterval(end, end + 1, 0.0, 0.0, series.gross_depth_mm),
+        ),
+    )
+    with pytest.raises(ValueError, match="clock"):
+        write_grid_rf(replace(grid, duration_s=end + 1), oversized, bad)
+    assert not bad.exists()
     for invalid in (
         replace(grid, crs="EPSG:4283"),
         replace(grid, duration_s=999),

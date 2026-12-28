@@ -14,7 +14,14 @@ from pmp_toolkit.methods.gsdm.sensitivity import StormCentre, compare_placements
 reference = StormCentre("A", x, y, crs, 0, "Project reference")
 alternate = StormCentre("B", x, y, crs, 90, "Rotation sensitivity")
 comparison = compare_placements(
-    parent, template, reference, (alternate,), estimate, dda, table2, children,
+    parent,
+    template,
+    reference,
+    (alternate,),
+    estimate,
+    dda,
+    table2,
+    children,
 )
 comparison.write(output_directory)
 ```

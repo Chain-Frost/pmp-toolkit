@@ -290,6 +290,34 @@ class StandardReleaseTests(unittest.TestCase):
                 standard.publish(self.root, TAG, self.build, main_sha=SHA)
         self.run.assert_not_called()
 
+    def test_created_draft_never_visible(self):
+        self.ref.return_value = None
+        self.api.return_value = {"object": REF}
+        with (
+            patch.object(standard, "release_for_tag", return_value=None),
+            patch.object(standard.time, "sleep") as sleep,
+            self.assertRaisesRegex(RuntimeError, "Inspect the draft"),
+        ):
+            standard.publish(self.root, TAG, self.build, main_sha=SHA)
+        self.assertEqual(sum(call.args[0] for call in sleep.call_args_list), 60)
+        self.run.assert_called_once()
+        self.assertEqual(self.run.call_args.args[0][:3], ["gh", "release", "create"])
+        self.download.assert_not_called()
+
+    def test_created_draft_mismatch_stops_without_retry(self):
+        self.ref.return_value = None
+        self.api.return_value = {"object": REF}
+        wrong = dict(self.release, draft=True, target_commitish="b" * 40)
+        with (
+            patch.object(standard, "release_for_tag", side_effect=[None, wrong]),
+            patch.object(standard.time, "sleep") as sleep,
+            self.assertRaisesRegex(RuntimeError, "Unexpected release identity"),
+        ):
+            standard.publish(self.root, TAG, self.build, main_sha=SHA)
+        sleep.assert_not_called()
+        self.run.assert_called_once()
+        self.download.assert_not_called()
+
     def test_create_and_resume_only_identical_draft(self):
         saved = ""
         for resume in (False, True):
@@ -307,8 +335,12 @@ class StandardReleaseTests(unittest.TestCase):
             if resume:
                 draft["body"] = saved
             self.api.side_effect = ([{"object": REF}] if not resume else []) + [draft, {"object": REF}, self.release]
-            with patch.object(standard, "release_for_tag", side_effect=[draft] if resume else [None, draft]):
+            with (
+                patch.object(standard, "release_for_tag", side_effect=[draft] if resume else [None, None, None, draft]),
+                patch.object(standard.time, "sleep") as sleep,
+            ):
                 standard.publish(self.root, TAG, self.build, main_sha=SHA)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [] if resume else [1, 2])
             saved = draft["body"]
             commands = [c.args[0] for c in self.run.call_args_list]
             self.assertEqual(sum("create" in cmd for cmd in commands), int(not resume))

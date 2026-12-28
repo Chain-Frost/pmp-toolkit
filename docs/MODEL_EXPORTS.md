@@ -278,7 +278,8 @@ original event, exact spatial/model association and source receipts; the
 export does not certify engineering applicability or model execution.
 The shared spatial consumer is exercised through actual WP11 GSDM receipts
 and the merged WP12 provider.
-Gridded NetCDF and other formats remain deferred. No PMF certification or
+The [experimental windowed NetCDF writer](PMP10.md#windowed-export-102) has format-level tests only.
+Native consumer qualification remains open. No PMF certification or
 loss/runoff claim.
 
 ## Optional complete storms

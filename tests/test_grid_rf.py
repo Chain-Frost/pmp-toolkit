@@ -9,8 +9,14 @@ import pytest
 from numpy.typing import NDArray
 
 from pmp_toolkit.core.models import Method
+from pmp_toolkit.methods.gsdm.dda import LoadedDda
+from pmp_toolkit.methods.gsdm.engine import calculate_gsdm
+from pmp_toolkit.methods.gsdm.grid import GridSpec, grid_rainfall
+from pmp_toolkit.methods.gsdm.spatial import SpatialScaling, calculate_spatial
 from pmp_toolkit.rainfall.netcdf import GrossGrid, Tile, write_grid_rf
 from pmp_toolkit.rainfall.temporal import SelectedPattern, TemporalPattern, rainfall_series
+from tests.gsdm_fixtures import PLACEMENT, TABLE, TEMPLATE, estimate_input, parent_box
+from tests.gsdm_fixtures import dda as dda
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
@@ -65,3 +71,28 @@ def test_tiled_grid_rf(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             write_grid_rf(invalid, series, bad, tile=2)
         assert not bad.exists()
+
+
+def test_grid_rf_preserves_adopted_and_climate_scaling(tmp_path: Path, dda: LoadedDda) -> None:
+    parent = parent_box()
+    result = calculate_spatial(
+        parent,
+        TEMPLATE,
+        PLACEMENT,
+        calculate_gsdm(estimate_input(parent), dda),
+        dda,
+        TABLE,
+        scaling=SpatialScaling(250, "adopted control", 1.2, "climate control"),
+    )
+    grid = grid_rainfall(result, GridSpec(-2000, -2999000, 1000, 1000, 4, 3))
+    pattern = TemporalPattern("clock", "gsdm", None, None, "test", (0, 1), (0, 1))
+    series = rainfall_series(SelectedPattern(Method.GSDM, None, None, 3600, 4.5, pattern), 300, 1000)
+    path = tmp_path / "scaled.nc"
+    write_grid_rf(GrossGrid.from_gsdm(grid, result), series, path, tile=3)
+    with h5py.File(path, "r") as ds:
+        field = ds["rainfall_depth"]
+        assert isinstance(field, h5py.Dataset)
+        data = field[:]
+        assert (data[:, 0, :] == -999).all()
+        volumes = (np.where(data == -999.0, 0.0, data) * grid.full_area_km2[::-1]).sum(axis=(1, 2))
+        np.testing.assert_allclose(volumes, [0, 375, 375, 375, 225], atol=1e-12, rtol=0)

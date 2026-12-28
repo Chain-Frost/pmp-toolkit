@@ -34,6 +34,27 @@ class ScenarioSelection:
 
 
 @dataclass(frozen=True, slots=True)
+class ScenarioInput:
+    """Text selections can be retained on rejection before conversion to typed values."""
+
+    scenario_id: str
+    ssp: str
+    start_year: str
+    end_year: str
+    temperature_choice: str
+    rate_choice: str
+
+    def resolve(self) -> ScenarioSelection:
+        return ScenarioSelection(
+            self.scenario_id,
+            self.ssp,
+            Period(int(self.start_year), int(self.end_year)),
+            TemperatureChoice(self.temperature_choice),
+            RateChoice(self.rate_choice),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ScenarioChange:
     scenario: ScenarioDepth
     historical_depth_mm: float
@@ -43,7 +64,7 @@ class ScenarioChange:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioComparisonRow:
-    selection: ScenarioSelection
+    selection: ScenarioSelection | ScenarioInput
     depths: tuple[ScenarioChange, ...]
     crossings: tuple[tuple[int, int], ...]
     refusal: str | None
@@ -84,7 +105,7 @@ def compare_assessment_scenarios(
     evidence: Evidence,
     projections: ProjectionTable,
     rates: RateTable,
-    selections: tuple[ScenarioSelection, ...],
+    selections: tuple[ScenarioSelection | ScenarioInput, ...],
     *,
     baseline_offset_c: float,
     offset_evidence: Evidence | None = None,
@@ -106,15 +127,20 @@ def compare_assessment_scenarios(
         require_instance(offset_evidence, Evidence, "offset evidence")
     if approximation_evidence is not None:
         require_instance(approximation_evidence, Evidence, "approximation evidence")
-    require_items(selections, ScenarioSelection, "scenario selections")
+    if type(selections) is not tuple or any(
+        type(item) not in (ScenarioSelection, ScenarioInput) for item in selections
+    ):
+        raise ValueError("Scenario selections must be an immutable tuple of scenario inputs")
     if not selections or len({selection.scenario_id for selection in selections}) != len(selections):
         raise ValueError("Select at least one scenario with a unique ID")
     if durations_s is not None:
         require_items(durations_s, int, "duration selection")
         durations_s = tuple(sorted(durations_s))
     rows: list[ScenarioComparisonRow] = []
-    for selection in sorted(selections, key=lambda item: item.scenario_id):
+    for item in sorted(selections, key=lambda item: item.scenario_id):
+        selection = item
         try:
+            selection = item.resolve() if isinstance(item, ScenarioInput) else item
             warming = projections.warming(
                 selection.scenario_id,
                 selection.ssp,

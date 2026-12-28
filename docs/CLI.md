@@ -303,8 +303,9 @@ pmp-toolkit scenario-compare historical.json --config project.json \
 ```
 
 The durations in this example must both exist in the selected case. IDs must
-be unique. Rows are sorted by ID and each retains its projected depths and
-crossings or its refusal. The command writes the comparison even when a
+be unique. Rows are sorted by ID. Each retains its projected depths
+and crossings or its requested choices and refusal, including invalid years
+and unknown temperature or rate choices. The command writes the comparison even when a
 scenario is refused and returns exit 8 in that case. The optional Word report
 uses the same comparison. The original assessment, data pins, offset evidence
 and separate temperature and rate choices remain in the JSON receipt. The

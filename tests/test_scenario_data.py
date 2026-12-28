@@ -378,8 +378,9 @@ def test_comparison_matches_independent_replays_and_preserves_temporal_mass(scen
         scale_temporal_series(scenario, cast(RainfallSeries, cast(object, scaled)))
 
 
+@pytest.mark.parametrize("include_valid", [False, True])
 def test_compare_cli_replays_retains_refusals_and_writes_word(
-    tmp_path: Path, scenario_registry: Registry, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, scenario_registry: Registry, capsys: pytest.CaptureFixture[str], include_valid: bool
 ) -> None:
     historical = tmp_path / "historical.json"
     document = result_to_json(_comparison_assessment())
@@ -408,31 +409,49 @@ def test_compare_cli_replays_retains_refusals_and_writes_word(
         "fixture",
         "--baseline-offset-c",
         "0",
-        "--scenario",
-        "valid",
-        SSPS[1],
-        "2081",
-        "2100",
-        "central",
-        "central",
-        "--scenario",
-        "refused",
-        SSPS[1],
-        "2061",
-        "2080",
-        "central",
-        "central",
         "--report-docx",
         str(report),
     ]
+    inputs = (
+        ("unavailable", SSPS[1], "2061", "2080", "central", "central"),
+        ("reversed", SSPS[1], "2100", "2081", "central", "central"),
+        ("temperature", SSPS[1], "2081", "2100", "invalid-temperature", "central"),
+        ("rate", SSPS[1], "2081", "2100", "central", "invalid-rate"),
+        ("year", SSPS[1], "invalid-year", "2100", "central", "central"),
+    )
+    for scenario in inputs:
+        args.extend(("--scenario", *scenario))
+    if include_valid:
+        args.extend(("--scenario", "valid", SSPS[1], "2081", "2100", "central", "central"))
     assert main(args) == 8
-    record = json.loads(capsys.readouterr().out)
+    output = capsys.readouterr()
+    assert output.err == ""
+    record = json.loads(output.out)
     assert record["kind"] == "assessment_scenario_comparison"
     assert record["run"]["assessment"] == json.loads(document)
-    assert record["run"]["rows"][0]["refusal"]
-    assert record["run"]["rows"][1]["depths"][0]["scenario"]["depth_mm"] == pytest.approx(233.28)
+    rows = {row["selection"]["scenario_id"]: row for row in record["run"]["rows"]}
+    assert len(rows) == len(inputs) + include_valid
+    assert rows["unavailable"]["refusal"] == "Requested SSP/horizon projection is unavailable"
+    assert rows["reversed"]["refusal"] == "Reference period ends before it starts"
+    assert rows["reversed"]["selection"]["start_year"] == "2100"
+    assert rows["reversed"]["selection"]["end_year"] == "2081"
+    assert rows["temperature"]["refusal"] == "'invalid-temperature' is not a valid TemperatureChoice"
+    assert rows["temperature"]["selection"]["temperature_choice"] == "invalid-temperature"
+    assert rows["rate"]["refusal"] == "'invalid-rate' is not a valid RateChoice"
+    assert rows["rate"]["selection"]["rate_choice"] == "invalid-rate"
+    assert rows["year"]["selection"]["start_year"] == "invalid-year"
+    assert "invalid-year" in rows["year"]["refusal"]
+    assert all(rows[item[0]]["depths"] == [] for item in inputs)
+    if include_valid:
+        assert rows["valid"]["refusal"] is None
+        assert rows["valid"]["depths"][0]["scenario"]["depth_mm"] == pytest.approx(233.28)
     assert record["run"]["projection_evidence"]["resource"]["resource_id"] == PROJECTION_ID
     assert historical.read_text(encoding="utf-8") == document
     word = Document(io.BytesIO(report.read_bytes()))
     assert "ARR climate scenario comparison" in [paragraph.text for paragraph in word.paragraphs]
-    assert any("refused" in cell.text for table in word.tables for row in table.rows for cell in row.cells)
+    assert any(
+        "Reference period ends before it starts" in cell.text
+        for table in word.tables
+        for row in table.rows
+        for cell in row.cells
+    )

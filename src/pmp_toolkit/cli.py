@@ -48,7 +48,7 @@ from pmp_toolkit.rainfall.climate import (
     calculate_assessment_scenario,
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
-from pmp_toolkit.rainfall.scenario_comparison import ScenarioSelection, compare_assessment_scenarios
+from pmp_toolkit.rainfall.scenario_comparison import ScenarioInput, compare_assessment_scenarios
 from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, load_projections, load_rates
 from pmp_toolkit.reporting import report_json_record as _json_record
 from pmp_toolkit.reporting import write_assessment
@@ -602,13 +602,7 @@ def _scenario(args: Arguments) -> None:
 def _scenario_compare(args: Arguments) -> int:
     document, assessment = _historical_assessment(args.request)
     selections = tuple(
-        ScenarioSelection(
-            scenario_id,
-            ssp,
-            Period(int(start), int(end)),
-            TemperatureChoice(temperature),
-            RateChoice(rate),
-        )
+        ScenarioInput(scenario_id, ssp, start, end, temperature, rate)
         for scenario_id, ssp, start, end, temperature, rate in args.scenario_choices
     )
     registries = _open_registries(args)

@@ -294,6 +294,13 @@ def _template_document(payload: bytes) -> "WordDocument":
                     raise ValueError("External template links are unsupported")
                 if name.endswith(".bin") or name.startswith(("word/embeddings/", "word/activeX/")):
                     raise ValueError("Embedded objects and macros are unsupported")
+            if "word/settings.xml" in package.namelist():
+                settings = fromstring(package.read("word/settings.xml"))
+                if any(
+                    settings.find(qn(f"w:{key}")) is not None
+                    for key in ("bookFoldPrinting", "bookFoldRevPrinting", "printTwoOnOne", "mirrorMargins")
+                ):
+                    raise ValueError("Template requires ordinary single-page layout")
             body = fromstring(package.read("word/document.xml")).find(qn("w:body"))
             if body is None or len(body) != 1 or body[0].tag != qn("w:sectPr"):
                 raise ValueError("Template requires an empty body and one section")
@@ -303,7 +310,7 @@ def _template_document(payload: bytes) -> "WordDocument":
         document = Document(io.BytesIO(payload))
     except (BadZipFile, KeyError, OSError, ParseError) as exc:
         raise ValueError("Unreadable Word template") from exc
-    required = dict.fromkeys(
+    required: dict[str, WD_STYLE_TYPE] = dict.fromkeys(
         ("Normal", "Title", "Heading 1", "Heading 2", "Body Text", "Caption", "Caption Table", "Caption Figure"),
         WD_STYLE_TYPE.PARAGRAPH,
     )
@@ -339,6 +346,7 @@ def render_docx(
         from docx.enum.section import WD_ORIENT
 
         page.orientation = WD_ORIENT.PORTRAIT
+        page.gutter = Mm(0)
     page.page_width = Mm(_PAGE_WIDTH_MM)
     page.page_height = Mm(_PAGE_HEIGHT_MM)
     page.top_margin = page.bottom_margin = Mm(15)

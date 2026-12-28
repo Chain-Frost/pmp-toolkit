@@ -533,6 +533,16 @@ def test_caption_order_and_tall_figure_fit() -> None:
         figures=(ReportFigure("Caller supplied tall figure", image.getvalue()),),
     )
     document = Document(io.BytesIO(contents))
+    branded = Document(
+        io.BytesIO(
+            render_docx(
+                assessment_report_data(_assessment()),
+                template=_template(),
+                figures=(ReportFigure("Caller supplied tall figure", image.getvalue()),),
+            )
+        )
+    )
+    assert any(p.text == "Figure 1. Caller supplied tall figure" for p in branded.paragraphs)
     picture = document.inline_shapes[0]
     width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
     assert width <= Mm(160)
@@ -621,6 +631,7 @@ def _template(*, missing: bool = False, nonempty: bool = False) -> bytes:
     from docx.enum.style import WD_STYLE_TYPE
 
     template = Document()
+    template.sections[0].gutter = Mm(10)
     template.sections[0].header.paragraphs[0].text = "Synthetic Engineering"
     template.sections[0].footer.paragraphs[0].text = "For review"
     for name in ("Caption Table", "Caption Figure"):
@@ -646,6 +657,8 @@ def test_named_template_preserves_report_and_branding() -> None:
     assert result.sections[0].footer.paragraphs[0].text == "For review"
     assert result.sections[0].left_margin == result.sections[0].right_margin == Twips(Mm(25).twips)
     assert result.sections[0].page_width == Twips(Mm(210).twips)
+    assert result.sections[0].page_height == Twips(Mm(297).twips)
+    assert result.sections[0].gutter == 0
     assert any(p.text.startswith("Table 1. ") for p in result.paragraphs)
     assert [[c.text for row in t.rows for c in row.cells] for t in original.tables] == [
         [c.text for row in t.rows for c in row.cells] for t in result.tables

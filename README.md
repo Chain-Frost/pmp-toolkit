@@ -105,3 +105,5 @@ original source bytes separately in authorised storage. No Git LFS or duplicate
 canonical dataset without approval. See [source admission](docs/SOURCES.md) and
 [resource specification](docs/DATA_RESOURCES.md). The optional development-only
 submodule at `vendor/hydrology-datapack` is not a runtime dependency.
+
+See [placement comparisons, experimental grid export and Word templates](docs/PMP10.md) for the optional engineering workflows.

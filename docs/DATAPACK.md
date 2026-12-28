@@ -41,9 +41,25 @@ software-only updates do not require new data assets.
 
 Use both current profiles for automatic GSAM complete storms. Supply two independent
 registry selections to the [complete-storm workflow](MODEL_EXPORTS.md#automatic-gsam-pre-burst).
-Keep the evidence for eligibility and the longer-duration limits. A future Datapack
-release is planned to provide the baseline and pre-burst together in one download.
-The published releases above use the separate installations shown here.
+Keep the evidence for eligibility and the longer-duration limits. The published
+releases above use the separate installations shown here.
+
+### Planned consolidated download
+
+The [candidate distribution](https://github.com/Chain-Frost/hydrology-datapack/pull/33)
+will package both profiles in one extract-ready ZIP with separate offline
+Toolkit configurations. Once published, extract the ZIP into an empty directory
+and follow the included README. From the directory containing the configuration
+files, verify the 27-resource baseline and nine-resource supplement separately:
+
+```sh
+pmp-toolkit data verify --config project.json
+pmp-toolkit data verify --config preburst.json
+```
+
+Use `project.json` for baseline work. Automatic complete storms will use the
+baseline selection from `project.json` and the pre-burst selection from
+`preburst.json`; both profiles retain their versioned pins.
 
 ## Install Datapack v1.2
 

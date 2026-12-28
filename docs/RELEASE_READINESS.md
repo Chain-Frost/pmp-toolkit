@@ -2,9 +2,10 @@
 
 Use the [current installation instructions](RELEASE.md#current-standard-release),
 [workflow checks](WORKFLOW_REGRESSION.md) and [numerical review](validation/numerical-dispositions.md).
-[Toolkit v0.1.6](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.6)
-passed [installed release acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8122440754)
-on Windows Python 3.11 and 3.14 with the 27-resource baseline.
+Check the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
+against the matching [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8149117588)
+passed installed acceptance on Windows Python 3.11 and 3.14 with the 27-resource baseline.
 Automatic GSAM complete storms also use the [published v1.3.1 supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement),
 whose exact published files were [verified with Toolkit 0.1.3](https://github.com/Chain-Frost/hydrology-datapack/issues/29#issuecomment-7966381196).
 Gross export requires independent longer-duration evidence.

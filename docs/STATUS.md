@@ -6,11 +6,12 @@ The [workflow matrix](WORKFLOW_REGRESSION.md) and [numerical review](validation/
 describe supported cases and open differences in this checkout.
 See the [GTSMR correction](RELEASE_READINESS.md#native-gtsmr-polygons) before reusing older results.
 
-**Current standard release** — [Toolkit v0.1.6](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.6)
+**Standard releases** — use the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
+and the matching [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8149117588)
 includes the [native sampling and storm evidence corrections](https://github.com/Chain-Frost/pmp-toolkit/pull/117)
 and [declared engineering units](COMMON_CONTRACTS.md#declared-engineering-units).
-See the [release receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8122440754)
-for Windows 3.11 and 3.14 acceptance with the 27-resource baseline.
+Its Windows 3.11 and 3.14 installed checks used the 27-resource baseline.
 For supported historical annual complete storms, install
 [the published v1.3.1 pre-burst supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement)
 alongside that baseline. See [storm consistency](STORM_CONSISTENCY.md) for the

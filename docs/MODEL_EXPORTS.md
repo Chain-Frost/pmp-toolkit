@@ -384,11 +384,12 @@ must conserve the independently chosen parent area and volume.
 | `complete_storm` | Separate `preburst_registries`, explicit `spatial_basis` of `uniform` or `burst`, and `basis_reference` |
 | `custom_preburst` | A separately checked `custom_preburst` gross event, optional integer `dry_gap_seconds` and a `basis_reference` covering both applicability and comparison |
 
-Automatic generation requires an authorised, verified v2 `bom-gsam-preburst`
-profile from the [supplement](DATAPACK.md#current-profiles).
-The public v1.2 bundle provides the burst AVM only. Use separate installed roots
-and trusted index pins. The [offline example](../examples/gsam_complete_storm.py)
-requires the models extra and two installed profiles.
+Use the verified [baseline profile and v1.3.1 pre-burst supplement](DATAPACK.md#current-profiles)
+for automatic generation. The baseline supplies the burst AVM. The supplement
+supplies five Coastal and four Inland historical annual antecedent series.
+Use separate installed roots and trusted index pins. The
+[offline example](../examples/gsam_complete_storm.py) requires the models extra
+and both installed profiles.
 
 ```sh
 python examples/gsam_complete_storm.py --burst ROOT INDEX SHA256 --preburst PRE_ROOT PRE_INDEX PRE_SHA256

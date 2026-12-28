@@ -285,6 +285,31 @@ records, reference offsets, uncertainty choices, resource references and
 crossing diagnostics. No automatic adoption, second uplift, loss or storm
 rescaling is performed. Model export and reporting remain separate consumers.
 
+### Compare multiple scenarios
+
+Use `scenario-compare` to replay one historical case against several exact
+published projections. Each repeated `--scenario` takes six values in this
+order: ID, SSP, horizon start year, horizon end year, temperature choice and
+rainfall-rate choice. Use `lower`, `central` or `upper` for each choice.
+
+```sh
+pmp-toolkit scenario-compare historical.json --config project.json \
+  --case-id reviewed-case --depth-stage adjusted_mm --baseline 1961 1990 \
+  --historical-evidence "Historical source" edition "review reference" \
+  --baseline-offset-c 0 --duration-s 3600 --duration-s 86400 \
+  --scenario near SSP2-4.5 2021 2040 lower central \
+  --scenario late SSP2-4.5 2081 2100 central upper \
+  --report-docx comparison.docx > comparison.json
+```
+
+The durations in this example must both exist in the selected case. IDs must
+be unique. Rows are sorted by ID and each retains its projected depths and
+crossings or its refusal. The command writes the comparison even when a
+scenario is refused and returns exit 8 in that case. The optional Word report
+uses the same comparison. The original assessment, data pins, offset evidence
+and separate temperature and rate choices remain in the JSON receipt. The
+historical percentage change is unavailable when the source depth is zero.
+
 ## Exit codes
 
 Successful commands emit JSON to stdout (help/version retain their existing format).

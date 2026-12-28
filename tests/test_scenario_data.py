@@ -1,11 +1,14 @@
 """Fictional prepared scenario resources and assessment workflow checks."""
 
+import io
 import json
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
+from typing import cast
 
 import pytest
+from docx import Document
 
 from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import result_to_json
@@ -34,7 +37,9 @@ from pmp_toolkit.rainfall.climate import (
     TemperatureChoice,
     calculate_assessment_scenario,
     calculate_scenario,
+    scale_temporal_series,
 )
+from pmp_toolkit.rainfall.scenario_comparison import ScenarioComparison, ScenarioSelection, compare_assessment_scenarios
 from pmp_toolkit.rainfall.scenario_data import (
     HORIZONS,
     MONTHLY_ID,
@@ -48,6 +53,7 @@ from pmp_toolkit.rainfall.scenario_data import (
     load_projections,
     load_rates,
 )
+from pmp_toolkit.rainfall.temporal import RainfallSeries, SelectedPattern, TemporalPattern, rainfall_series
 from scripts.synthetic_pack import make_pack, projection_payload, rate_payload, stage_scenario
 
 EVIDENCE = Evidence("invented", "fixture")
@@ -283,3 +289,150 @@ def test_scenario_cli_projection_and_manual_replay(
     path.write_text(first, encoding="utf-8")
     assert main([*args, *projection, "--development-only"]) == 2
     assert "assessment document" in capsys.readouterr().err
+
+
+def _comparison_assessment() -> AssessmentResult:
+    case = MethodCaseResult(
+        "annual",
+        Method.GSDM,
+        Season(SeasonKind.ANNUAL),
+        Applicability.APPLICABLE,
+        Availability.NOT_REQUIRED,
+        CalculationStatus.COMPUTED,
+        depths=(DepthEstimate(3600, adjusted_mm=200), DepthEstimate(7200, adjusted_mm=201)),
+    )
+    return AssessmentResult(AssessmentRequest(ManualCatchment(100)), (case,), "test")
+
+
+def test_comparison_matches_independent_replays_and_preserves_temporal_mass(scenario_registry: Registry) -> None:
+    assessment = _comparison_assessment()
+    projections = load_projections(scenario_registry)
+    rates = load_rates(scenario_registry)
+    valid = (
+        ScenarioSelection("late", SSPS[1], HORIZONS[2], TemperatureChoice.UPPER, RateChoice.LOWER),
+        ScenarioSelection("near", SSPS[0], HORIZONS[0], TemperatureChoice.LOWER, RateChoice.UPPER),
+    )
+    refused = ScenarioSelection("middle", SSPS[1], Period(2061, 2080), TemperatureChoice.LOWER, RateChoice.LOWER)
+    rows = (*valid, refused)
+
+    def compare(selections: tuple[ScenarioSelection, ...]) -> ScenarioComparison:
+        return compare_assessment_scenarios(
+            assessment,
+            "annual",
+            DepthStage.ADJUSTED,
+            BASELINE,
+            EVIDENCE,
+            projections,
+            rates,
+            selections,
+            baseline_offset_c=0,
+            durations_s=(7200, 3600),
+            development_only=True,
+        )
+
+    comparison = compare(rows)
+    assert comparison.assessment is assessment
+    assert comparison == compare(tuple(reversed(rows)))
+    by_id = {row.selection.scenario_id: row for row in comparison.rows}
+    assert by_id["middle"].refusal is not None
+    assert by_id["middle"].depths == ()
+    for selection in valid:
+        warming = projections.warming(
+            selection.scenario_id,
+            selection.ssp,
+            selection.horizon,
+            selection.temperature_choice,
+            baseline_offset_c=0,
+        )
+        independent = calculate_assessment_scenario(
+            assessment,
+            "annual",
+            DepthStage.ADJUSTED,
+            BASELINE,
+            EVIDENCE,
+            warming,
+            rates,
+            selection.rate_choice,
+            durations_s=(3600, 7200),
+            development_only=True,
+        )
+        row = by_id[selection.scenario_id]
+        assert row.crossings == independent.crossings
+        assert tuple(item.scenario for item in row.depths) == independent.depths
+        for change in row.depths:
+            assert change.historical_depth_mm == change.scenario.historical.depth_mm
+            assert change.change_mm == pytest.approx(change.scenario.depth_mm - change.historical_depth_mm)
+            assert change.change_percent == pytest.approx(100 * change.change_mm / change.historical_depth_mm)
+    with pytest.raises(ValueError, match="unique ID"):
+        compare((valid[0], valid[0]))
+    scenario = by_id["late"].depths[0].scenario
+    pattern = TemporalPattern("test", "gsdm", None, None, "fixture", (0, 0.25, 0.75, 1), (0, 0.5, 0.5, 1))
+    selection = SelectedPattern(Method.GSDM, None, None, 3600, 100, pattern)
+    historical = rainfall_series(selection, 200, 900)
+    scaled = scale_temporal_series(scenario, historical)
+    assert sum(item.depth_mm for item in scaled.intervals) == pytest.approx(scenario.depth_mm)
+    assert tuple((item.start_seconds, item.end_seconds) for item in scaled.intervals) == tuple(
+        (item.start_seconds, item.end_seconds) for item in historical.intervals
+    )
+    with pytest.raises(ValueError, match="unscaled historical rainfall series"):
+        scale_temporal_series(scenario, cast(RainfallSeries, cast(object, scaled)))
+
+
+def test_compare_cli_replays_retains_refusals_and_writes_word(
+    tmp_path: Path, scenario_registry: Registry, capsys: pytest.CaptureFixture[str]
+) -> None:
+    historical = tmp_path / "historical.json"
+    document = result_to_json(_comparison_assessment())
+    historical.write_text(document, encoding="utf-8")
+    (index,) = tmp_path.glob("*.index.json")
+    report = tmp_path / "comparison.docx"
+    args = [
+        "scenario-compare",
+        str(historical),
+        "--data-root",
+        str(tmp_path / "installed"),
+        "--index",
+        str(index),
+        scenario_registry.trusted_index_sha256,
+        "--allow-synthetic",
+        "--development-only",
+        "--case-id",
+        "annual",
+        "--depth-stage",
+        "adjusted_mm",
+        "--baseline",
+        "1961",
+        "1990",
+        "--historical-evidence",
+        "invented",
+        "fixture",
+        "--baseline-offset-c",
+        "0",
+        "--scenario",
+        "valid",
+        SSPS[1],
+        "2081",
+        "2100",
+        "central",
+        "central",
+        "--scenario",
+        "refused",
+        SSPS[1],
+        "2061",
+        "2080",
+        "central",
+        "central",
+        "--report-docx",
+        str(report),
+    ]
+    assert main(args) == 8
+    record = json.loads(capsys.readouterr().out)
+    assert record["kind"] == "assessment_scenario_comparison"
+    assert record["run"]["assessment"] == json.loads(document)
+    assert record["run"]["rows"][0]["refusal"]
+    assert record["run"]["rows"][1]["depths"][0]["scenario"]["depth_mm"] == pytest.approx(233.28)
+    assert record["run"]["projection_evidence"]["resource"]["resource_id"] == PROJECTION_ID
+    assert historical.read_text(encoding="utf-8") == document
+    word = Document(io.BytesIO(report.read_bytes()))
+    assert "ARR climate scenario comparison" in [paragraph.text for paragraph in word.paragraphs]
+    assert any("refused" in cell.text for table in word.tables for row in table.rows for cell in row.cells)

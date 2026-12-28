@@ -533,6 +533,16 @@ def test_caption_order_and_tall_figure_fit() -> None:
         figures=(ReportFigure("Caller supplied tall figure", image.getvalue()),),
     )
     document = Document(io.BytesIO(contents))
+    branded = Document(
+        io.BytesIO(
+            render_docx(
+                assessment_report_data(_assessment()),
+                template=_template(),
+                figures=(ReportFigure("Caller supplied tall figure", image.getvalue()),),
+            )
+        )
+    )
+    assert any(p.text == "Figure 1. Caller supplied tall figure" for p in branded.paragraphs)
     picture = document.inline_shapes[0]
     width = cast(int, picture.width)  # pyright: ignore[reportUnknownMemberType]
     assert width <= Mm(160)
@@ -615,3 +625,55 @@ def test_gtsmr_spatial_report_preserves_selected_scenario(normalize: bool) -> No
     assert "review_required" in text
     with pytest.raises(ValueError, match="nonblank"):
         gtsmr_spatial_report_data(result, event_reference="")
+
+
+def _template(*, missing: bool = False, nonempty: bool = False) -> bytes:
+    from docx.enum.style import WD_STYLE_TYPE
+
+    template = Document()
+    template.sections[0].gutter = Mm(10)
+    template.sections[0].header.paragraphs[0].text = "Synthetic Engineering"
+    template.sections[0].footer.paragraphs[0].text = "For review"
+    for name in ("Caption Table", "Caption Figure"):
+        if missing and name == "Caption Figure":
+            continue
+        template.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)  # pyright: ignore[reportUnknownMemberType]
+    if nonempty:
+        template.add_paragraph("Unrelated content")
+    buffer = io.BytesIO()
+    template.save(buffer)
+    return buffer.getvalue()
+
+
+def test_named_template_preserves_report_and_branding() -> None:
+    from hashlib import sha256
+
+    report = assessment_report_data(_assessment())
+    template = _template()
+    original = Document(io.BytesIO(render_docx(report, full_worksheet=True)))
+    result = Document(io.BytesIO(render_docx(report, template=template, full_worksheet=True)))
+    assert result.core_properties.identifier == "sha256:" + sha256(template).hexdigest()
+    assert result.sections[0].header.paragraphs[0].text == "Synthetic Engineering"
+    assert result.sections[0].footer.paragraphs[0].text == "For review"
+    assert result.sections[0].left_margin == result.sections[0].right_margin == Twips(Mm(25).twips)
+    assert result.sections[0].page_width == Twips(Mm(210).twips)
+    assert result.sections[0].page_height == Twips(Mm(297).twips)
+    assert result.sections[0].gutter == 0
+    assert any(p.text.startswith("Table 1. ") for p in result.paragraphs)
+    assert [[c.text for row in t.rows for c in row.cells] for t in original.tables] == [
+        [c.text for row in t.rows for c in row.cells] for t in result.tables
+    ]
+    assert not Document(io.BytesIO(template)).tables
+    for invalid in (b"bad", _template(missing=True), _template(nonempty=True)):
+        with pytest.raises(ValueError):
+            render_docx(report, template=invalid)
+
+
+@pytest.mark.parametrize("part", ["[Content_Types].xml", "word/styles.xml", "docProps/core.xml"])
+def test_unreadable_template_parts(part: str) -> None:
+    corrupt = io.BytesIO()
+    with ZipFile(io.BytesIO(_template())) as original, ZipFile(corrupt, "w") as output:
+        for item in original.namelist():
+            output.writestr(item, b"<broken" if item == part else original.read(item))
+    with pytest.raises(ValueError, match="Unreadable Word template"):
+        render_docx(assessment_report_data(_assessment()), template=corrupt.getvalue())

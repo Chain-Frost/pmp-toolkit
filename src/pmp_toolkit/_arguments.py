@@ -85,6 +85,7 @@ class Arguments(Namespace):
     baseline: list[int]
     historical_evidence: list[str]
     scenario_id: str
+    scenario_choices: list[list[str]]
     rate_choice: str
     baseline_offset_c: float
     offset_evidence: list[str] | None
@@ -113,17 +114,24 @@ def _selection_options(parser: ArgumentParser, *, reading: bool = True) -> None:
         parser.add_argument("--allow-synthetic", action="store_true", help="enable fictional test profiles only")
 
 
-def _scenario_options(parser: ArgumentParser) -> None:
+def _historical_scenario_options(parser: ArgumentParser) -> None:
     _selection_options(parser)
     parser.add_argument("request", type=Path, help="canonical assessment_result JSON, not a preliminary receipt")
     parser.add_argument("--case-id", required=True)
     parser.add_argument("--depth-stage", choices=[stage.value for stage in DepthStage], required=True)
     parser.add_argument("--baseline", nargs=2, type=int, required=True, metavar=("START", "END"))
     parser.add_argument("--historical-evidence", nargs="+", required=True, metavar="SOURCE_EDITION_REVIEW")
-    parser.add_argument("--scenario-id", required=True)
-    parser.add_argument("--rate-choice", choices=[choice.value for choice in RateChoice], required=True)
     parser.add_argument("--baseline-offset-c", type=float, required=True)
     parser.add_argument("--offset-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
+    parser.add_argument("--duration-s", dest="selected_durations", type=int, action="append")
+    parser.add_argument("--development-only", action="store_true")
+    parser.add_argument("--approximation-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
+
+
+def _scenario_options(parser: ArgumentParser) -> None:
+    _historical_scenario_options(parser)
+    parser.add_argument("--scenario-id", required=True)
+    parser.add_argument("--rate-choice", choices=[choice.value for choice in RateChoice], required=True)
     warming = parser.add_mutually_exclusive_group(required=True)
     warming.add_argument("--warming-c", type=float)
     warming.add_argument("--ssp", choices=SSPS)
@@ -131,9 +139,6 @@ def _scenario_options(parser: ArgumentParser) -> None:
     parser.add_argument("--warming-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
     parser.add_argument("--horizon", nargs=2, type=int, metavar=("START", "END"))
     parser.add_argument("--temperature-choice", choices=[choice.value for choice in TemperatureChoice])
-    parser.add_argument("--duration-s", dest="selected_durations", type=int, action="append")
-    parser.add_argument("--development-only", action="store_true")
-    parser.add_argument("--approximation-evidence", nargs="+", metavar="SOURCE_EDITION_REVIEW")
 
 
 def _candidate_options(parser: ArgumentParser) -> None:
@@ -280,4 +285,18 @@ def create_parser() -> ArgumentParser:
     storm.add_argument("--eligibility-reference", required=True)
     scenario = commands.add_parser("scenario", help="replay climate adjustment from a historical assessment")
     _scenario_options(scenario)
+    comparison = commands.add_parser(
+        "scenario-compare", help="compare explicit climate scenarios for one historical case"
+    )
+    _historical_scenario_options(comparison)
+    comparison.add_argument(
+        "--scenario",
+        dest="scenario_choices",
+        nargs=6,
+        action="append",
+        required=True,
+        metavar=("ID", "SSP", "START", "END", "TEMPERATURE", "RATE"),
+        help="repeat for each exact projection and rainfall-rate choice",
+    )
+    comparison.add_argument("--report-docx", type=Path, help="optional editable comparison report")
     return parser

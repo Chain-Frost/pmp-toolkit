@@ -39,10 +39,13 @@ supported work in this checkout from extensions that require additional evidence
 | Work | Disposition |
 |---|---|
 | #97 and #98 | [Named-site screening](APPLICABILITY.md) and [historical transcription comparison](HISTORICAL.md) implemented. Nationwide tiling and automatic document extraction are outside this delivery. |
-| #71 | [Complete storms](MODEL_EXPORTS.md#automatic-gsam-pre-burst) implemented for authorised data. The [optional profile](DATAPACK.md#current-profiles) is published separately. |
+| #71 | [Complete storms](MODEL_EXPORTS.md#automatic-gsam-pre-burst) supported for the published [v1.3.1 supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement) and baseline. Preserve case eligibility and independent longer-duration comparisons. |
 | #62 | [Equation checks pass](validation/numerical-dispositions.md). The inconsistent published example keeps the annual API experimental. |
 | #19, #54 | Retain ordinary preliminary GSAM and the three-hour GSDM automatic limit. New geographic domains require independent evidence. |
 | #9 and draft #33, #70, #99–103 | Deferred under [future work](FUTURE.md). Retain manual terrain inputs and the registered validation branches in [status](STATUS.md). |
+
+The next consolidated Datapack release is planned to include pre-burst in one
+complete download. Until publication, use the [two published profiles](DATAPACK.md#current-profiles).
 
 ### Historical development releases
 

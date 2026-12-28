@@ -10,10 +10,12 @@ from pathlib import Path
 
 from pmp_toolkit._arguments import Arguments, create_parser
 from pmp_toolkit._publication import staged_output
+from pmp_toolkit.climate_comparison_reporting import comparison_record, render_comparison_docx
 from pmp_toolkit.core.codec import request_from_json, request_to_json, result_from_json
 from pmp_toolkit.core.models import (
     Applicability,
     AssessmentRequest,
+    AssessmentResult,
     CalculationStatus,
     Diagnostic,
     Method,
@@ -46,6 +48,7 @@ from pmp_toolkit.rainfall.climate import (
     calculate_assessment_scenario,
 )
 from pmp_toolkit.rainfall.envelope import TwelveHourPolicy
+from pmp_toolkit.rainfall.scenario_comparison import ScenarioInput, compare_assessment_scenarios
 from pmp_toolkit.rainfall.scenario_data import PROJECTION_ID, RATE_ID, load_projections, load_rates
 from pmp_toolkit.reporting import report_json_record as _json_record
 from pmp_toolkit.reporting import write_assessment
@@ -550,22 +553,27 @@ def _scenario_warming(args: Arguments, registries: RegistrySet) -> Warming:
     )
 
 
-def _scenario(args: Arguments) -> None:
-    document = _input_bytes(args.request.expanduser())
+def _historical_assessment(path: Path) -> tuple[bytes, AssessmentResult]:
+    document = _input_bytes(path.expanduser())
     try:
-        assessment = result_from_json(document.decode("utf-8"))
+        return document, result_from_json(document.decode("utf-8"))
     except (ValueError, RecursionError) as error:
         raise ValueError(f"Invalid historical assessment document: {error}") from error
+
+
+def _scenario_approximation(args: Arguments) -> Evidence | None:
+    if args.approximation_evidence is None:
+        return None
+    return _scenario_evidence(args.approximation_evidence, "Approximation evidence")
+
+
+def _scenario(args: Arguments) -> None:
+    document, assessment = _historical_assessment(args.request)
     # Historical resource identities are retained from the validated document.
     # Climate profiles are independently selected; do not silently replace historical pins.
     registries = _open_registries(args)
     warming = _scenario_warming(args, registries)
     rates = load_rates(registries.resolve(RATE_ID))
-    approximation = (
-        None
-        if args.approximation_evidence is None
-        else _scenario_evidence(args.approximation_evidence, "Approximation evidence")
-    )
     scenario = calculate_assessment_scenario(
         assessment,
         args.case_id,
@@ -577,7 +585,7 @@ def _scenario(args: Arguments) -> None:
         RateChoice(args.rate_choice),
         durations_s=None if args.selected_durations is None else tuple(args.selected_durations),
         development_only=args.development_only,
-        approximation_evidence=approximation,
+        approximation_evidence=_scenario_approximation(args),
     )
     _print_json(
         {
@@ -589,6 +597,51 @@ def _scenario(args: Arguments) -> None:
             "run": _json_record(asdict(scenario)),
         }
     )
+
+
+def _scenario_compare(args: Arguments) -> int:
+    document, assessment = _historical_assessment(args.request)
+    selections = tuple(
+        ScenarioInput(scenario_id, ssp, start, end, temperature, rate)
+        for scenario_id, ssp, start, end, temperature, rate in args.scenario_choices
+    )
+    registries = _open_registries(args)
+    offset = None if args.offset_evidence is None else _scenario_evidence(args.offset_evidence, "Offset evidence")
+    comparison = compare_assessment_scenarios(
+        assessment,
+        args.case_id,
+        DepthStage(args.depth_stage),
+        Period(*args.baseline),
+        _scenario_evidence(args.historical_evidence, "Historical evidence"),
+        load_projections(registries.resolve(PROJECTION_ID)),
+        load_rates(registries.resolve(RATE_ID)),
+        selections,
+        baseline_offset_c=args.baseline_offset_c,
+        offset_evidence=offset,
+        durations_s=None if args.selected_durations is None else tuple(args.selected_durations),
+        development_only=args.development_only,
+        approximation_evidence=_scenario_approximation(args),
+    )
+    if args.report_docx is not None:
+        destination = args.report_docx.expanduser()
+        if destination.suffix.lower() != ".docx":
+            raise ValueError("Comparison report destination must have a .docx suffix")
+        with staged_output(destination) as staged:
+            try:
+                staged.write_bytes(render_comparison_docx(comparison))
+            except RuntimeError as error:
+                raise ValueError(str(error)) from error
+    _print_json(
+        {
+            "kind": "assessment_scenario_comparison",
+            "schema_version": 1,
+            "toolkit_version": version("pmp-toolkit"),
+            "historical_document_sha256": sha256(document).hexdigest(),
+            "climate_packs": [asdict(pack) for pack in registries.packs],
+            "run": _json_record(comparison_record(comparison)),
+        }
+    )
+    return 8 if any(row.refusal is not None for row in comparison.rows) else 0
 
 
 def _error(code: int, status: str, error: Exception) -> int:
@@ -622,6 +675,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             _storm(args)
         elif args.command == "scenario":
             _scenario(args)
+        elif args.command == "scenario-compare":
+            return _scenario_compare(args)
         else:
             parser.print_help()
     except (ValueError, OSError, RecursionError) as error:

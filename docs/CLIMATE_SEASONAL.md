@@ -36,9 +36,8 @@ spatial depths, verifies sum or area-weighted mean against the selected historic
 stage, and checks scenario closure; spatial volume is retained in m³. Preserve
 the existing interval edges and geometry with the caller's storm; this arithmetic
 does not reconstruct those objects or apply another ARF. envelope_crossings
-reports adjacent decreases without modifying the values. Cross-method envelope
-reconciliation, integrated assessment provenance and export/report integration
-are subsequent work; this API compares a single case and scenario only.
+reports adjacent decreases without modifying the values. The comparison below
+reuses the case-level calculation and keeps crossings visible.
 
 ## Seasonal
 
@@ -116,6 +115,23 @@ resource and adoption provenance intact. An unreviewed assessment requires
 development mode. No mutation of the common schema, no automatic scenario
 adoption and no rerun of baseline engines. Scenario crossings remain visible.
 
+
+## Compare climate scenarios
+
+`pmp_toolkit.rainfall.scenario_comparison.compare_assessment_scenarios` compares
+explicit `ScenarioSelection` entries across one historical case and optional
+duration subset. Each entry selects a published SSP and horizon and independent
+temperature and rainfall-rate choices. The result holds the original
+assessment, selected stage and all climate source references. Each successful
+row retains its `ScenarioDepth` results, change in mm and percent, and crossings.
+A refused row retains its selection and diagnostic while other scenarios
+remain usable. Use an individual successful `ScenarioDepth` with
+`scale_temporal_series` and the original unscaled rainfall series when preparing
+a separate scenario storm. This preserves its clock and checks mass closure.
+
+See the [batch replay](CLI.md#compare-multiple-scenarios) for the CLI and editable
+Word comparison. The combinations are sensitivity cases and carry no joint
+probability or automatic adoption.
 
 ## Unlisted duration research candidate
 

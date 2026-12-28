@@ -1,10 +1,12 @@
 """Editable Word output for the reporting projections. Import python-docx only on demand."""
 
+import hashlib
 import io
 import json
 from dataclasses import asdict
 from decimal import Decimal
 from typing import TYPE_CHECKING, cast
+from zipfile import BadZipFile, ZipFile
 
 if TYPE_CHECKING:
     from docx.document import Document as WordDocument
@@ -275,6 +277,51 @@ def _word_table(
             paragraph.add_run(text, style="Strong" if index == 0 else None)
 
 
+def _template_document(payload: bytes) -> "WordDocument":
+    """Accept a trusted, empty single-section DOCX with the documented named styles."""
+    from xml.etree.ElementTree import fromstring
+
+    from docx import Document
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.oxml.ns import qn
+
+    try:
+        with ZipFile(io.BytesIO(payload)) as package:
+            for name in package.namelist():
+                if name.endswith(".rels") and any(
+                    link.get("TargetMode") == "External" for link in fromstring(package.read(name))
+                ):
+                    raise ValueError("External template links are unsupported")
+                if name.endswith(".bin") or name.startswith(("word/embeddings/", "word/activeX/")):
+                    raise ValueError("Embedded objects and macros are unsupported")
+            if "word/settings.xml" in package.namelist():
+                settings = fromstring(package.read("word/settings.xml"))
+                if any(
+                    settings.find(qn(f"w:{key}")) is not None
+                    for key in ("bookFoldPrinting", "bookFoldRevPrinting", "printTwoOnOne", "mirrorMargins")
+                ):
+                    raise ValueError("Template requires ordinary single-page layout")
+            body = fromstring(package.read("word/document.xml")).find(qn("w:body"))
+            if body is None or len(body) != 1 or body[0].tag != qn("w:sectPr"):
+                raise ValueError("Template requires an empty body and one section")
+            columns = body[0].find(qn("w:cols"))
+            if columns is not None and columns.get(qn("w:num"), "1") != "1":
+                raise ValueError("Template requires one column")
+        document = Document(io.BytesIO(payload))
+    except (BadZipFile, KeyError, OSError, SyntaxError) as exc:
+        raise ValueError("Unreadable Word template") from exc
+    required: dict[str, WD_STYLE_TYPE] = dict.fromkeys(
+        ("Normal", "Title", "Heading 1", "Heading 2", "Body Text", "Caption", "Caption Table", "Caption Figure"),
+        WD_STYLE_TYPE.PARAGRAPH,
+    )
+    required.update({"Strong": WD_STYLE_TYPE.CHARACTER, "Table Grid": WD_STYLE_TYPE.TABLE})
+    for name, kind in required.items():
+        if name not in document.styles or document.styles[name].type != kind:
+            raise ValueError(f"Missing or incompatible template style: {name}")
+    document.core_properties.identifier = "sha256:" + hashlib.sha256(payload).hexdigest()
+    return document
+
+
 def render_docx(
     report: "ReportData",
     *,
@@ -282,6 +329,7 @@ def render_docx(
     appendices: tuple["ReportAppendix", ...] = (),
     figures: tuple["ReportFigure", ...] = (),
     full_worksheet: bool = False,
+    template: bytes | None = None,
 ) -> bytes:
     """Generate an editable results-first report, optionally expanding the complete evidence tree."""
     try:
@@ -292,14 +340,21 @@ def render_docx(
     except ImportError as error:
         raise RuntimeError("Install pmp-toolkit[reports] to generate Word documents") from error
 
-    document = Document()
+    document = Document() if template is None else _template_document(template)
     page = document.sections[0]
+    if template is not None:
+        from docx.enum.section import WD_ORIENT
+
+        page.orientation = WD_ORIENT.PORTRAIT
+        page.gutter = Mm(0)
     page.page_width = Mm(_PAGE_WIDTH_MM)
     page.page_height = Mm(_PAGE_HEIGHT_MM)
     page.top_margin = page.bottom_margin = Mm(15)
     page.left_margin = page.right_margin = Mm(_HORIZONTAL_MARGIN_MM)
     # Only the caption variants are custom. Leave Word's built-in styles unchanged.
     for name in ("Caption Table", "Caption Figure"):
+        if template is not None:
+            continue
         caption_style = cast(
             ParagraphStyle,
             document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH),  # pyright: ignore[reportUnknownMemberType]
@@ -397,6 +452,13 @@ def render_docx(
                 picture.width = Emu(round(width * Mm(205) / picture.height))
                 picture.height = Mm(205)
             document.add_paragraph(figure.caption, style="Caption Figure")
+    if template is not None:
+        counters = {"Caption Table": 0, "Caption Figure": 0}
+        for paragraph in document.paragraphs:
+            style = paragraph.style.name or ""  # pyright: ignore[reportOptionalMemberAccess]
+            if style in counters:
+                counters[style] += 1
+                paragraph.text = f"{style.split()[1]} {counters[style]}. {paragraph.text}"
     stream = io.BytesIO()
     document.save(stream)
     return stream.getvalue()

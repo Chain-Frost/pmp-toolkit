@@ -37,11 +37,29 @@ software-only updates do not require new data assets.
 | Purpose | Release | Profile | Installation |
 | --- | --- | --- | --- |
 | Burst calculations, spatial data and other baseline resources | [v1.3.0](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.0) | `complete` 1.2.0, 27 resources | [Baseline commands](#install-datapack-v12) |
-| Optional historical annual GSAM antecedent rainfall | [v1.3.1](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.1) | `bom-gsam-preburst` 1.3.1, five Coastal and four Inland series | Use the separate data root and trusted index in the release instructions. |
+| Optional historical annual GSAM antecedent rainfall | [v1.3.1](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.1) | `bom-gsam-preburst` 1.3.1, five Coastal and four Inland series | [Install the supplement](#install-the-gsam-pre-burst-supplement) |
 
-The pre-burst supplement requires the baseline burst. Supply two independent
+Use both current profiles for automatic GSAM complete storms. Supply two independent
 registry selections to the [complete-storm workflow](MODEL_EXPORTS.md#automatic-gsam-pre-burst).
-Keep the evidence for eligibility and the longer-duration limits.
+Keep the evidence for eligibility and the longer-duration limits. The published
+releases above use the separate installations shown here.
+
+### Planned consolidated download
+
+The [candidate distribution](https://github.com/Chain-Frost/hydrology-datapack/pull/33)
+will package both profiles in one extract-ready ZIP with separate offline
+Toolkit configurations. Once published, extract the ZIP into an empty directory
+and follow the included README. From the directory containing the configuration
+files, verify the 27-resource baseline and nine-resource supplement separately:
+
+```sh
+pmp-toolkit data verify --config project.json
+pmp-toolkit data verify --config preburst.json
+```
+
+Use `project.json` for baseline work. Automatic complete storms will use the
+baseline selection from `project.json` and the pre-burst selection from
+`preburst.json`; both profiles retain their versioned pins.
 
 ## Install Datapack v1.2
 
@@ -86,6 +104,23 @@ climate and WA design rainfall. Use the same profile selection for baseline
 and GSAM work. For WA IFD, select the verified NetCDF by resource and schema
 before decoding it with a compatible reader. Confirm GSAM eligibility and
 interpolation choices for each project.
+
+## Install the GSAM pre-burst supplement
+
+Download the [sealed ZIP](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.1/hydrology-datapack-1.3.1-bom-gsam-preburst.zip)
+and [detached index](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.1/hydrology-datapack-1.3.1-bom-gsam-preburst.index.json).
+Check both against the [Datapack publication receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/29#issuecomment-7966381196).
+From their directory, use a data root separate from the baseline and run:
+
+```sh
+pmp-toolkit data install hydrology-datapack-1.3.1-bom-gsam-preburst.zip --data-root antecedent --index hydrology-datapack-1.3.1-bom-gsam-preburst.index.json 2198c6f150a07ee496d4f1a5825b1e8ac8225aca1caea9c02272262a90bf9ab6
+pmp-toolkit data verify --data-root antecedent --index hydrology-datapack-1.3.1-bom-gsam-preburst.index.json 2198c6f150a07ee496d4f1a5825b1e8ac8225aca1caea9c02272262a90bf9ab6
+```
+
+Verification should report nine resources. Keep the independent data roots and
+trusted index pins with the assessment. The supplement’s exact installed
+acceptance used Toolkit 0.1.3, as recorded in the
+[Datapack acceptance guide](https://github.com/Chain-Frost/hydrology-datapack/blob/main/docs/GSAM_PREBURST_ACCEPTANCE.md).
 
 ## Parquet resource transport
 

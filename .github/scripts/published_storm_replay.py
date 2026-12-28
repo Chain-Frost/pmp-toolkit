@@ -219,11 +219,12 @@ def pack_checks(root: Path, inputs):
 
 
 def storm_checks(root: Path, burst, antecedent) -> dict[str, object]:
+    from pyrorb.rorb_codec import parse_direct_design_stm
+
     from pmp_toolkit.core.models import Method, SeasonKind
     from pmp_toolkit.rainfall.design import generate_design_storm
     from pmp_toolkit.rainfall.model_exports import ParentGrossTarget, render_rorb_stm, render_tuflow_csv
     from pmp_toolkit.workflow import DepthKind, StormRequest
-    from pyrorb.rorb_codec import parse_direct_design_stm
 
     request = StormRequest(
         method=Method.GSAM,

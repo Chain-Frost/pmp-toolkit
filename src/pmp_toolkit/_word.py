@@ -279,7 +279,7 @@ def _word_table(
 
 def _template_document(payload: bytes) -> "WordDocument":
     """Accept a trusted, empty single-section DOCX with the documented named styles."""
-    from xml.etree.ElementTree import ParseError, fromstring
+    from xml.etree.ElementTree import fromstring
 
     from docx import Document
     from docx.enum.style import WD_STYLE_TYPE
@@ -308,7 +308,7 @@ def _template_document(payload: bytes) -> "WordDocument":
             if columns is not None and columns.get(qn("w:num"), "1") != "1":
                 raise ValueError("Template requires one column")
         document = Document(io.BytesIO(payload))
-    except (BadZipFile, KeyError, OSError, ParseError) as exc:
+    except (BadZipFile, KeyError, OSError, SyntaxError) as exc:
         raise ValueError("Unreadable Word template") from exc
     required: dict[str, WD_STYLE_TYPE] = dict.fromkeys(
         ("Normal", "Title", "Heading 1", "Heading 2", "Body Text", "Caption", "Caption Table", "Caption Figure"),

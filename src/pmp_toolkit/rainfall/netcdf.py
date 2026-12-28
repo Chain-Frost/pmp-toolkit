@@ -132,8 +132,11 @@ def write_grid_rf(grid: GrossGrid, series: RainfallSeries, destination: Path, *,
         mapping.spatial_ref = mapping.crs_wkt = crs.to_wkt()
         clock = ds.createVariable("time", "f8", ("time",))
         clock.units, clock.axis, clock.standard_name, clock.bounds = "hours", "T", "time", "time_bounds"
-        edges = np.array(series.time_edges_seconds, dtype=np.float64) / 3600
-        if not np.isfinite(edges).all() or (np.diff(edges) <= 0).any():
+        seconds = series.time_edges_seconds
+        if seconds[-1] > 2**53:
+            raise ValueError("Rainfall clock exceeds the consecutive integer range of binary64")
+        edges = np.array(seconds, dtype=np.float64) / 3600
+        if (np.diff(edges) <= 0).any() or not np.array_equal(np.rint(edges * 3600), seconds):
             raise ValueError("Rainfall clock cannot be represented in hours")
         clock[:] = edges
         bounds = ds.createVariable("time_bounds", "f8", ("time", "bounds"))

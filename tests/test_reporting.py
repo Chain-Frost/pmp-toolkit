@@ -667,3 +667,13 @@ def test_named_template_preserves_report_and_branding() -> None:
     for invalid in (b"bad", _template(missing=True), _template(nonempty=True)):
         with pytest.raises(ValueError):
             render_docx(report, template=invalid)
+
+
+@pytest.mark.parametrize("part", ["[Content_Types].xml", "word/styles.xml", "docProps/core.xml"])
+def test_unreadable_template_parts(part: str) -> None:
+    corrupt = io.BytesIO()
+    with ZipFile(io.BytesIO(_template())) as original, ZipFile(corrupt, "w") as output:
+        for item in original.namelist():
+            output.writestr(item, b"<broken" if item == part else original.read(item))
+    with pytest.raises(ValueError, match="Unreadable Word template"):
+        render_docx(assessment_report_data(_assessment()), template=corrupt.getvalue())

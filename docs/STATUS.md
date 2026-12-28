@@ -6,11 +6,15 @@ The [workflow matrix](WORKFLOW_REGRESSION.md) and [numerical review](validation/
 describe supported cases and open differences in this checkout.
 See the [GTSMR correction](RELEASE_READINESS.md#native-gtsmr-polygons) before reusing older results.
 
-**V2 software** — the [first standard release](RELEASE.md#toolkit-011) retains the dev4 installer and
-[corrects projected coastal containment](https://github.com/Chain-Frost/pmp-toolkit/pull/88). It supports the
-[complete v1.2 profile](DATAPACK.md#install-datapack-v12), including
-transport of spatial NetCDF files. Consumers interpret the WA IFD values.
-Scientific limits and ARR geographic assignment are unchanged.
+**Current standard release** — [Toolkit v0.1.6](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.6)
+includes the [native sampling and storm evidence corrections](https://github.com/Chain-Frost/pmp-toolkit/pull/117)
+and [declared engineering units](COMMON_CONTRACTS.md#declared-engineering-units).
+See the [release receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8122440754)
+for Windows 3.11 and 3.14 acceptance with the 27-resource baseline.
+For supported historical annual complete storms, install
+[the published v1.3.1 pre-burst supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement)
+alongside that baseline. See [storm consistency](STORM_CONSISTENCY.md) for the
+longer-duration evidence required for gross rainfall export.
 
 **Historical v1 software:** [published dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)
 at `32d1befec34334531940f2c8f7991d72da5ff450`; [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439842748) confirms the exact released wheel with all

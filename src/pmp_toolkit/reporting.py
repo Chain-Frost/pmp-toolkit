@@ -456,8 +456,11 @@ def write_assessment(
     result_json: Path | None = None,
     run_json: Path | None = None,
     full_worksheet: bool = False,
+    template: bytes | None = None,
 ) -> dict[str, object]:
     """Publish requested files together and return the complete audit record."""
+    if template is not None and report_docx is None:
+        raise ValueError("A template requires a Word report destination")
     if full_worksheet and report_docx is None:
         raise ValueError("A full worksheet requires a Word report destination")
     record = {"kind": "australian_rule_assessment", "schema_version": 1, "run": report_json_record(asdict(run))}
@@ -471,7 +474,9 @@ def write_assessment(
     with staged_outputs(*destinations) as staged:
         if report_docx is not None:
             try:
-                document = render_docx(rule_assessment_report_data(run), full_worksheet=full_worksheet)
+                document = render_docx(
+                    rule_assessment_report_data(run), full_worksheet=full_worksheet, template=template
+                )
             except RuntimeError as error:
                 raise ValueError(str(error)) from error
             staged[report_docx.expanduser()].write_bytes(document)

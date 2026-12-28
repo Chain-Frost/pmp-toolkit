@@ -1,0 +1,35 @@
+name: Published GSAM complete-storm replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/published-storm-replay.yml
+      - .github/scripts/published_storm_replay.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Published Toolkit and Datapack replay (Windows Python 3.11)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11"
+      - name: Acquire exact public releases and replay offline
+        run: python .github/scripts/published_storm_replay.py prepare published-storm-replay v0.1.7
+      - name: Retain replay evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-gsam-complete-storm-replay
+          path: published-storm-replay/evidence/
+          if-no-files-found: warn
+          retention-days: 90

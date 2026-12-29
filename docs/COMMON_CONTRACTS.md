@@ -86,6 +86,7 @@ Use `PointAreaCatchment.from_quantity` for screening. Coordinates retain their C
 clock edges and gross depths. No intensity integration, losses, climate adjustment,
 resampling, ARF or frequency transformation is inferred from units. Conversion
 uses exact scale factors before casting to the target numeric representation.
+Ryan Core supplies exact conversions. Toolkit restricts accepted labels and checks quantity kinds.
 Pint loads on the first change of scale. Numerical engines continue to use canonical numbers.
 
 ### Prepared resource audit (PMP-U6)

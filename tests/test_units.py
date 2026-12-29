@@ -52,3 +52,12 @@ def test_reject_overflow_underflow_and_mixed_families() -> None:
         Quantity(1, "mm", kind="area")
     with pytest.raises(ValueError):
         Quantity(1.0000000000000002, "s").seconds()
+
+
+def test_core_conversion_preserves_pmp_scope() -> None:
+    assert convert_exact(Fraction(1, 3), "mm km2", "m³") == Fraction(1000, 3)
+    assert Quantity(0.25, "dimensionless", kind="taf").to("%").value == 25
+    assert Quantity(1, "inch").matches_unit("in")
+    assert not Quantity(1, "inch").matches_unit("inches")
+    with pytest.raises(ValueError, match="Unknown unit"):
+        convert_exact(Fraction(1), "ft", "m")

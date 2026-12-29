@@ -35,7 +35,7 @@ reprojected polygon can change its edges and cannot recover the original.
 [0.1.1 passed publication verification](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7904094948).
 For subsequent [automatic releases](RELEASE.md#automatic-standard-releases), the owner merge authorises GitHub publication after successful CI and installed acceptance.
 
-The [release criteria](ROADMAP.md#proposed-first-standard-release-011) apply to the exact candidate. The [dev4 Windows acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879305320) and [installed Linux controls](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879375977) establish the baseline. Record the final decision and the evidence for each row in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+The [release criteria](PROGRAMME_HISTORY.md#first-standard-release-011) apply to the exact candidate. The [dev4 Windows acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879305320) and [installed Linux controls](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7879375977) establish the baseline. Record the final decision and the evidence for each row in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
 
 | Area | Evidence to retain | Required for the candidate |
 |---|---|---|

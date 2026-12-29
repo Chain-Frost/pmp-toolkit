@@ -9,12 +9,12 @@ Tracked by #21. These suggestions are retained, not commitments or claims of qua
 | WCTas | Specialist national coverage | Primary source and storm transposition qualification |
 | GSAM full extension | Southeastern and transition coverage | Dedicated #19, sources and independent benchmarks |
 | ARR Book 8 scientific acceptance and optional sensitivity analysis (#62) | Estimates at rare AEPs (e.g. 1e-5/1e-6) within the qualified anchor domain | ARR v4.2 Book 8 §3.4.2 and §3.5.2, compatible areal anchors and independent worked example; no extrapolation beyond PMP endpoint or stochastic PMP-depth engine |
-| Existing BoM/engineering report import and comparison | Reproduce historical assessments | Authorised records, precision and independent parsing |
-| National area/duration screening maps | Regional comparison | Admitted datasets and approximation safeguards |
-| Alternative storm centre/orientation ensembles | Flood sensitivity to rainfall placement | Qualified GSDM baseline and explicit downstream evaluation |
+| Automatic report extraction beyond [manual comparison](HISTORICAL.md) | Reproduce historical assessments | Authorised records, precision and independent parsing |
+| National tiles beyond [named sites](APPLICABILITY.md) | Regional comparison | Admitted datasets and approximation safeguards |
+| Optimisation beyond [explicit placements](PMP10.md) | Flood sensitivity to rainfall placement | Qualified GSDM baseline and explicit downstream evaluation |
 | Advanced temporal ensembles/joint probability | Sensitivity and PMPDF research | Scientific eligibility, no implicit AEP neutrality |
-| Climate horizon/uncertainty ensembles | Scenario assessment | Current ARR and source-specific baseline admission; #15 |
-| Advanced tiled NetCDF and rain-on-grid optimisation | Large model domains | Interoperability and conservation |
+| Ensembles beyond [specified climate comparisons](CLI.md#compare-multiple-scenarios) | Scenario assessment | Current ARR and source-specific baseline admission; #15 |
+| Model qualification beyond [experimental tiled export](PMP10.md) | Large model domains | Interoperability and conservation |
 | Interactive QGIS processing plugin | GIS workflow usability | Stable API and file schemas |
 | MCP integration | Programmatic assistant workflows | Stable validated API, local-data and permission controls |
 | Catchment comparison dashboards | Multi-site/nested catchment QA | Admitted batch/reporting interface |

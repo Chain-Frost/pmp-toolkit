@@ -35,18 +35,29 @@ software-only updates do not require new data assets.
 ## Use Datapack v1.4.0
 
 Download [hydrology-datapack-1.4.0-complete.zip](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.4.0/hydrology-datapack-1.4.0-complete.zip)
-and compare its SHA-256 with the [publication receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/44#issuecomment-8155363618).
-Extract the ZIP once into an empty directory. Open `pmp-gis.qgs` for QGIS.
-With the [current Toolkit wheel](RELEASE.md#current-standard-release) installed,
-run from the extraction directory:
+and verify its SHA-256 against the
+[publication receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/44#issuecomment-8155363618):
+
+```text
+50e548e05dac3fa0b1c72978044bd1331f30fdd2c020758aba6034768999d86f
+```
+
+Use the [same SHA-256 command as for the wheel](INSTALL.md#install-the-toolkit-wheel),
+with the ZIP filename as its argument. Extract the verified ZIP once into an
+empty directory. Open `pmp-gis.qgs` for QGIS. With the
+[Toolkit wheel installed](INSTALL.md#install-the-toolkit-wheel), run from the
+extraction directory:
 
 ```sh
 pmp-toolkit data verify --config project.json
 pmp-toolkit data verify --config preburst.json
 ```
 
-The extracted profiles are ready for offline use. Keep the two configuration
-files, the trusted indices and the `registry/` directory together.
+The complete ZIP includes a ready-to-use registry. The commands verify the
+27 baseline resources and nine GSAM pre-burst resources, respectively.
+Keep the two configuration files, trusted indices and `registry/` together.
+To move the data to another machine, copy the complete extraction with its
+relative paths intact, or transfer and extract the verified ZIP.
 
 ### Current profiles
 
@@ -66,7 +77,7 @@ available for reproducing earlier setups with their original index pins.
 
 ## Install Datapack v1.2
 
-Use the [current Toolkit wheel](RELEASE.md#current-standard-release).
+For replay with the separate baseline assets, use a compatible Toolkit wheel.
 [Datapack release v1.3.0](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.0)
 provides the same complete **1.2.0** profile as individual files. Existing verified
 installations need no update. Keep the pack version and filenames unchanged.
@@ -110,7 +121,7 @@ interpolation choices for each project.
 
 ## Install the GSAM pre-burst supplement
 
-Download the [sealed ZIP](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.1/hydrology-datapack-1.3.1-bom-gsam-preburst.zip)
+For replay with the separately distributed pre-burst assets, download the [sealed ZIP](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.1/hydrology-datapack-1.3.1-bom-gsam-preburst.zip)
 and [detached index](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.3.1/hydrology-datapack-1.3.1-bom-gsam-preburst.index.json).
 Check both against the [Datapack publication receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/29#issuecomment-7966381196).
 From their directory, use a data root separate from the baseline and run:
@@ -175,7 +186,7 @@ The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issue
 Windows Python 3.11/3.14 acceptance with all seven profiles and 20 resources.
 Earlier dev1 and dev2 installed acceptance remains historical evidence.
 
-After [installing dev3](RELEASE.md#install-the-published-preview), stay in
+After [installing dev3](RELEASE_HISTORY.md#install-the-published-preview), stay in
 the project directory. The unchanged example configuration at the immutable
 dev3 tag supplies the seven trusted index pins and relative paths.
 PowerShell downloads the exact ZIP/index pairs (about 210 MB total) and

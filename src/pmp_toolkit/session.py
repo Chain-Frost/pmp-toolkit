@@ -75,7 +75,11 @@ def _optional_number(fields: Mapping[str, str], name: str) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class FeatureResult:
-    """One input row with either a complete assessment trace or a classified error."""
+    """One CSV line and its assessment trace or classified error.
+
+    A trace can retain blocked cases. Inspect the row exit code and the
+    case statuses before using calculated depths.
+    """
 
     line: int
     feature_id: str
@@ -214,9 +218,9 @@ class AssessmentSession:
         feature_ids : tuple of str, optional
             Identifiers to select from the layer.
         methods : tuple of Method, optional
-            Restrict the assessment to these methods.
+            Restrict the assessment to these methods. The default considers all methods.
         seasons : tuple of Season, optional
-            Restrict the assessment to these seasonal cases.
+            Restrict the assessment to these seasonal cases. Defaults to annual and winter.
         durations_s : tuple of int, optional
             Storm durations in seconds. Omit to use the qualified durations.
         area_evidence : str, optional
@@ -294,9 +298,10 @@ class AssessmentSession:
         path : Path or str
             Vector dataset containing the catchments.
         parameters : Path, str or FeatureTable
-            CSV path or parsed rows with feature IDs and optional factor evidence.
+            CSV path or parsed rows with feature IDs and optional GSDM evidence.
+            Supply elevations in metres and terrain fractions and EAF as dimensionless values.
         id_field : str
-            Vector attribute matching the CSV feature_id column.
+            Vector attribute matching text identifiers in the CSV feature_id column.
         layer : str, optional
             Vector layer to read.
         methods : tuple of Method, optional
@@ -311,7 +316,7 @@ class AssessmentSession:
         Returns
         -------
         BatchResult
-            Ordered assessments and row errors after source verification.
+            Ordered assessments and row errors after rechecking the vector source.
             Bad factors and missing identifiers are reported against their rows.
 
         Raises

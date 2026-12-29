@@ -8,6 +8,49 @@ See the [GTSMR correction](RELEASE_READINESS.md#native-gtsmr-polygons) before re
 
 **Standard releases** — use the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
 and the matching [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+
+See the [v0.1.10 publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8177972443)
+for a verified software checkpoint and the [single-ZIP acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8155445581)
+for the tested v0.1.8 pairing. For new assessments follow [installation](INSTALL.md)
+and record the exact wheel and both selected data identities where applicable.
+
+## Assessment capabilities
+
+| Capability | Implemented and bounded acceptance | Remaining limitations / adoption |
+|---|---|---|
+| Contracts, GIS, offline registry | v1 typed requests/results, polygon and screening routes, pinned prepared profiles and native grid reads | GDA94/GDA2020, WGS84 interchange; no legacy datum support, inferred geometry repair or invented coverage |
+| GSDM depth | Manual terrain/elevation inputs, native EPW/104.5, DDA and candidate rounding; bounded installed acceptance | No automatic DEM processing (#9); preserve rough endpoint limitations and Sorell 45 min +10 mm discrepancy |
+| GTSMR depth and envelope | Annual coastal/inland and SW WA winter tables, working log-area interpolation, constrained envelope; bounded installed acceptance | Retain A annual 72 h +10 mm published-final residual and B winter 36 h 350 mm lower bound vs published 340 mm; explicit 12 h omission in accepted annual example, no automatic 12 h adoption |
+| Temporal | Source pattern selection, gross interval series and mass closure | Respect method/season/duration/area eligibility, including explicit 12 h alternatives; no silent substitution |
+| GTSMR spatial | Native TAF, separate raw and normalized depths/volumes, checked independent parent target, scenario scaling and installed GIS readback | Raw imbalance is diagnostic; normalized design pathway per HRS8 Eq (11); site partition and input review |
+| GSDM spatial | Accepted analytic ellipse parameters, geographic partition correction, GSDM model-format checks and installed GIS readback | Site-specific placement/orientation, factors and adoption; no global maximisation claim or runtime trace/refit |
+| Seasonal / climate | Explicit seasonal candidates, ARR scenarios; see [climate and seasonal inputs](CLIMATE_SEASONAL.md) | Preserve source season limits, 2.5 h development-only approximation and single factor application; no automatically adopted future climate curve |
+| Applicability and workflow | Installed source-backed rule loader, `assess` and `assess-polygon`, explicit candidate/batch/envelope/storm/scenario interfaces | Three-hour automatic GSDM floor; 5 km conservative project screen (source positional accuracy unknown); retain uncertain/blocked cases and explicit evidenced manual route. Longer geographic qualification under #54 |
+| Model exports | Gross rainfall STM and TUFLOW BC data CSV via optional PyRORB; independent parent-volume check for design route | Caller verifies model order/geometry; no losses, ARF, runoff or PMF |
+| Reports | Editable A4 DOCX, 25 mm horizontal margins, named styles/distinct captions, typed plot data and GIS outputs; Word acceptance (31 pages) and canonical output checks | Optional [corporate template](PMP10.md) (#103); no HTML/PDF/LibreOffice dependency; site-specific review |
+| Data preparation | [One ZIP](DATAPACK.md#current-profiles), 27 baseline resources and nine pre-burst series, four lossless native Float64 grids, EPSG:4283 assignment only; six relocated QGIS layers and separate rule binding verified | Keep source notices, attribution, transformation records and immutable profile pins; no source conversion at runtime |
+| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); baseline selection via `project.json` | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional |
+| WA transition | [Explicit paired assessment](WA_TRANSITION.md), supported Coastal GTSMR preserved; ordinary GSAM WA eligibility corrected; installed 24 h control gives 610 mm preliminary | No WA Inland GSAM numerical domain supplied; GSAM remains blocked, partial overlap uncertain; separate pinned contexts, no adoption |
+| WCTas | Applicability/external-method representation only | Long-term deferred (#70); no unsupported calculation |
+| DEM and rare AEP | Explicit user-supplied elevation or elevation factor and terrain fractions | Entire DEM scope long-term deferred (#9/#33); [Experimental annual interpolation](RARE_RAINFALL.md) pending ARR example reconciliation (#62); alternative probabilistic PMP-depth estimation excluded |
+
+Retain the [exact installed scientific receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817), published
+asset receipts and original discrepancies. A successful computation, source
+admission or software release is not site-specific engineering adoption.
+The practical workflow, code simplification, broader applicability and
+real-project assessment tranche is coordinated in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+New scientific extensions do not gate the already accepted bounded release.
+See [CLI](CLI.md), [model exports](MODEL_EXPORTS.md), [Datapack](DATAPACK.md)
+and [verification](VERIFICATION.md).
+
+## Additional workflows
+
+- [Compare placements](PMP10.md) or [climate scenarios](CLI.md#compare-multiple-scenarios) against a common baseline. Selection remains an engineering decision.
+- [Historical annual GSAM complete storms](MODEL_EXPORTS.md#automatic-gsam-pre-burst) require separate pre-burst selection and [longer-duration checks](STORM_CONSISTENCY.md).
+- [Windowed NetCDF export and corporate Word styles](PMP10.md) require project-specific model and template checks. NetCDF is experimental.
+
+## Earlier release checkpoints
+
 The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8149117588)
 includes the [native sampling and storm evidence corrections](https://github.com/Chain-Frost/pmp-toolkit/pull/117)
 and [declared engineering units](COMMON_CONTRACTS.md#declared-engineering-units).
@@ -58,33 +101,6 @@ public distribution subsequently passed.
 and integrated at `3c21dd69bbfad1f1cd1b94f49947a631d912a6d7` (524 tests at the reviewed head). Python 3.11–3.14 remains
 supported subject to dependency compatibility; routine CI is Windows 3.11.
 See [release preparation](RELEASE.md).
-
-| Capability | Implemented and bounded acceptance | Remaining limitations / adoption |
-|---|---|---|
-| Contracts, GIS, offline registry | v1 typed requests/results, polygon and screening routes, pinned prepared profiles and native grid reads | GDA94/GDA2020, WGS84 interchange; no legacy datum support, inferred geometry repair or invented coverage |
-| GSDM depth | Manual terrain/elevation inputs, native EPW/104.5, DDA and candidate rounding; bounded installed acceptance | No automatic DEM processing (#9); preserve rough endpoint limitations and Sorell 45 min +10 mm discrepancy |
-| GTSMR depth and envelope | Annual coastal/inland and SW WA winter tables, working log-area interpolation, constrained envelope; bounded installed acceptance | Retain A annual 72 h +10 mm published-final residual and B winter 36 h 350 mm lower bound vs published 340 mm; explicit 12 h omission in accepted annual example, no automatic 12 h adoption |
-| Temporal | Source pattern selection, gross interval series and mass closure | Respect method/season/duration/area eligibility, including explicit 12 h alternatives; no silent substitution |
-| GTSMR spatial | Native TAF, separate raw and normalized depths/volumes, checked independent parent target, scenario scaling and installed GIS readback | Raw imbalance is diagnostic; normalized design pathway per HRS8 Eq (11); site partition and input review |
-| GSDM spatial | Accepted analytic ellipse parameters, geographic partition correction, GSDM model-format checks and installed GIS readback | Site-specific placement/orientation, factors and adoption; no global maximisation claim or runtime trace/refit |
-| Seasonal / climate | Explicit seasonal candidates, ARR scenarios; public.3 includes both climate profiles and GSDM seasonal profile | Preserve source season limits, 2.5 h development-only approximation and single factor application; no automatically adopted future climate curve |
-| Applicability and workflow | Installed source-backed rule loader, `assess` and `assess-polygon`, explicit candidate/batch/envelope/storm/scenario interfaces | Three-hour automatic GSDM floor; 5 km conservative project screen (source positional accuracy unknown); retain uncertain/blocked cases and explicit evidenced manual route. Longer geographic qualification under #54 |
-| Model exports | Gross rainfall STM and TUFLOW BC data CSV via optional PyRORB; independent parent-volume check for design route | Dev3 uses canonical `pyrorb` (bare dependency, runtime >=26.11.30.1); old dev1 wheel predates namespace correction. Caller verifies model order/geometry; no losses, ARF, runoff or PMF |
-| Reports | Editable A4 DOCX, 25 mm horizontal margins, named styles/distinct captions, typed plot data and GIS outputs; Word acceptance (31 pages) and canonical output checks | Corporate template optional (#21); no HTML/PDF/LibreOffice dependency; site-specific review |
-| Data preparation | Public.3 seven profiles; four lossless native Float64 grids, EPSG:4283 assignment only; six relocated QGIS layers and separate rule binding verified | Keep source notices, attribution, transformation records and immutable profile pins; no source conversion at runtime |
-| GSAM | [Ordinary evidence-bound preliminary depth, scoped applicability, annual AVM, modified TAF, reporting and gross exports](GSAM_QUALIFICATION.md); installed acceptance with two authorised-local profiles | Independent case eligibility within source region/area/duration limits; no automatic national GSAM calculation; transition, envelope, anchor and 12 h alternatives conditional; public.4 owner-confirmed permission, independent package review, exact dev3 pairing and public distribution passed (#19, Datapack #16) |
-| WA transition | [Explicit paired assessment](WA_TRANSITION.md), supported Coastal GTSMR preserved; ordinary GSAM WA eligibility corrected; installed 24 h control gives 610 mm preliminary | No WA Inland GSAM numerical domain supplied; GSAM remains blocked, partial overlap uncertain; separate pinned contexts, no adoption |
-| WCTas | Applicability/external-method representation only | Long-term deferred (#70); no unsupported calculation |
-| DEM and rare AEP | Explicit user-supplied elevation or elevation factor and terrain fractions | Entire DEM scope long-term deferred (#9/#33); [Experimental annual interpolation](RARE_RAINFALL.md) pending ARR example reconciliation (#62); alternative probabilistic PMP-depth estimation excluded |
-
-Retain the [exact installed scientific receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/20#issuecomment-7277336817), published
-asset receipts and original discrepancies. A successful computation, source
-admission or software release is not site-specific engineering adoption.
-The practical workflow, code simplification, broader applicability and
-real-project assessment tranche is coordinated in [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
-New scientific extensions do not gate the already accepted bounded release.
-See [CLI](CLI.md), [model exports](MODEL_EXPORTS.md), [Datapack](DATAPACK.md)
-and [verification](VERIFICATION.md).
 
 ## Retained one-off validation evidence
 

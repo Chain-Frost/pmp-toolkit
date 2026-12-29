@@ -12,9 +12,9 @@ The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issu
 includes the [native sampling and storm evidence corrections](https://github.com/Chain-Frost/pmp-toolkit/pull/117)
 and [declared engineering units](COMMON_CONTRACTS.md#declared-engineering-units).
 Its Windows 3.11 and 3.14 installed checks used the 27-resource baseline.
-For supported historical annual complete storms, install
-[the published v1.3.1 pre-burst supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement)
-alongside that baseline. See [storm consistency](STORM_CONSISTENCY.md) for the
+For supported historical annual complete storms, verify both profiles in
+the [v1.4.0 complete ZIP](DATAPACK.md#use-datapack-v140). See
+[storm consistency](STORM_CONSISTENCY.md) for the
 longer-duration evidence required for gross rainfall export.
 
 **Historical v1 software:** [published dev3](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev3)

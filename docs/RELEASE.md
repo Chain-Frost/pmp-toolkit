@@ -11,7 +11,7 @@ The publisher generates the wheel link and verification and installation
 commands from the accepted version. Match the tag and SHA-256 with the
 [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
 before installing. If the receipt is pending, wait for verification.
-Use the [complete profile](DATAPACK.md#install-datapack-v12) for data.
+Use the [v1.4.0 complete ZIP](DATAPACK.md#use-datapack-v140) for data.
 The first release below predates generated installation commands.
 
 ## Toolkit 0.1.1

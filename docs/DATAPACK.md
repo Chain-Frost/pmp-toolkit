@@ -32,34 +32,37 @@ schemas/formats, not membership of the running distribution version in the manif
 legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
 software-only updates do not require new data assets.
 
-## Current profiles
+## Use Datapack v1.4.0
 
-| Purpose | Release | Profile | Installation |
-| --- | --- | --- | --- |
-| Burst calculations, spatial data and other baseline resources | [v1.3.0](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.0) | `complete` 1.2.0, 27 resources | [Baseline commands](#install-datapack-v12) |
-| Optional historical annual GSAM antecedent rainfall | [v1.3.1](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v1.3.1) | `bom-gsam-preburst` 1.3.1, five Coastal and four Inland series | [Install the supplement](#install-the-gsam-pre-burst-supplement) |
-
-Use both current profiles for automatic GSAM complete storms. Supply two independent
-registry selections to the [complete-storm workflow](MODEL_EXPORTS.md#automatic-gsam-pre-burst).
-Keep the evidence for eligibility and the longer-duration limits. The published
-releases above use the separate installations shown here.
-
-### Planned consolidated download
-
-The [candidate distribution](https://github.com/Chain-Frost/hydrology-datapack/pull/33)
-will package both profiles in one extract-ready ZIP with separate offline
-Toolkit configurations. Once published, extract the ZIP into an empty directory
-and follow the included README. From the directory containing the configuration
-files, verify the 27-resource baseline and nine-resource supplement separately:
+Download [hydrology-datapack-1.4.0-complete.zip](https://github.com/Chain-Frost/hydrology-datapack/releases/download/v1.4.0/hydrology-datapack-1.4.0-complete.zip)
+and compare its SHA-256 with the [publication receipt](https://github.com/Chain-Frost/hydrology-datapack/issues/44#issuecomment-8155363618).
+Extract the ZIP once into an empty directory. Open `pmp-gis.qgs` for QGIS.
+With the [current Toolkit wheel](RELEASE.md#current-standard-release) installed,
+run from the extraction directory:
 
 ```sh
 pmp-toolkit data verify --config project.json
 pmp-toolkit data verify --config preburst.json
 ```
 
-Use `project.json` for baseline work. Automatic complete storms will use the
-baseline selection from `project.json` and the pre-burst selection from
-`preburst.json`; both profiles retain their versioned pins.
+The extracted profiles are ready for offline use. Keep the two configuration
+files, the trusted indices and the `registry/` directory together.
+
+### Current profiles
+
+| Purpose | Embedded profile | Configuration |
+| --- | --- | --- |
+| Burst calculations, spatial data and other baseline resources | `complete` 1.2.0, 27 resources | `project.json` |
+| Optional historical annual GSAM antecedent rainfall | `bom-gsam-preburst` 1.3.1, five Coastal and four Inland series | `preburst.json` |
+
+Automatic GSAM complete storms use two distinct registry selections in the
+[complete-storm workflow](MODEL_EXPORTS.md#automatic-gsam-pre-burst). Use
+`project.json` for the baseline and the pre-burst arguments in the archive's
+`README.txt`. Preserve eligibility and independent longer-duration evidence.
+See the [released pair replay](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8155445581) for the exact tested pairing.
+
+The sealed v1.3.0 baseline and the standalone v1.3.1 supplement below are
+available for reproducing earlier setups with their original index pins.
 
 ## Install Datapack v1.2
 
@@ -160,7 +163,7 @@ or implicit data lookup is introduced.
 
 Historical replay only. The public.3 and public.4 downloads were retired.
 The commands below document the original procedure for users with archived
-assets and dev3. Use [v1.2](#install-datapack-v12) for new installations.
+assets and dev3. Use [v1.4.0](#use-datapack-v140) for new setups.
 
 [Datapack v0.1.0-public.3](https://github.com/Chain-Frost/hydrology-datapack/releases/tag/v0.1.0-public.3) is an immutable prerelease with
 20 admitted resources across seven profiles. It also contains a separate
@@ -225,7 +228,7 @@ or engineering adoption.
 ## GSAM supplement
 
 Historical v1 replay only: the public.4 instructions below apply to dev3.
-For current v2 software use the [complete profile](#install-datapack-v12).
+For current v2 software use the [complete ZIP](#use-datapack-v140).
 
 Public.3 does not contain all ordinary GSAM resources. Public.4 is a
 **supplement, not a replacement** for public.3. The separate GSAM and vectors

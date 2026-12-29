@@ -65,8 +65,8 @@ assert converted.supplied is area and converted.value_in("km²") == 25
 | Terrain proportion or adjustment factor | %, fraction, 1, dimensionless, m/m | dimensionless |
 | Intensity (standalone conversion) | mm/s, mm/min, mm/h | never treated as a depth |
 
-The [Ryan Tools conventions](https://github.com/Chain-Frost/ryan-tools/blob/9f240b117fe0be5a4e7b18c416438963cfc30e01/ryan_library/functions/engineering_units.py)
-apply to shared labels. See [the supported aliases](../src/pmp_toolkit/core/units.py).
+[Ryan Core](https://github.com/Chain-Frost/ryan-core) supplies the shared unit registry.
+See the [Toolkit's supported aliases](../src/pmp_toolkit/core/units.py).
 Only listed spellings are accepted. `value_in` accepts a same-scale alias and returns
 None for other scales. Use `to` for explicit conversion. Keep its returned declaration
 with project evidence when the original units matter. Canonical model objects, CLI flags

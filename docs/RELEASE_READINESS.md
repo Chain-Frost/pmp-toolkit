@@ -6,8 +6,9 @@ Check the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/r
 against the matching [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
 The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8149117588)
 passed installed acceptance on Windows Python 3.11 and 3.14 with the 27-resource baseline.
-Automatic GSAM complete storms also use the [published v1.3.1 supplement](DATAPACK.md#install-the-gsam-pre-burst-supplement),
-whose exact published files were [verified with Toolkit 0.1.3](https://github.com/Chain-Frost/hydrology-datapack/issues/29#issuecomment-7966381196).
+Automatic GSAM complete storms use both profiles in the
+[v1.4.0 complete ZIP](DATAPACK.md#use-datapack-v140).
+See the [published pair replay](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8155445581).
 Gross export requires independent longer-duration evidence.
 
 ## Native GSDM polygons
@@ -46,4 +47,4 @@ The [release criteria](ROADMAP.md#proposed-first-standard-release-011) apply to 
 
 ## Scope limits
 
-Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence and specialist domains remain deferred. Use the [separate GSAM pre-burst supplement](DATAPACK.md#current-profiles) for supported historical annual cases. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.
+Retain the three-hour automatic GSDM floor, conservative 5 km boundary screen and explicit terrain inputs. Preserve the [documented discrepancies](STATUS.md) for Sorell and GTSMR examples A and B. Keep GSAM eligibility evidence mandatory and exclude unqualified transition, envelope, anchor and 12-hour alternatives. DEM automation, geographic extensions beyond current evidence and specialist domains remain deferred. Use the [GSAM pre-burst profile](DATAPACK.md#current-profiles) for supported historical annual cases. [Rare-AEP interpolation](RARE_RAINFALL.md) remains experimental. A software release does not establish site-specific adoption or PMF.

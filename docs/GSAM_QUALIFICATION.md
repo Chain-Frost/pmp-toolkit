@@ -41,7 +41,7 @@ hold without establishing a blanket publisher licence. The
 pins the previously qualified `0.1.0-local.gsam.1` profiles.
 The independently reviewed public.4 supplement has separate manifests/indices.
 The [exact installed acceptance](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7439719962) confirms compatibility with the published dev3 wheel.
-Use [GSAM data availability and installation](DATAPACK.md#install-datapack-v12) for the
+Use [GSAM data availability and installation](DATAPACK.md#use-datapack-v140) for the
 complete v1.2 profile. The historical
 [public.4 procedure](DATAPACK.md#gsam-supplement) requires dev3.
 Neither public.3 alone nor the published bounded dev2 wheel provides
@@ -80,7 +80,7 @@ as the independent printed control.
 ## Running a local candidate
 
 Select the verified complete profile with its GSAM and vector resources
-([data guide](DATAPACK.md#install-datapack-v12)). The
+([data guide](DATAPACK.md#use-datapack-v140)). The
 `calculate_candidate` API accepts an explicit annual GSAM request with
 a coastal or inland zone, standard durations and a
 `CandidateOptions.gsam_eligibility_reference` that identifies the

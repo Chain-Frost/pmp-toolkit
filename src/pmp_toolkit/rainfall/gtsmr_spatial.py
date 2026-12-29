@@ -300,6 +300,30 @@ def distribute_from_registry(
 ) -> NativeTAFDistribution:
     """Use exact native-CRS polygon inputs and existing equal-area geometry receipts.
 
+    Parameters
+    ----------
+    registries : RegistrySet
+        Verified profiles supplying the terrain adjustment grid.
+    selected_depth : SelectedGrossDepth
+        Previously selected catchment gross depth in millimetres and its provenance.
+    catchment_wkt : str
+        Catchment polygon in the native grid coordinate system.
+    subareas : tuple[tuple[str, str], ...]
+        Ordered identifier and polygon WKT pairs forming an exact partition.
+    crs : str
+        Coordinate system shared by the catchment and subareas.
+    normalization_reference : str, optional
+        Justification for explicit normalisation when required.
+    expected_catchment_taf : NativePointMean, optional
+        Prior catchment sampling record to check against the native extraction.
+
+    Returns
+    -------
+    NativeTAFDistribution
+        Subarea depths in millimetres with native grid sampling and volume evidence.
+
+    Notes
+    -----
     The source partition and transformed partition must both be exact; supply
     common boundary vertices in the source when required by edge segmentization.
     No point fallback, repair, resampling, depth calculation or scenario scaling.
@@ -327,7 +351,32 @@ def distribute_gsam_from_registry(
     normalization_reference: str | None = None,
     expected_catchment_taf: NativePointMean | None = None,
 ) -> NativeTAFDistribution:
-    """Apply the October 2006 GSAM modified TAF ratios and account for volume."""
+    """Apply the October 2006 GSAM modified TAF ratios and account for volume.
+
+    Parameters
+    ----------
+    registries : RegistrySet
+        Verified profiles supplying the terrain adjustment grid.
+    selected_depth : SelectedGrossDepth
+        Previously selected catchment gross depth in millimetres and its provenance.
+    catchment_wkt : str
+        Catchment polygon in the native grid coordinate system.
+    subareas : tuple[tuple[str, str], ...]
+        Ordered identifier and polygon WKT pairs forming an exact partition.
+    crs : str
+        Coordinate system shared by the catchment and subareas.
+    eligibility_reference : str
+        Record supporting use of the GSAM spatial method for this case.
+    normalization_reference : str, optional
+        Justification for explicit normalisation when required.
+    expected_catchment_taf : NativePointMean, optional
+        Prior catchment sampling record to check against the native extraction.
+
+    Returns
+    -------
+    NativeTAFDistribution
+        Subarea depths in millimetres with native grid sampling and volume evidence.
+    """
     _text(eligibility_reference, "eligibility reference")
     if selected_depth.duration_s not in (43200, *gsam.WORKSHEET_DURATIONS_S):
         raise ValueError("GSAM spatial distribution requires an eligible GSAM duration")

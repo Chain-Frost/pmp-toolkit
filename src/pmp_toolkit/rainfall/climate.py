@@ -525,6 +525,22 @@ def scale_storm(
 ) -> ScaledDepths:
     """Scale temporal increments (sum) or spatial depths (area-weighted mean).
 
+    Parameters
+    ----------
+    scenario : ScenarioDepth
+        Target scenario and its reviewed historical depth stage.
+    historical_mm : tuple[float, ...]
+        Unscaled interval increments or subarea depths in millimetres.
+    areas_km2 : tuple[float, ...], optional
+        Physical areas in square kilometres in depth order. Omit for temporal increments.
+
+    Returns
+    -------
+    ScaledDepths
+        Original and adjusted increments or depths in millimetres with closure evidence.
+
+    Notes
+    -----
     Inputs must be the unscaled gross values for the selected historical stage.
     Keep the original interval/geometry identity with the caller's storm.
     """
@@ -620,7 +636,38 @@ def calculate_assessment_scenario(
     development_only: bool = False,
     approximation_evidence: Evidence | None = None,
 ) -> AssessmentScenario:
-    """Calculate a separate case projection, with no re-execution or adoption."""
+    """Calculate a separate case projection, with no re-execution or adoption.
+
+    Parameters
+    ----------
+    assessment : AssessmentResult
+        Original historical assessment to retain unchanged.
+    case_id : str
+        Identifier of the method case to project.
+    stage : DepthStage
+        Historical rainfall stage to which the change applies.
+    baseline : Period
+        Reference period for historical rainfall.
+    evidence : Evidence
+        Source and justification for the baseline selection.
+    warming : Warming
+        Selected temperature change and provenance.
+    rates : RateTable
+        Duration-dependent rainfall change rates.
+    choice : RateChoice
+        Rule for choosing the applicable rate.
+    durations_s : tuple[int, ...], optional
+        Durations in seconds to project from the case.
+    development_only : bool
+        Allow development calculations on unreviewed cases.
+    approximation_evidence : Evidence, optional
+        Justification for the rate approximation when applicable.
+
+    Returns
+    -------
+    AssessmentScenario
+        Separate projection retaining the source case and historical depth stage.
+    """
     require_instance(assessment, AssessmentResult, "historical assessment")
     require_text(case_id, "case ID")
     case = next((item for item in assessment.cases if item.case_id == case_id), None)

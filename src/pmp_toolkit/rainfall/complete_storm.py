@@ -116,7 +116,24 @@ class CompleteStorm:
 def compose_complete_storm(
     *, preburst: GrossStorm, burst: GrossStorm, dry_gap_seconds: int, applicability_reference: str
 ) -> CompleteStorm:
-    """Join final gross depths without scaling, resampling, loss adjustment or runoff estimation."""
+    """Join final gross depths without scaling, resampling, loss adjustment or runoff estimation.
+
+    Parameters
+    ----------
+    preburst : GrossStorm
+        Gross rainfall preceding the dry interval.
+    burst : GrossStorm
+        Selected gross burst with its existing clock and subarea identities.
+    dry_gap_seconds : int
+        Length of the intervening dry period in seconds.
+    applicability_reference : str
+        Evidence that the antecedent rainfall applies to this event.
+
+    Returns
+    -------
+    CompleteStorm
+        Gross antecedent and burst rainfall with the original burst depths preserved.
+    """
     return CompleteStorm(
         preburst=preburst, burst=burst, dry_gap_seconds=dry_gap_seconds, applicability_reference=applicability_reference
     )
@@ -149,6 +166,30 @@ def compose_hrs6_storm(
 ) -> CompleteStorm:
     """Apply explicitly evidenced historical GSAM antecedent increments, oldest first.
 
+    Parameters
+    ----------
+    burst : GrossStorm
+        Selected gross burst with its existing clock and subarea identities.
+    zone : Literal['coastal', 'inland']
+        Applicable coastal or inland GSAM region.
+    increments_percent : tuple[tuple[int, float], ...]
+        Ordered pairs of hours before the burst and percent of burst depth.
+    total_percent : float
+        Independently recorded total as a percentage of burst depth.
+    spatial_basis : Literal['uniform', 'burst']
+        Use uniform antecedent rainfall or the burst spatial distribution.
+    source_reference : str
+        Locator for the original HRS6 series.
+    applicability_reference : str
+        Evidence that the antecedent rainfall applies to this event.
+
+    Returns
+    -------
+    CompleteStorm
+        Gross antecedent and burst rainfall with the original burst depths preserved.
+
+    Notes
+    -----
     BoM HRS6 §§5.1–5.4 and Appendix B. Supply (hours prior, percent of burst)
     and an independent total on the same precision basis. Never normalise a
     rounded table or substitute its separately rounded cumulative column.

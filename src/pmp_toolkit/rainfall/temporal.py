@@ -409,6 +409,30 @@ def select_pattern(
 ) -> SelectedPattern:
     """Select the nearest declared standard area, then an exact pattern identity.
 
+    Parameters
+    ----------
+    catalog : PatternCatalog
+        Prepared temporal patterns for the applicable method.
+    duration_seconds : int
+        Storm duration in seconds.
+    catchment_area_km2 : float
+        Catchment area in square kilometres for pattern selection.
+    pattern_id : str
+        Required pattern identifier within the area and duration group.
+    season : SeasonKind, optional
+        Seasonal filter for methods with seasonal patterns.
+    standard_area_km2 : float, optional
+        Explicit standard area in square kilometres to resolve a selection.
+    resource : ResourceReference, optional
+        Source record to attach to the selection.
+
+    Returns
+    -------
+    SelectedPattern
+        Selected pattern, standard area and available provenance.
+
+    Notes
+    -----
     Geographic method applicability and adopted depth are the caller's responsibility.
     GTSMR exact midpoint ties require explicit selection. GSAM follows Table 4.1.
     """
@@ -460,7 +484,30 @@ def load_pattern(
     season: SeasonKind | None = None,
     standard_area_km2: float | None = None,
 ) -> SelectedPattern:
-    """Select a pattern from a verified installed profile, retaining its reference."""
+    """Select a pattern from a verified installed profile, retaining its reference.
+
+    Parameters
+    ----------
+    registry : Registry
+        Installed profile supplying the pattern catalogue.
+    resource_id : str
+        Identifier of the prepared temporal patterns.
+    duration_seconds : int
+        Storm duration in seconds.
+    catchment_area_km2 : float
+        Catchment area in square kilometres for pattern selection.
+    pattern_id : str
+        Required pattern identifier within the area and duration group.
+    season : SeasonKind, optional
+        Seasonal filter for methods with seasonal patterns.
+    standard_area_km2 : float, optional
+        Explicit standard area in square kilometres to resolve a selection.
+
+    Returns
+    -------
+    SelectedPattern
+        Selected pattern, standard area and available provenance.
+    """
     if resource_id not in RESOURCE_IDS:
         raise IncompatibleResource(f"Unsupported temporal resource: {resource_id}")
     # The complete 1.2.0 profile uses different labels for GSAM and GSDM/GTSMR.

@@ -343,6 +343,24 @@ def storm_from_series(
 ) -> GrossStorm:
     """Project WP10 series without reapplying any rainfall factor.
 
+    Parameters
+    ----------
+    event_id : str
+        Identifier shared by all subareas of the event.
+    depth_kind : str
+        Rainfall stage represented by the supplied depths.
+    depth_reference : str
+        Evidence for the selected gross depths.
+    series : tuple[tuple[str, float, RainfallSeries], ...]
+        Ordered triples of subarea ID, area in square kilometres and rainfall series.
+
+    Returns
+    -------
+    GrossStorm
+        Gross rainfall increments in millimetres on the event clock.
+
+    Notes
+    -----
     The explicit subarea area is physical partition area, not the area used to
     select a temporal pattern. Partition/coverage verification belongs upstream.
     """
@@ -376,6 +394,30 @@ def storm_from_spatial_depths(
 ) -> GrossStorm:
     """Distribute already-selected spatial gross depths exactly once.
 
+    Parameters
+    ----------
+    event_id : str
+        Identifier shared by all subareas of the event.
+    depth_kind : str
+        Rainfall stage represented by the supplied depths.
+    depth_reference : str
+        Evidence for the selected gross depths.
+    subareas : tuple[SubareaGrossDepth, ...]
+        Subarea identifiers, physical areas and gross depths in millimetres.
+    duration_seconds : int
+        Selected storm duration in seconds.
+    selection : SelectedPattern
+        Previously selected temporal pattern for the parent event.
+    timestep_seconds : int
+        Requested rainfall interval in seconds.
+
+    Returns
+    -------
+    GrossStorm
+        Gross rainfall increments in millimetres on the event clock.
+
+    Notes
+    -----
     The caller binds the same spatial event and parent pattern, verifies the
     geometry/partition and retains the original method receipt. No
     normalisation, climate adjustment, ARF or pattern reselection occurs.
@@ -428,6 +470,22 @@ def design_storm_from_series(
 ) -> GrossStorm:
     """Project an existing parent series onto its partition without selecting or sampling a pattern again.
 
+    Parameters
+    ----------
+    parent : ParentGrossTarget
+        Independent catchment area, duration and gross depth target.
+    series : RainfallSeries
+        Parent rainfall series retaining its original interval fractions.
+    subareas : tuple[SubareaGrossDepth, ...], optional
+        Subarea identifiers, physical areas and gross depths in millimetres.
+
+    Returns
+    -------
+    GrossStorm
+        Gross rainfall increments in millimetres on the event clock.
+
+    Notes
+    -----
     Use the unmodified series from generate_storm. Its original interval fractions
     define this event. The caller retains the pattern and applicability evidence.
     """
@@ -467,6 +525,24 @@ def design_storm_from_spatial_depths(
 ) -> GrossStorm:
     """Refuse a design candidate that does not conserve the independently selected parent target.
 
+    Parameters
+    ----------
+    parent : ParentGrossTarget
+        Independent catchment area, duration and gross depth target.
+    subareas : tuple[SubareaGrossDepth, ...]
+        Subarea identifiers, physical areas and gross depths in millimetres.
+    selection : SelectedPattern
+        Previously selected temporal pattern for the parent event.
+    timestep_seconds : int
+        Requested rainfall interval in seconds.
+
+    Returns
+    -------
+    GrossStorm
+        Gross rainfall increments in millimetres on the event clock.
+
+    Notes
+    -----
     The parent supplies event identity, duration, area and already adjusted
     gross depth. The caller retains the method and physical mapping evidence.
     No normalization, climate adjustment or engineering adoption occurs here.
@@ -544,6 +620,22 @@ def prepare_rorb_inputs(
 ) -> RorbStormInputs:
     """Prepare direct or weighted DESIGN inputs without invoking a native codec.
 
+    Parameters
+    ----------
+    storm : GrossStorm
+        Gross rainfall with subarea identifiers and time increments.
+    model_subarea_order : tuple[str, ...]
+        Complete subarea order verified against the CATG model.
+    calculation_increments : int
+        Number of model calculation increments in the run horizon.
+
+    Returns
+    -------
+    RorbStormInputs
+        Ordered DESIGN inputs and the mapping to model subareas.
+
+    Notes
+    -----
     The caller must supply the verified complete CATG subarea order; no spatial
     mapping is inferred. The bounded RORBwin 6.52 run horizon is separate from
     the rainfall horizon. A shortened final bin is not padded or resampled.
@@ -614,6 +706,24 @@ def render_rorb_stm(
 ) -> RorbStormExport:
     """Render the bounded direct/weighted DESIGN STM using released PyRORB.
 
+    Parameters
+    ----------
+    storm : GrossStorm
+        Gross rainfall with subarea identifiers and time increments.
+    model_subarea_order : tuple[str, ...]
+        Complete subarea order verified against the CATG model.
+    calculation_increments : int
+        Number of model calculation increments in the run horizon.
+    title : str
+        Descriptive title for the storm file.
+
+    Returns
+    -------
+    RorbStormExport
+        Rendered STM and evidence for the export.
+
+    Notes
+    -----
     This is a format adapter, not a model run or a physical CATG association
     check. Keep the returned receipt with the caller's verified model mapping.
     A storm without a verified parent target remains diagnostic-only.

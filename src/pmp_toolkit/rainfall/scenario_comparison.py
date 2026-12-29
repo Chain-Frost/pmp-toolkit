@@ -122,7 +122,42 @@ def compare_assessment_scenarios(
     development_only: bool = False,
     approximation_evidence: Evidence | None = None,
 ) -> ScenarioComparison:
-    """Replay each selection independently. Refused selections retain their reason."""
+    """Replay each selection independently. Refused selections retain their reason.
+
+    Parameters
+    ----------
+    assessment : AssessmentResult
+        Original historical assessment to retain unchanged.
+    case_id : str
+        Identifier of the method case to project.
+    stage : DepthStage
+        Historical rainfall stage to which the change applies.
+    baseline : Period
+        Reference period for historical rainfall.
+    evidence : Evidence
+        Source and justification for the baseline selection.
+    projections : ProjectionTable
+        Temperature projections for the selected periods.
+    rates : RateTable
+        Duration-dependent rainfall change rates.
+    selections : tuple[ScenarioSelection | ScenarioInput, ...]
+        Ordered scenarios to evaluate independently.
+    baseline_offset_c : float
+        Temperature offset in degrees Celsius for the historical baseline.
+    offset_evidence : Evidence, optional
+        Source for the baseline temperature offset.
+    durations_s : tuple[int, ...], optional
+        Durations in seconds to project from the case.
+    development_only : bool
+        Allow development calculations on unreviewed cases.
+    approximation_evidence : Evidence, optional
+        Justification for the rate approximation when applicable.
+
+    Returns
+    -------
+    ScenarioComparison
+        Projection outcomes and any refusal reasons in selection order.
+    """
     require_instance(assessment, AssessmentResult, "historical assessment")
     require_text(case_id, "historical case ID")
     require_instance(stage, DepthStage, "historical depth stage")

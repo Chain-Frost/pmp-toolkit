@@ -20,6 +20,7 @@ from pmp_toolkit.core.models import (
     Method,
     SeasonKind,
 )
+from pmp_toolkit.data.registry import RegistrySet
 from pmp_toolkit.gis.bom_rules import (
     ANNUAL,
     RULE_ID,
@@ -48,8 +49,12 @@ from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
 from pmp_toolkit.workflow import CandidateOptions, DepthKind, FactorRoute, StormRequest, assess_polygon, generate_storm
 from tests.bom_fixtures import native_project
 
+Site = tuple[Path, RegistrySet, Polygon, Path, Path]
 
-def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory: pytest.TempPathFactory) -> Site:
+    tmp_path = tmp_path_factory.mktemp("polygon-input")
     config, registries = native_project(tmp_path)
     # Node the parent on the common source boundary before projection.
     parent = Polygon(
@@ -74,6 +79,11 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
             geometry_type="Polygon",
             crs="EPSG:4283",
         )
+    return config, registries, parent, gpkg, shp
+
+
+def test_polygon_formats_and_eligibility(site: Site) -> None:
+    _, registries, _, gpkg, shp = site
     # Independent calls reuse one verified project selection; neither adopts a depth.
     for path in (gpkg, shp):
         run = assess_polygon(
@@ -122,6 +132,9 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
     with pytest.raises(ValueError, match="Explicit evidence"):
         assess_polygon(gpkg, registries, area_evidence="invented polygon", eaf=1)
 
+
+def test_polygon_cli_publication(site: Site, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config, _, _, gpkg, _ = site
     report = tmp_path / "assessment.docx"
     canonical = tmp_path / "assessment.json"
     args = [
@@ -174,6 +187,9 @@ def test_practical_polygon_workflow(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert result.cases[0].calculation is CalculationStatus.COMPUTED
     assert result.cases[0].depths[0].adopted_mm is None
 
+
+def test_practical_polygon_workflow(site: Site, tmp_path: Path) -> None:
+    _, registries, parent, gpkg, _ = site
     long_run = assess_polygon(
         gpkg,
         registries,

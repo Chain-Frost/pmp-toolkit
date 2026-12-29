@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from release_acceptance import (
+    BUNDLE_VERSION,
     REPO,
     api,
     artifact,
@@ -120,8 +121,11 @@ def verify_candidate(
 
 def metadata(tag: str, sha: str) -> tuple[str, str]:
     title = f"PMP Toolkit {tag}"
+    # Preserve the published metadata through the last historical baseline release.
+    bundle = "1.2" if re.fullmatch(r"v0\.1\.(?:[0-9]|10)", tag) else BUNDLE_VERSION
     notes = (
-        f"Standard release from {sha}. Windows 3.11 and 3.14 installed checks passed with Hydrology Datapack v1.2. "
+        f"Standard release from {sha}. Windows 3.11 and 3.14 installed checks passed "
+        f"with Hydrology Datapack v{bundle}. "
         f"See https://github.com/{REPO}/blob/{sha}/docs/RELEASE_READINESS.md for scientific limits. "
         "Preliminary rainfall results require engineering review."
     )

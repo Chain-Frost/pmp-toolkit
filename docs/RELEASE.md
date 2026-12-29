@@ -112,10 +112,12 @@ SHA-256. For the initial dev2 candidate these are
 `35d67062505a41cfa4f380337b2399f9ab689dce`, `47105159021` and
 `ab877dd2a7848caba2776e351cee92e85fa472616f30acd8ef94ae3962514de7`.
 Earlier dev2/dev3 acceptance used the archived public.3 pins. Current
-acceptance uses the immutable Datapack v1.2 release and
-`examples/hydrology-project.json`. The workflow checks the exact software
-artifact and Datapack bundle, installs the complete profile and verifies
-all 27 resources in fresh Windows 3.11 and 3.14 environments.
+acceptance extracts the pinned [Datapack v1.4.0 ZIP](DATAPACK.md#use-datapack-v140)
+and verifies the 27 baseline resources through `project.json` and nine pre-burst
+resources through `preburst.json` in fresh Windows 3.11 and 3.14 environments.
+The installed wheel must reproduce the GTSMR and GSAM exact-node controls
+and the separate hypothetical Coastal complete storm, including its missing-limit
+refusal and reopened RORB and TUFLOW files.
 Dependency wheels are staged from the package index, then installed offline
 with a recorded installation report and wheel hashes; they are not asserted
 to be byte-identical to the earlier owner-local wheelhouses.

@@ -1,8 +1,8 @@
 # GSDM report consumers
 
-These WP15 consumers are integrated into the existing PR #45 candidate after
-the corrected #44 head passed bounded technical acceptance and exact-head
-review. Main-branch merge ordering remains the coordinator's responsibility.
+This record covers spatial reporting in [PR #45](https://github.com/Chain-Frost/pmp-toolkit/pull/45).
+The [combined reporting record](report-consumers.md) covers the full suite,
+DOCX layout and completed Word inspection.
 
 Accepted dependency: #44 `3eff0f362852382e529273c4e40c9c60eb290183`.
 Reporting base: #45 `cd1fd631996a12ab1e1f8b23a5b0692a9a0f75ca`.
@@ -60,11 +60,12 @@ trips check both CRS choices, null empty rings and numerical attributes.
 DOCX was reopened; map PNGs were visually inspected. Two Rasterio affine
 deprecation warnings occurred. No private scientific qualification was rerun.
 
-The same bounded consumer checks were repeated against the corrected #44
-head before integration. Final combined source/CI/review evidence and artifact
-identities are recorded on #45 and #17. The earlier conditional staging branch
-is historical evidence, not the branch to merge; use the final #45 candidate.
+The same twelve checks passed against corrected #44 before integration,
+with no skips or change to the consumed dataclass interfaces. They included
+canonical ring and cell ordinates, empty rings, explicit parent association,
+GeoTIFF masks, affine transform and CRS, and editable diagnostic plots.
+These are the spatial checks cited in the combined record. Count them once.
 
-Complete Word visual inspection using the actual standard-style report;
-a corporate template is optional later. No new scientific arithmetic,
-engineering adoption or release is authorized here.
+The [WP15 closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/17#issuecomment-7267435326)
+records the merged tree. The [Word inspection](report-consumers.md#completed-word-inspection)
+addresses standard-style layout. Neither check establishes engineering adoption.

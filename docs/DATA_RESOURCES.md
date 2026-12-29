@@ -1,43 +1,35 @@
 # Numerical reference resources
 
-Status: design only. Owner decision: convert ALL required BoM reference inputs once into efficient, validated numerical or spatial resources. End users must not need original BoM PDFs, XLS/XLSX, ASC, shapefiles, source archives or development extraction tools. Public distribution of prepared assets is intended, subject to item-specific source rights and independent scientific qualification. No resources are admitted yet.
+Use the [current profiles](DATAPACK.md#current-profiles) to identify the
+prepared data shipped for assessments. The [installation guide](INSTALL.md)
+covers setup and upgrades. See [runtime providers](RUNTIME_DATA.md) for
+how the Toolkit opens and verifies a selection.
+
+Hydrology Datapack owns source conversion, notices and versioned distribution.
+The [verified complete ZIP](DATAPACK.md#use-datapack-v140) contains the
+baseline and the historical annual GSAM pre-burst profile. Ordinary GSAM
+uses the baseline and requires [independent eligibility evidence](GSAM_QUALIFICATION.md).
+The [capability matrix](STATUS.md) describes the scientific limits.
+
+The Toolkit reads prepared resources offline without original BoM PDFs,
+workbooks, ASCII grids, Shapefiles or preparation tools. Users can still supply
+catchment Shapefiles. Use the selected manifest for resource IDs, schemas,
+paths, hashes and notices. Preserve original bytes in authorised storage.
 
 ## Canonical layout (proposed)
 
-The separate datapack project (#28) is the canonical data authority. The following is a proposed repository and artifact layout, subject to the shared schema/provider contract in #4/#6.
-
-```text
-hydrology-datapack/
-  manifest.json
-  THIRD_PARTY_NOTICES.md
-  notices/
-  provenance/
-  schemas/
-  data/
-    gsdm/
-      dda_curves.json
-      temporal_cumulative.json
-      spatial_ellipse_template.json
-      ellipse_depths.json
-      monthly_moisture.json
-    gtsmr/
-      depth_area.json
-      temporal_standard_areas.json
-      temporal_patterns.json
-    spatial/
-      gsdm_duration_zones.gpkg
-      gsdm_moisture_contours.gpkg
-      pmp_method_zones.gpkg
-  tools/prepare_reference_data/
-  tests/
-  docs/
-# Versioned GitHub Release assets: prepared bundles, epw_annual.tif,
-# epw_winter.tif, daf.tif, taf.tif, manifest and SHA256SUMS/notices.
-# Toolkit may bundle pinned compact resources reproducibly; no duplicate authority.
-```
-GSAM follows the same convention later. Geographic zone boundaries, moisture and topographic fields are spatial resources, not arbitrary dictionaries of grid points. GSDM Figures 2 and 3 and GTSMR Figure 1.1 are candidates for spatial preparation under WP04b (#25). Prefer official zone geometry and EPW inputs where applicable; qualify PDF-derived data separately. Do not infer national geospatial fields by crude chart tracing.
+The [original proposal](https://github.com/Chain-Frost/pmp-toolkit/blob/5a5e2cba450112c440e37fdbb439ce3dc80d0428/docs/DATA_RESOURCES.md#canonical-layout-proposed)
+records early filenames and candidate conversions. They have no role in
+runtime discovery. Use the supplied configurations and trusted indices.
+Prefer official geometry and EPW inputs where applicable. Qualify any
+PDF-derived geographic fields separately.
 
 ## Conversion inventory
+
+This table records preparation requirements, including optional and candidate
+inputs. A row alone establishes neither distribution rights nor scientific
+acceptance. See [source admission](SOURCES.md) and [notices](DATA_NOTICES.md).
+
 | Method / source | Resource | Preparation |
 |---|---|---|
 | GSDM June 2003 Figure 4 | DDA curves by terrain/duration and point depths | Prefer official numeric source; otherwise high-resolution/vector extraction or calibrated digitisation; validate independent readings |
@@ -66,10 +58,14 @@ GTSMR Appendix C identifies annual and winter EPW, DAF and TAF grids, native 0.0
 
 Convert once with reproducible development-only tooling to losslessly compressed, tiled GeoTIFF (prefer a tiled/cloud-optimised layout if verified), or another binary format if measured to be superior. Preserve every parsed source value at declared precision (float64 default unless a smaller exact encoding is demonstrated), native grid centres, orientation, extent, cell size, NoData mask and evidenced CRS. No interpolation, resampling, rounding or filling. Native-resolution window reads must use original values; any overviews are for visualisation only unless separately qualified for calculation. Independently compare the full arrays and masks, verify header/alignment, coordinate-to-cell mapping, edge/NoData cases, and original-vs-prepared catchment averages. Benchmark disk size, windowed I/O, memory and Windows/Linux installed use; document chosen format and trade-offs.
 
-Small cleared resources are tracked in ordinary Git in the separate canonical datapack repository. Large prepared rasters and downloadable bundles are distributed as versioned GitHub Release assets rather than Git history; do not enable Git LFS initially. Measure asset sizes and current provider limits, and split/group artifacts without changing numerical values if necessary. Toolkit may reproducibly bundle small resources from a pinned datapack version, never maintain independent copies. Each pack includes an independently versioned release identifier, resource/profile IDs, file names, byte sizes, SHA-256, source provenance, notices, compatible library/schema versions and installation instructions. #28 owns distribution/packaging; #6 owns runtime provider and installer. Validate a pinned manifest and checksums, use safe extraction with traversal/symlink/resource-limit controls, stage and activate atomically, reject incompatible or partial installations and retain versions for replay. Updates are explicit; no mutable latest reference during calculation. Never overwrite a released version. Install from a prepared artifact, not raw BoM files; pin/check its version and checksums, fail on missing/mismatched assets. No network during calculations. External providers may point to an already prepared local resource directory for authorised restricted assets; never parse original BoM formats in calculation code. The source-preparation tools stay in the datapack development tree. No data pack publishing until rights are established and owner approval obtained.
+Keep preparation tools in Hydrology Datapack. Follow the
+[distribution and source gates](DATAPACK.md#release-and-source-gates) for
+packaging, release approval and immutable versions. Keep restricted assets
+in authorised storage. A local provider still requires the prepared format,
+trusted index and verified installation.
 
 ## Resource contract
-Use UTF-8 JSON with deterministic serialisation, stable dataset IDs, versioned schema, units, explicit axis arrays and values, domain/missing-data semantics, provenance ID and hash. Prefer ordered numeric arrays for curves and tables, explicit category keys, and stable record IDs for storm patterns. Python readers return typed, immutable validated objects or dictionaries. Avoid JSON object keys that encode floating-point coordinates and duplicate representations of the same data. No fabricated values, hidden rounding or unsupported extrapolation. Keep source precision and uncertainty distinct from calculation precision. JSON/GIS/raster metadata and the accompanying source notice register are mandatory. See [DATA_NOTICES.md](DATA_NOTICES.md). A manifest binds each resource to an approved original file hash, source page/figure/table or workbook/sheet/cell locator, extraction procedure/version, interpolation specification, uncertainty/precision, applicable rights/attribution, independent review and resource SHA-256. Record source corrections as explicit version changes, not silent replacements.
+Use UTF-8 JSON with deterministic serialisation, stable dataset IDs, versioned schema, units, explicit axis arrays and values, domain/missing-data semantics, provenance ID and hash. Prefer ordered numeric arrays for curves and tables, explicit category keys, and stable record IDs for storm patterns. Python readers return typed, immutable validated objects or dictionaries. Avoid JSON object keys that encode floating-point coordinates and duplicate representations of the same data. No fabricated values, hidden rounding or unsupported extrapolation. Keep source precision and uncertainty distinct from calculation precision. JSON/GIS/raster metadata and the accompanying source notice register are mandatory. See [DATA_NOTICES.md](DATA_NOTICES.md). The manifest and linked preparation records must trace each resource to an approved original file hash, source page/figure/table or workbook/sheet/cell locator, extraction procedure/version, interpolation specification, uncertainty/precision, applicable rights/attribution, independent review and resource SHA-256. Record source corrections as explicit version changes, not silent replacements.
 
 ## Workflow and acceptance
 1. Inventory and hash originals; read exact edition and errata. Keep original bytes unchanged.

@@ -163,7 +163,12 @@ def test_all_clocks_and_source_rounding(tmp_path: Path, basis: Literal["uniform"
             assert evidence["pattern_id"] == "avm"
 
 
-@pytest.mark.parametrize("defect", ["units", "workbook", "clock", "cell", "precision", "rounding"])
+def test_preburst_units_rejected_before_installation(tmp_path: Path) -> None:
+    with pytest.raises(PackError, match="expected units percent of burst"):
+        preburst_registry(tmp_path, defect="units")
+
+
+@pytest.mark.parametrize("defect", ["workbook", "clock", "cell", "precision", "rounding"])
 def test_incompatible_sealed_resource(tmp_path: Path, defect: str) -> None:
     registries = preburst_registry(tmp_path, defect=defect)
     request, burst = _case()

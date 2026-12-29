@@ -212,6 +212,10 @@ def test_offline_bound_spatial_resources(tmp_path: Path, defect: str | None, par
         missing_table_area=defect == "missing-table-area",
         parametric=parametric,
     )
+    if defect == "units":
+        with pytest.raises(PackError, match="expected units m,"):
+            make_pack(staged, tmp_path)
+        return
     index, bundle = make_pack(staged, tmp_path)
     trusted = TrustedIndex(index, file_digest(index)["sha256"])
     root = tmp_path / "installed"

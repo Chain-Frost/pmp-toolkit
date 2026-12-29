@@ -54,6 +54,7 @@ def _period(value: object) -> Period:
 
 
 def decode_rates(value: object, evidence: Evidence) -> RateTable:
+    """Decode dimensioned rainfall scaling rates from the prepared JSON value."""
     root = _record(value, "rows")
     rows: list[RateRow] = []
     for raw in _array(root["rows"]):
@@ -70,6 +71,7 @@ def decode_rates(value: object, evidence: Evidence) -> RateTable:
 
 
 def decode_projections(value: object, evidence: Evidence) -> ProjectionTable:
+    """Decode global warming projections from the prepared JSON value."""
     root = _record(value, "reference_period rows")
     reference = _period(root["reference_period"])
     if reference != ARR_REFERENCE:
@@ -93,6 +95,7 @@ def decode_projections(value: object, evidence: Evidence) -> ProjectionTable:
 
 
 def decode_monthly(value: object, evidence: Evidence) -> MonthlyFactors:
+    """Decode the eight GSDM Figure 7 percentages from the prepared JSON value."""
     root = _record(value, "rows")
     rows: list[MonthlyFactor] = []
     for raw in _array(root["rows"]):
@@ -124,15 +127,18 @@ def _evidence(registry: Registry, identifier: str, units: str) -> Evidence:
 
 
 def load_rates(registry: Registry) -> RateTable:
+    """Load the installed ARR rainfall scaling rates and resource evidence."""
     evidence = _evidence(registry, RATE_ID, "%/degC")
     return registry.json_lookup(RATE_ID, RATE_SCHEMA, lambda value: decode_rates(value, evidence))
 
 
 def load_projections(registry: Registry) -> ProjectionTable:
+    """Load the installed ARR global warming projections and resource evidence."""
     evidence = _evidence(registry, PROJECTION_ID, "degC")
     return registry.json_lookup(PROJECTION_ID, PROJECTION_SCHEMA, lambda value: decode_projections(value, evidence))
 
 
 def load_monthly(registry: Registry) -> MonthlyFactors:
+    """Load the installed GSDM Figure 7 monthly percentages and resource evidence."""
     evidence = _evidence(registry, MONTHLY_ID, "%")
     return registry.json_lookup(MONTHLY_ID, MONTHLY_SCHEMA, lambda value: decode_monthly(value, evidence))

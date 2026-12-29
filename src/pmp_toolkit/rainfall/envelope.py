@@ -19,6 +19,8 @@ _POLICY = "least_concave_majorant_long_linear_12h_v1"
 
 
 class TwelveHourPolicy(StrEnum):
+    """Select how the 12-hour depth participates in the historical envelope."""
+
     OMIT = "omit"
     INTERPOLATE = "interpolate"
     EXTRAPOLATE = "extrapolate"
@@ -31,6 +33,8 @@ class EnvelopeInfeasible(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class EnvelopeResult:
+    """Retain input depth stages and the fitted duration envelope in millimetres."""
+
     case_reference: str
     eligibility_reference: str
     twelve_hour_policy: TwelveHourPolicy
@@ -43,6 +47,8 @@ class EnvelopeResult:
 
 @dataclass(frozen=True, slots=True)
 class AdoptedEnvelope:
+    """Record engineer-selected envelope depths and adoption provenance."""
+
     candidate: EnvelopeResult
     adoption_reference: str
     depths: tuple[DepthEstimate, ...]
@@ -51,6 +57,8 @@ class AdoptedEnvelope:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioEnvelope:
+    """Retain scenario depths in millimetres and any duration-crossing diagnostics."""
+
     historical: EnvelopeResult | AdoptedEnvelope
     scenario_reference: str
     depths_mm: tuple[tuple[int, float], ...]
@@ -152,11 +160,35 @@ def fit_duration_envelope(
     twelve_hour_reference: str | None = None,
     twelve_hour_depth_mm: float | None = None,
 ) -> EnvelopeResult:
-    """Fit one source-qualified catchment/zone/season case, never mix method zones.
+    """Fit a duration envelope for a single eligible catchment, zone and season.
 
-    The caller supplies eligible preliminary depths and retains the underlying
-    method results. The reference identifies the applicability decision; it is
-    not verified by this pure numerical function.
+    Parameters
+    ----------
+    gsdm : tuple of DepthEstimate
+        Short-duration preliminary GSDM depths in millimetres.
+    gtsmr : tuple of DepthEstimate
+        Longer-duration preliminary GTSMR depths in millimetres from one case.
+    case_reference : str
+        Identifier tying both sets of inputs to the same assessment case.
+    eligibility_reference : str
+        Evidence for the applicability of the method combination.
+    twelve_hour_policy : TwelveHourPolicy, optional
+        Explicit policy governing the optional 12-hour value.
+    twelve_hour_reference : str or None, optional
+        Source qualification required for a policy that includes a 12-hour value.
+    twelve_hour_depth_mm : float or None, optional
+        Independent 12-hour gross depth in millimetres, required by the provided policy.
+
+    Returns
+    -------
+    EnvelopeResult
+        Candidate envelope, original depth stages and diagnostics. Durations
+        are in seconds and candidate depths are in millimetres.
+
+    Notes
+    -----
+    This numerical fit uses caller-qualified inputs. Engineer adoption is
+    recorded separately.
     """
     _reference(case_reference, "case_reference")
     _reference(eligibility_reference, "eligibility_reference")

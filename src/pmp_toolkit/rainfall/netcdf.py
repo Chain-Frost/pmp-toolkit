@@ -44,6 +44,7 @@ class GrossGrid:
 
     @classmethod
     def from_gsdm(cls, grid: GriddedRainfall, spatial: GsdmSpatialResult) -> GrossGrid:
+        """Build the gross rainfall grid from a GSDM grid and its spatial calculation receipt."""
         grid.validate(spatial)
         spec = grid.spec
         if spec.x_resolution != spec.y_resolution:
@@ -74,7 +75,25 @@ class GrossGrid:
 
 
 def write_grid_rf(grid: GrossGrid, series: RainfallSeries, destination: Path, *, tile: int = 256) -> None:
-    """Apply only interval fractions, preserving simulation zero, dry intervals and exact ending times."""
+    """Write gross gridded rainfall on its original interval clock.
+
+    Parameters
+    ----------
+    grid : GrossGrid
+        North-first grid of full-cell equivalent depths in millimetres, with
+        physical cell areas in square kilometres and projected metre coordinates.
+    series : RainfallSeries
+        Matching temporal distribution, including all original dry intervals.
+    destination : Path
+        Output NetCDF path with an .nc extension.
+    tile : int, optional
+        Positive tile edge size in cells, at most 2048.
+
+    Notes
+    -----
+    Apply each interval fraction to the selected grid depth after checking
+    parent volume closure. Preserve simulation zero and exact ending times.
+    """
     from netCDF4 import Dataset
 
     if destination.suffix.lower() != ".nc":

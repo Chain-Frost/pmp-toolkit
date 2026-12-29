@@ -17,16 +17,19 @@ DURATIONS_S = tuple(minutes * 60 for minutes in DURATIONS_MIN)
 
 
 class Terrain(StrEnum):
+    """Identify the combined, smooth or rough DDA curve category."""
+
     COMBINED = "combined"
     SMOOTH = "smooth"
     ROUGH = "rough"
 
 
 class GsdmError(ValueError):
-    """Missing, invalid or out-of-domain calculation input."""
+    """Signal missing, invalid or out-of-domain GSDM input."""
 
 
 def finite_number(value: object, name: str) -> float:
+    """Return a finite real number, rejecting booleans and nonnumeric inputs."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GsdmError(f"{name} must be a finite number")
     try:
@@ -39,6 +42,7 @@ def finite_number(value: object, name: str) -> float:
 
 
 def positive_number(value: object, name: str) -> float:
+    """Return a strictly positive finite real number."""
     number = finite_number(value, name)
     if number <= 0:
         raise GsdmError(f"{name} must be positive")
@@ -46,11 +50,13 @@ def positive_number(value: object, name: str) -> float:
 
 
 def validate_area(area_km2: float) -> None:
+    """Require an area between zero and 1000 km² inclusive."""
     if not 0 <= finite_number(area_km2, "area_km2") <= 1000:
         raise GsdmError("GSDM area must be in 0..1000 km²")
 
 
 def validate_duration(duration_s: int) -> None:
+    """Require an integer duration from 900 to 21600 seconds inclusive."""
     if type(duration_s) is not int or not DURATIONS_S[0] <= duration_s <= DURATIONS_S[-1]:
         raise GsdmError("GSDM duration must be integer seconds in 900..21600")
 
@@ -113,7 +119,7 @@ class _Curve:
 
 @dataclass(frozen=True, slots=True)
 class DdaTable:
-    """Decoded immutable table. Use decode_dda rather than constructing curves directly."""
+    """Hold decoded immutable GSDM curves from the prepared DDA resource."""
 
     curves: tuple[_Curve, ...]
 
@@ -125,7 +131,28 @@ class DdaTable:
         raise GsdmError(f"Missing DDA curve for {duration_s} seconds, {category}")
 
     def depth(self, duration_s: int, terrain: Terrain, area_km2: float) -> float:
-        """Interpolate each terrain component in log(depth) versus linear duration."""
+        """Interpolate the raw GSDM depth for one terrain component.
+
+        Parameters
+        ----------
+        duration_s : int
+            Requested duration in seconds.
+        terrain : Terrain
+            Combined through one hour, smooth or rough above one hour.
+        area_km2 : float
+            Catchment area in square kilometres.
+
+        Returns
+        -------
+        float
+            Raw depth in millimetres.
+
+        Notes
+        -----
+        Between the point and 1 km², interpolate in linear area. Above 1 km²,
+        interpolate depth in log area. Between native durations, interpolate
+        log depth in linear duration. Missing brackets are refused.
+        """
         validate_area(area_km2)
         validate_duration(duration_s)
         if type(terrain) is not Terrain or (duration_s > 3600 and terrain is Terrain.COMBINED):
@@ -182,7 +209,18 @@ def _decode_curve(value: object) -> _Curve:
 
 
 def decode_dda(value: object) -> DdaTable:
-    """Decode the proposed Datapack gsdm.dda-v1 payload; no admission implied."""
+    """Decode and validate a prepared gsdm.dda-v1 payload.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    DdaTable
+        Immutable point and areal curve samples with their coverage limits.
+    """
     try:
         fields = _object(value, {"schema", "curves"})
         if fields["schema"] != SCHEMA_ID:
@@ -203,13 +241,26 @@ def decode_dda(value: object) -> DdaTable:
 
 @dataclass(frozen=True, slots=True)
 class LoadedDda:
+    """Bind a DDA table to its resource reference and distribution status."""
+
     table: DdaTable
     reference: ResourceReference
     distribution: str
 
 
 def load_dda(registry: Registry) -> LoadedDda:
-    """Bind a decoded DDA table to the exact selected registry identity."""
+    """Load the GSDM DDA table from the selected registry.
+
+    Parameters
+    ----------
+    registry : Registry
+        Selected registry containing the verified resource.
+
+    Returns
+    -------
+    LoadedDda
+        Validated depth curves and the exact selected resource identity.
+    """
     if registry.metadata(RESOURCE_ID)["units"] != "mm":
         raise PackError("GSDM DDA resource must declare mm")
     table = registry.json_lookup(RESOURCE_ID, SCHEMA_ID, decode_dda)

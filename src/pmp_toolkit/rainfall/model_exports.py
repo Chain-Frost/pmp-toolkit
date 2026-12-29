@@ -74,10 +74,12 @@ class SubareaRainfall:
 
     @property
     def total_depth_mm(self) -> float:
+        """Sum the subarea interval depths in millimetres."""
         return _sum(self.depths_mm)
 
     @property
     def volume_m3(self) -> float:
+        """Return the subarea gross rainfall volume in cubic metres."""
         return _sum(tuple(_volume(self.area_km2, depth) for depth in self.depths_mm))
 
 
@@ -135,6 +137,7 @@ class ParentGrossTarget:
 
     @property
     def volume_m3(self) -> float:
+        """Return the independently selected target volume in cubic metres."""
         return _volume(self.area_km2, self.gross_depth_mm)
 
 
@@ -260,10 +263,12 @@ class GrossStorm:
 
     @property
     def total_area_km2(self) -> float:
+        """Return total physical subarea area in square kilometres."""
         return _sum(tuple(area.area_km2 for area in self.subareas))
 
     @property
     def interval_volumes_m3(self) -> tuple[float, ...]:
+        """Return gross rainfall volumes in cubic metres on the common interval clock."""
         return tuple(
             _sum(tuple(_volume(area.area_km2, area.depths_mm[i]) for area in self.subareas))
             for i in range(len(self.time_edges_seconds) - 1)
@@ -271,14 +276,17 @@ class GrossStorm:
 
     @property
     def total_volume_m3(self) -> float:
+        """Return total gross rainfall volume in cubic metres."""
         return _sum(tuple(area.volume_m3 for area in self.subareas))
 
     @property
     def mean_depth_mm(self) -> float:
+        """Return area-weighted gross rainfall depth in millimetres."""
         return self.total_volume_m3 / 1000 / self.total_area_km2
 
     @property
     def uniform_timestep_seconds(self) -> int | None:
+        """Return the common interval length in seconds, or None if intervals vary."""
         steps = {end - start for start, end in pairwise(self.time_edges_seconds)}
         return next(iter(steps)) if len(steps) == 1 else None
 

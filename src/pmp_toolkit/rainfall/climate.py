@@ -25,12 +25,16 @@ RATE_NODES_S = (3600, 5400, 7200, 10800, 16200, 21600, 32400, 43200, 64800, 8640
 
 
 class RateChoice(StrEnum):
+    """Select the central, low or high rainfall scaling rate."""
+
     LOWER = "lower"
     CENTRAL = "central"
     UPPER = "upper"
 
 
 class DepthStage(StrEnum):
+    """Identify the historical gross depth stage to scale."""
+
     ADJUSTED = "adjusted_mm"
     PRELIMINARY_ROUNDED = "preliminary_rounded_mm"
     CANDIDATE = "candidate_mm"
@@ -62,6 +66,8 @@ class Evidence:
 
 @dataclass(frozen=True, slots=True)
 class Period:
+    """Represent an inclusive range of calendar years."""
+
     start_year: int
     end_year: int
 
@@ -96,6 +102,7 @@ class HistoricalDepth:
 
     @property
     def depth_mm(self) -> float:
+        """Return the selected unscaled historical gross depth in millimetres."""
         match self.stage:
             case DepthStage.ADJUSTED:
                 value = self.estimate.adjusted_mm
@@ -112,6 +119,8 @@ class HistoricalDepth:
 
 @dataclass(frozen=True, slots=True)
 class RateRow:
+    """Represent one duration in seconds and its rainfall rates in percent per degree Celsius."""
+
     duration_s: int
     lower: float
     central: float
@@ -125,12 +134,15 @@ class RateRow:
             raise ValueError("Rate bounds must be ordered")
 
     def select(self, choice: RateChoice) -> float:
+        """Return the chosen rainfall scaling rate in percent per degree Celsius."""
         require_instance(choice, RateChoice, "rate choice")
         return {RateChoice.LOWER: self.lower, RateChoice.CENTRAL: self.central, RateChoice.UPPER: self.upper}[choice]
 
 
 @dataclass(frozen=True, slots=True)
 class RateTable:
+    """Hold source-supported rainfall scaling rates indexed by exact duration."""
+
     rows: tuple[RateRow, ...]
     evidence: Evidence
 
@@ -141,6 +153,7 @@ class RateTable:
             raise ValueError("Supply every standard duration class in order")
 
     def lookup(self, duration_s: int) -> RateRow:
+        """Return the source rate row for an exact duration in seconds."""
         require_positive_int(duration_s, "storm duration")
         if duration_s <= RATE_NODES_S[0]:
             return self.rows[0]
@@ -153,6 +166,8 @@ class RateTable:
 
 
 class TemperatureChoice(StrEnum):
+    """Select a central, low or high global warming projection."""
+
     LOWER = "lower"
     CENTRAL = "central"
     UPPER = "upper"
@@ -177,6 +192,7 @@ class ProjectionRow:
             raise ValueError("Temperature projection bounds must be ordered")
 
     def select(self, choice: TemperatureChoice) -> float:
+        """Return the chosen global warming projection in degrees Celsius."""
         require_instance(choice, TemperatureChoice, "temperature choice")
         return {
             TemperatureChoice.LOWER: self.lower_c,
@@ -229,6 +245,7 @@ class Warming:
                 raise ValueError("Warming does not match selected projection")
 
     def relative_to(self, baseline: Period) -> float:
+        """Return global warming relative to the requested historical baseline in degrees Celsius."""
         require_instance(baseline, Period, "historical baseline")
         if baseline == self.reference_period:
             if self.baseline_offset_c != 0:
@@ -242,6 +259,8 @@ class Warming:
 
 @dataclass(frozen=True, slots=True)
 class ProjectionTable:
+    """Hold source-supported global warming projections by scenario and period."""
+
     reference_period: Period
     rows: tuple[ProjectionRow, ...]
     evidence: Evidence
@@ -294,7 +313,27 @@ class RateBracket:
 
 
 def approximate_rate(rates: RateTable, duration_s: int) -> tuple[RateRow, RateBracket]:
-    """Piecewise linear in log(duration); not an ARR-prescribed formula."""
+    """Interpolate development-only rates in log-duration space.
+
+    Parameters
+    ----------
+    rates : RateTable
+        Source rates in percent per degree Celsius.
+    duration_s : int
+        Positive duration in seconds strictly between consecutive source nodes.
+
+    Returns
+    -------
+    RateRow
+        Interpolated low, central and high rates.
+    RateBracket
+        Source nodes and dimensionless interpolation fraction.
+
+    Notes
+    -----
+    This numerical approximation is outside the published ARR rate selection.
+    Exact nodes are handled by the rate table.
+    """
     require_instance(rates, RateTable, "rate table")
     require_positive_int(duration_s, "storm duration")
     for left, right in zip(rates.rows, rates.rows[1:]):
@@ -318,6 +357,8 @@ def approximate_rate(rates: RateTable, duration_s: int) -> tuple[RateRow, RateBr
 
 @dataclass(frozen=True, slots=True)
 class ScenarioDepth:
+    """Record the historical depth, warming, chosen rate and resulting scenario depth."""
+
     historical: HistoricalDepth
     warming: Warming
     rates: RateTable
@@ -332,6 +373,20 @@ class ScenarioDepth:
 
 
 def require_review(evidence: tuple[Evidence, ...], development_only: bool) -> None:
+    """Require reviewed evidence for assessment calculations.
+
+    Parameters
+    ----------
+    evidence : tuple of Evidence
+        Source records supporting the requested calculation.
+    development_only : bool
+        Permit unreviewed evidence in a development-only calculation.
+
+    Raises
+    ------
+    ValueError
+        If a required review is missing.
+    """
     require_instance(development_only, bool, "development-only flag")
     if not development_only and any(
         item.review_reference is None or item.distribution == "synthetic" for item in evidence
@@ -348,7 +403,45 @@ def calculate_scenario(
     development_only: bool = False,
     approximation_evidence: Evidence | None = None,
 ) -> ScenarioDepth:
-    """Apply the ARR compound equation once, without modifying the historical case."""
+    """Apply the ARR compound rainfall adjustment to a historical gross depth.
+
+    Parameters
+    ----------
+    historical : HistoricalDepth
+        Selected unscaled historical depth in millimetres and its baseline period.
+    warming : Warming
+        Global warming in degrees Celsius and evidence for the baseline correction.
+    rates : RateTable
+        Source rates in percent per degree Celsius, keyed by duration in seconds.
+    choice : RateChoice
+        Explicit low, central or high rate from the applicable row.
+    development_only : bool, optional
+        Permit use of unreviewed source evidence.
+    approximation_evidence : Evidence or None, optional
+        Evidence authorising development-only interpolation between rate nodes.
+
+    Returns
+    -------
+    ScenarioDepth
+        Unrounded depth in millimetres with the historical input and scaling
+        provenance retained.
+
+    Raises
+    ------
+    ValueError
+        If the requested duration or baseline is unsupported, evidence is
+        insufficient for the selected mode, or the adjusted depth is invalid.
+
+    Notes
+    -----
+    Multiply the historical depth by (1 + rate / 100) raised to the
+    incremental warming above its baseline. Use one rate and one warming
+    value per calculation.
+
+    References
+    ----------
+    Australian Rainfall and Runoff, Book 1 v4.2, section 6.4.1, Eq. 1.6.1.
+    """
     require_instance(historical, HistoricalDepth, "unscaled historical depth")
     require_instance(warming, Warming, "warming")
     require_instance(rates, RateTable, "rate table")
@@ -395,6 +488,8 @@ def calculate_scenario(
 
 @dataclass(frozen=True, slots=True)
 class ScaledDepths:
+    """Record scaled depths in millimetres, with physical areas when supplied."""
+
     scenario: ScenarioDepth
     historical_mm: tuple[float, ...]
     scenario_mm: tuple[float, ...]
@@ -402,12 +497,14 @@ class ScaledDepths:
 
     @property
     def historical_volume_m3(self) -> float | None:
+        """Return historical rainfall volume in cubic metres when areas are known."""
         if self.areas_km2 is None:
             return None
         return fsum(d * a * 1000 for d, a in zip(self.historical_mm, self.areas_km2, strict=True))
 
     @property
     def scenario_volume_m3(self) -> float | None:
+        """Return scenario rainfall volume in cubic metres when areas are known."""
         if self.areas_km2 is None:
             return None
         return fsum(d * a * 1000 for d, a in zip(self.scenario_mm, self.areas_km2, strict=True))
@@ -561,6 +658,7 @@ class ScenarioRainfallSeries:
 
     @property
     def gross_depth_mm(self) -> float:
+        """Return the scenario gross rainfall depth in millimetres."""
         return self.scenario.depth_mm
 
 

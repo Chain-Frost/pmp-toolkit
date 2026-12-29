@@ -54,15 +54,21 @@ class NotAdmitted(PackError):
 
 
 class Digest(TypedDict):
+    """Expected byte count and SHA-256 digest of a file."""
+
     bytes: int
     sha256: str
 
 
 class Asset(Digest):
+    """Release attachment identified by its name and content digest."""
+
     name: str
 
 
 class Index(TypedDict):
+    """Profile index linking a distribution to its sealed assets."""
+
     schema_version: int
     pack_version: str
     profile: str
@@ -71,6 +77,8 @@ class Index(TypedDict):
 
 
 class Source(TypedDict):
+    """Original source identity, attribution and notice location."""
+
     notice: str
     publisher: str
     rightsholder: str
@@ -83,6 +91,8 @@ class Source(TypedDict):
 
 
 class Conversion(TypedDict):
+    """Record of the operator, tools and transformation applied to source data."""
+
     operator: str
     method: str
     tool: str
@@ -90,16 +100,22 @@ class Conversion(TypedDict):
 
 
 class Decision(TypedDict):
+    """Review outcome and responsible reviewer."""
+
     status: str
     reviewer: str
 
 
 class Rights(Decision):
+    """Redistribution decision with its basis and date."""
+
     basis: str
     date: str
 
 
 class Verification(Decision):
+    """Numerical verification decision with evidence and tolerance."""
+
     evidence: str
     date: str
     tolerance: str
@@ -107,6 +123,8 @@ class Verification(Decision):
 
 
 class Resource(TypedDict):
+    """Prepared file identity and its source and review records."""
+
     id: str
     version: str
     schema: str
@@ -127,6 +145,8 @@ class Resource(TypedDict):
 
 
 class Manifest(TypedDict):
+    """Profile inventory and source records for an installed pack."""
+
     schema_version: int
     pack_version: str
     profile: str
@@ -158,6 +178,7 @@ def _finite_float(value: str) -> float:
 
 
 def read_json(data: bytes) -> object:
+    """Decode UTF-8 JSON under the pack contract."""
     try:
         return json.loads(
             data.decode("utf-8"),
@@ -170,10 +191,12 @@ def read_json(data: bytes) -> object:
 
 
 def json_bytes(value: object) -> bytes:
+    """Encode a JSON value for the pack contract."""
     return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
 
 def read_limited(path: Path, limit: int) -> bytes:
+    """Read a file and reject payloads larger than the byte limit."""
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
@@ -210,6 +233,7 @@ def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
 
 
 def asset_name(version: str, profile: str) -> str:
+    """Construct the release asset name for the selected pack."""
     return f"hydrology-datapack-{version}-{profile}.zip"
 
 
@@ -225,6 +249,7 @@ def _check_integer(value: int, context: str) -> None:
 
 
 def parse_index(data: bytes) -> Index:
+    """Validate index bytes against the transport schema and naming rules."""
     index = cast(Index, _validate(data, "index"))
     _check_profile(index["profile"])
     _check_integer(index["schema_version"], "schema version")
@@ -237,6 +262,7 @@ def parse_index(data: bytes) -> Index:
 
 
 def check_paths(files: Mapping[str, Digest]) -> None:
+    """Reject unsafe or conflicting archive paths."""
     known: dict[str, str] = {}
     folded_files = {path.casefold() for path in files}
     for name in files:
@@ -297,6 +323,7 @@ def _check_units(resource: Resource) -> None:
 
 
 def parse_manifest(data: bytes) -> Manifest:
+    """Validate the manifest and its resource and source relationships."""
     manifest = cast(Manifest, _validate(data, "manifest"))
     _check_profile(manifest["profile"])
     _check_integer(manifest["schema_version"], "schema version")
@@ -372,6 +399,7 @@ def parse_manifest(data: bytes) -> Manifest:
 
 
 def require_regular(path: Path, *, directory: bool = False) -> None:
+    """Check that a path denotes the required regular file or directory."""
     try:
         data = path.lstat()
     except FileNotFoundError as exc:
@@ -383,6 +411,7 @@ def require_regular(path: Path, *, directory: bool = False) -> None:
 
 
 def file_digest(path: Path) -> Digest:
+    """Compute file size and SHA-256 from the file contents."""
     require_regular(path)
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -390,6 +419,7 @@ def file_digest(path: Path) -> Digest:
 
 
 def verify_stream(source: IO[bytes], expected: Digest, target: IO[bytes] | None = None) -> None:
+    """Check byte count and SHA-256 while optionally copying the stream."""
     digest = hashlib.sha256()
     remaining = expected["bytes"]
     while block := source.read(min(remaining + 1, 1024**2)):
@@ -414,6 +444,7 @@ class TrustedIndex:
     sha256: str
 
     def read(self) -> tuple[bytes, Index]:
+        """Load a trusted index from its recorded source."""
         if re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None:
             raise PackError("Expected a lowercase SHA-256 digest for the trusted index")
         require_regular(self.path)

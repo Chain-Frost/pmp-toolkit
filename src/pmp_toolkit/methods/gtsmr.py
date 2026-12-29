@@ -22,18 +22,23 @@ _STANDARD_DURATIONS = (86400, 129600, 172800, 259200, 345600)
 
 
 class TableKind(StrEnum):
+    """Identify the coastal annual, inland annual or southwest WA winter source table."""
+
     COASTAL_ANNUAL = "coastal-annual"
     INLAND_ANNUAL = "inland-annual"
     SWWA_WINTER = "swwa-winter"
 
 
 class AreaInterpolation(StrEnum):
+    """Declare the admitted interpolation policy for the area axis."""
+
     EXACT_ONLY = "exact-only"
     LINEAR_AREA = "linear-area"
     LOG_AREA = "log-area"
 
 
 def standard_durations(kind: TableKind) -> tuple[int, ...]:
+    """Return the native source durations in seconds for a table kind."""
     _instance(kind, TableKind, "GTSMR table")
     if kind is TableKind.COASTAL_ANNUAL:
         return (*_STANDARD_DURATIONS, 432000)
@@ -41,7 +46,7 @@ def standard_durations(kind: TableKind) -> tuple[int, ...]:
 
 
 def table_for_case(zone: str, season: SeasonKind) -> TableKind:
-    """Map resolved cases, not geography. Coastal annual is the source summer table."""
+    """Select a source table for a resolved zone and season, using the source summer table for coastal annual."""
     _instance(season, SeasonKind, "season")
     if zone == "coastal" and season in (SeasonKind.ANNUAL, SeasonKind.SUMMER):
         return TableKind.COASTAL_ANNUAL
@@ -53,6 +58,7 @@ def table_for_case(zone: str, season: SeasonKind) -> TableKind:
 
 
 def resource_id(kind: TableKind) -> str:
+    """Return the prepared resource identifier for a source table kind."""
     standard_durations(kind)
     return f"gtsmr.depth-area.{kind.value}"
 
@@ -99,6 +105,8 @@ def _array(value: object) -> list[object]:
 
 @dataclass(frozen=True, slots=True)
 class AreaSample:
+    """Store one source area in km² and depth in mm, including explicit missing values."""
+
     area_km2: float
     depth_mm: float | None
     missing_reason: str | None = None
@@ -115,6 +123,8 @@ class AreaSample:
 
 @dataclass(frozen=True, slots=True)
 class DepthAreaCurve:
+    """Store the ordered area samples for one duration in seconds."""
+
     duration_s: int
     samples: tuple[AreaSample, ...]
 
@@ -132,6 +142,8 @@ class DepthAreaCurve:
 
 @dataclass(frozen=True, slots=True)
 class DepthAreaTable:
+    """Store the native duration curves and admitted area interpolation policy."""
+
     kind: TableKind
     interpolation: AreaInterpolation
     policy_evidence: str
@@ -146,7 +158,18 @@ class DepthAreaTable:
 
 
 def decode_depth_area(value: object) -> DepthAreaTable:
-    """Decode the proposed prepared payload; admission is the registry's responsibility."""
+    """Decode a prepared GTSMR depth-area table.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    DepthAreaTable
+        Validated native durations, area samples and interpolation policy.
+    """
     obj = _object(value, {"table_kind", "interpolation", "policy_evidence", "curves"})
     kind = TableKind(_text(obj["table_kind"], "table_kind"))
     interpolation = AreaInterpolation(_text(obj["interpolation"], "interpolation"))
@@ -175,6 +198,8 @@ def decode_depth_area(value: object) -> DepthAreaTable:
 
 @dataclass(frozen=True, slots=True)
 class RawLookup:
+    """Retain the raw depth in millimetres and its exact node or interpolation bracket."""
+
     duration_s: int
     lower: AreaSample
     upper: AreaSample
@@ -183,6 +208,7 @@ class RawLookup:
 
     @property
     def increasing_bracket(self) -> bool:
+        """Report whether the source depth increases across the bracket."""
         return (
             self.lower.depth_mm is not None
             and self.upper.depth_mm is not None
@@ -191,6 +217,28 @@ class RawLookup:
 
 
 def lookup_raw(table: DepthAreaTable, area_km2: float, duration_s: int) -> RawLookup:
+    """Retrieve a raw GTSMR depth at a native duration.
+
+    Parameters
+    ----------
+    table : DepthAreaTable
+        Prepared source table.
+    area_km2 : float
+        Catchment area in square kilometres.
+    duration_s : int
+        Requested duration in seconds.
+
+    Returns
+    -------
+    RawLookup
+        Raw depth in mm and exact source sample or interpolation bracket.
+
+    Notes
+    -----
+    The outer area range is 1–150,000 km². The selected curve can impose
+    a narrower range. Missing nodes, missing brackets and extrapolation
+    raise ValueError.
+    """
     area = _area(area_km2)
     if type(duration_s) is not int or duration_s not in standard_durations(table.kind):
         raise ValueError("Unsupported raw duration; the 12-hour estimate belongs to the final envelope")
@@ -222,6 +270,8 @@ def lookup_raw(table: DepthAreaTable, area_km2: float, duration_s: int) -> RawLo
 
 @dataclass(frozen=True, slots=True)
 class CatchmentFactors:
+    """Store evidenced EPW in mm and dimensionless decay and topographic factors."""
+
     epw_mm: float
     epw_season: SeasonKind
     daf: float
@@ -249,15 +299,33 @@ class CatchmentFactors:
 
     @property
     def standard_epw_mm(self) -> float:
+        """Return the standard EPW of 120 mm for annual or 82.30 mm for winter."""
         return 82.30 if self.epw_season is SeasonKind.WINTER else 120.0
 
     @property
     def maf(self) -> float:
+        """Return the ratio of catchment EPW to the standard EPW."""
         return self.epw_mm / self.standard_epw_mm
 
 
 def round_preliminary(depth_mm: float) -> float:
-    """Nearest 10 mm; exact binary64 midpoint ties round upward (proposal)."""
+    """Round a nonnegative depth to the nearest 10 mm.
+
+    Parameters
+    ----------
+    depth_mm : float
+        Finite adjusted depth in millimetres.
+
+    Returns
+    -------
+    float
+        Rounded depth in millimetres, with exact midpoint ties rounded upward.
+
+    Examples
+    --------
+    >>> round_preliminary(125.0)
+    130.0
+    """
     depth = _positive(depth_mm, "adjusted depth", allow_zero=True)
     quotient, remainder = divmod(depth, 10.0)
     rounded = (quotient + (1 if remainder >= 5.0 else 0)) * 10.0
@@ -268,6 +336,8 @@ def round_preliminary(depth_mm: float) -> float:
 
 @dataclass(frozen=True, slots=True)
 class PreliminaryResult:
+    """Retain raw lookups, preliminary estimates and durations with increasing source segments."""
+
     table_kind: TableKind
     area_km2: float
     factors: CatchmentFactors
@@ -284,7 +354,30 @@ def calculate_preliminary(
     *,
     durations_s: tuple[int, ...] | None = None,
 ) -> PreliminaryResult:
-    """Pure calculation; caller must separately establish applicability and data admission."""
+    """Calculate GTSMR preliminary depths at native durations.
+
+    Parameters
+    ----------
+    table : DepthAreaTable
+        Depth-area curves for the resolved case.
+    area_km2 : float
+        Catchment area in square kilometres.
+    factors : CatchmentFactors
+        Evidenced catchment adjustment factors.
+    durations_s : tuple of int or None, optional
+        Unique native durations in seconds. None selects every duration in the table.
+
+    Returns
+    -------
+    PreliminaryResult
+        Raw, adjusted and rounded depths in mm with source bracket diagnostics.
+
+    Notes
+    -----
+    Apply MAF, DAF and TAF once to each raw depth. The moisture factor
+    season must match the table. See the BoM September 2005 GTSMR
+    guidebook, §§2.1–2.4 and Appendix C.
+    """
     area = _area(area_km2)
     expected_season = SeasonKind.WINTER if table.kind is TableKind.SWWA_WINTER else SeasonKind.ANNUAL
     if factors.epw_season is not expected_season:
@@ -327,12 +420,28 @@ def calculate_preliminary(
 
 @dataclass(frozen=True, slots=True)
 class RegistryCalculation:
+    """Associate a preliminary result with its table reference and any native grid means."""
+
     preliminary: PreliminaryResult
     table_reference: ResourceReference
     grid_means: tuple[NativePointMean, ...]
 
 
 def load_table(registries: RegistrySet, kind: TableKind) -> tuple[DepthAreaTable, ResourceReference]:
+    """Load the verified table for a resolved GTSMR case.
+
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    kind : TableKind
+        Resolved source table kind.
+
+    Returns
+    -------
+    tuple of (DepthAreaTable, ResourceReference)
+        Decoded table and its verified resource reference.
+    """
     identifier = resource_id(kind)
     registry = registries.resolve(identifier)
     if registry.metadata(identifier)["units"] != "mm":
@@ -351,6 +460,30 @@ def calculate_with_manual_factors(
     *,
     durations_s: tuple[int, ...] | None = None,
 ) -> RegistryCalculation:
+    """Calculate GTSMR preliminary depths with explicit factors.
+
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    kind : TableKind
+        Resolved source table kind.
+    area_km2 : float
+        Catchment area in square kilometres.
+    factors : CatchmentFactors
+        Evidenced catchment adjustment factors.
+    durations_s : tuple of int or None, optional
+        Unique native durations in seconds. None selects every duration in the table.
+
+    Returns
+    -------
+    RegistryCalculation
+        Preliminary depths and selected source table identity.
+
+    Notes
+    -----
+    The factors must include a nonblank reason for manual use.
+    """
     if factors.manual_reason is None:
         raise ValueError("Manual factors require an explicit reason and evidence")
     table, reference = load_table(registries, kind)
@@ -366,7 +499,33 @@ def calculate_from_registry(
     crs: str,
     durations_s: tuple[int, ...] | None = None,
 ) -> RegistryCalculation:
-    """Use complete native-centre means; caller supplies already-resolved geometry and area."""
+    """Calculate GTSMR preliminary depths with native factor grid means.
+
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    kind : TableKind
+        Resolved source table kind.
+    area_km2 : float
+        Catchment area in square kilometres.
+    wkt : str
+        Polygon or multipolygon in the native factor grid CRS (EPSG:4283).
+    crs : str
+        CRS identifier for the supplied geometry.
+    durations_s : tuple of int or None, optional
+        Unique native durations in seconds. None selects every duration in the table.
+
+    Returns
+    -------
+    RegistryCalculation
+        Preliminary depths, selected table reference and native sampling receipts.
+
+    Notes
+    -----
+    The caller resolves applicability and the area. Complete Float64 EPW,
+    DAF and TAF grids must share the same native geometry and centre selection.
+    """
     table, reference = load_table(registries, kind)
     area = _area(area_km2)
     winter = kind is TableKind.SWWA_WINTER

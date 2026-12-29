@@ -34,10 +34,27 @@ def _evidence(value: object, label: str) -> str:
 
 
 def modified_topographic_factor(enhancement: float) -> float:
-    """HRS4 Table 4 and Figure 17 modification of an *unmodified* point enhancement.
+    """Modify an unmodified GSAM point enhancement for PMP.
 
-    Do not apply to a prepared, already modified TAF field. The transformation
-    is nonlinear and precedes spatial averaging of the unmodified field.
+    Parameters
+    ----------
+    enhancement : float
+        Positive finite dimensionless point enhancement.
+
+    Returns
+    -------
+    float
+        Modified dimensionless factor in [1, 2].
+
+    Notes
+    -----
+    Apply this nonlinear transform to each point before spatial averaging.
+    See BoM HRS4, Table 4 and Figure 17.
+
+    Examples
+    --------
+    >>> modified_topographic_factor(2.0)
+    1.75
     """
     _positive(enhancement, "enhancement")
     if enhancement <= 1:
@@ -76,10 +93,12 @@ class CatchmentFactors:
 
     @property
     def summer_maf(self) -> float:
+        """Return summer EPW divided by the standard 80.8 mm."""
         return self.summer_epw_mm / SUMMER_STANDARD_EPW_MM
 
     @property
     def autumn_maf(self) -> float:
+        """Return autumn EPW divided by the standard 71.0 mm."""
         return self.autumn_epw_mm / AUTUMN_STANDARD_EPW_MM
 
 
@@ -102,12 +121,30 @@ def calculate_preliminary(
     *,
     raw_depth_evidence: str,
 ) -> PreliminaryResult:
-    """Calculate two-season GSAM preliminary depth from explicit raw depths.
+    """Calculate the two-season GSAM worksheet preliminary depth.
 
-    Only worksheet durations are accepted here. This is not a statement of
-    eligibility for every location or area. The caller must establish the
-    applicable source curves and geographic/duration/season domain separately.
-    No area interpolation, duration envelope or engineering adoption.
+    Parameters
+    ----------
+    duration_s : int
+        Native duration of 24, 36, 48, 72 or 96 hours, in seconds.
+    summer_raw_mm : float
+        Positive unadjusted summer depth in millimetres.
+    autumn_raw_mm : float
+        Positive unadjusted autumn depth in millimetres.
+    factors : CatchmentFactors
+        Evidenced catchment adjustment factors.
+    raw_depth_evidence : str
+        Locator for the seasonal raw depth readings.
+
+    Returns
+    -------
+    PreliminaryResult
+        Seasonal adjusted depths and their maximum rounded to the nearest 10 mm.
+
+    Notes
+    -----
+    The caller must establish the applicable zone, area and duration
+    under the BoM October 2006 GSAM guidebook.
     """
     if type(duration_s) is not int or duration_s not in WORKSHEET_DURATIONS_S:
         raise ValueError("unsupported GSAM worksheet duration")
@@ -143,6 +180,8 @@ NATIVE_GRID_CRS = "EPSG:4283"
 
 @dataclass(frozen=True, slots=True)
 class DepthNode:
+    """Retain a seasonal source cell with duration in seconds, area in km² and optional depth in mm."""
+
     season: str
     duration_s: int
     area_km2: float
@@ -171,6 +210,8 @@ class MissingSeasonalDepth(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class DepthAreaTable:
+    """Store the case zone, table policy evidence and unique seasonal source nodes."""
+
     zone: str
     policy_evidence: str
     nodes: tuple[DepthNode, ...]
@@ -186,6 +227,7 @@ class DepthAreaTable:
             raise ValueError("duplicate GSAM source node")
 
     def exact_node(self, season: str, duration_s: int, area_km2: float) -> DepthNode:
+        """Retrieve the available source cell at the given season, duration in seconds and area in km²."""
         _positive(area_km2, "area")
         if type(duration_s) is not int or duration_s <= 0:
             raise ValueError("duration must be a positive integer in seconds")
@@ -197,7 +239,27 @@ class DepthAreaTable:
         raise MissingSeasonalDepth("no exact GSAM source node; interpolation is not qualified")
 
     def log_area_depth(self, season: str, duration_s: int, area_km2: float) -> tuple[float, str]:
-        """Interpolate in the published plot coordinates, using adjacent source cells."""
+        """Interpolate a GSAM depth linearly against log area.
+
+        Parameters
+        ----------
+        season : str
+            Source season.
+        duration_s : int
+            Requested duration in seconds.
+        area_km2 : float
+            Catchment area in square kilometres.
+
+        Returns
+        -------
+        tuple of (float, str)
+            Depth in millimetres and source evidence.
+
+        Notes
+        -----
+        Use adjacent available source cells at a single native duration.
+        Unavailable cells or extrapolation raise MissingSeasonalDepth.
+        """
         area = _positive(area_km2, "area")
         if type(duration_s) is not int or duration_s not in WORKSHEET_DURATIONS_S:
             raise ValueError("unsupported GSAM worksheet duration")
@@ -231,7 +293,18 @@ def _object(value: object, fields: set[str]) -> dict[str, object]:
 
 
 def decode_depth_area(value: object) -> DepthAreaTable:
-    """Decode the candidate Datapack exact-node schema without inferring data."""
+    """Decode a prepared GSAM seasonal depth-area payload.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    DepthAreaTable
+        Validated source cells, including explicitly unavailable cells.
+    """
     obj = _object(value, {"zone", "policy_evidence", "nodes"})
     raw_nodes = obj["nodes"]
     if not isinstance(raw_nodes, list):
@@ -260,12 +333,16 @@ def decode_depth_area(value: object) -> DepthAreaTable:
 
 
 class AreaInterpolation(StrEnum):
+    """Select exact source nodes or interpolation in log area."""
+
     EXACT = "exact"
     LOG_AREA = "log-area"
 
 
 @dataclass(frozen=True, slots=True)
 class RegistryCalculation:
+    """Retain the preliminary result, selected table identity and native sampling evidence."""
+
     preliminary: PreliminaryResult
     area_km2: float
     zone: str
@@ -284,11 +361,34 @@ def calculate_with_manual_factors(
     eligibility_evidence: str,
     interpolation: AreaInterpolation = AreaInterpolation.EXACT,
 ) -> RegistryCalculation:
-    """Read seasonal depths from a selected pack and apply explicit factors.
+    """Calculate a GSAM preliminary depth with explicit factors.
 
-    The evidence reference is a caller attestation, not automatic geographic
-    verification. This diagnostic route is not enabled in assessment dispatch.
-    The ordinary-area bound excludes special requests.
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    zone : str
+        Independently resolved coastal or inland zone.
+    area_km2 : float
+        Catchment area in square kilometres.
+    duration_s : int
+        Requested duration in seconds.
+    factors : CatchmentFactors
+        Evidenced catchment adjustment factors.
+    eligibility_evidence : str
+        Locator for independently established case eligibility.
+    interpolation : AreaInterpolation, default: AreaInterpolation.EXACT
+        Policy for exact nodes or admitted log-area interpolation.
+
+    Returns
+    -------
+    RegistryCalculation
+        Two-season worksheet calculation and source table identity.
+
+    Notes
+    -----
+    The ordinary-area outer bound is 1–40,000 km². Case eligibility is
+    independent of the calculation.
     """
     return LoadedDepthArea(registries, zone).calculate(
         area_km2,
@@ -328,7 +428,26 @@ class LoadedDepthArea:
         eligibility_evidence: str,
         interpolation: AreaInterpolation,
     ) -> RegistryCalculation:
-        """Calculate one duration using the same verified seasonal table."""
+        """Calculate a GSAM preliminary depth from the loaded table.
+
+        Parameters
+        ----------
+        area_km2 : float
+            Catchment area in square kilometres.
+        duration_s : int
+            Requested duration in seconds.
+        factors : CatchmentFactors
+            Evidenced catchment adjustment factors.
+        eligibility_evidence : str
+            Locator for independently established case eligibility.
+        interpolation : AreaInterpolation, default: AreaInterpolation.EXACT
+            Policy for exact nodes or admitted log-area interpolation.
+
+        Returns
+        -------
+        RegistryCalculation
+            Seasonal preliminary result with its selected source table identity.
+        """
         table = self.table
         _evidence(eligibility_evidence, "eligibility")
         area = _positive(area_km2, "area")
@@ -359,8 +478,27 @@ class LoadedDepthArea:
 def sample_native_factors(
     registries: RegistrySet, *, wkt: str, crs: str
 ) -> tuple[CatchmentFactors, tuple[NativePointMean, ...]]:
-    """Sample the three duration-independent factors using the same native polygon."""
+    """Sample duration-independent GSAM factors on their native grids.
 
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    wkt : str
+        Polygon or multipolygon in the native factor grid CRS (EPSG:4283).
+    crs : str
+        CRS identifier for the supplied geometry.
+
+    Returns
+    -------
+    tuple
+        Catchment factors and native sampling receipts.
+
+    Notes
+    -----
+    Compute complete enclosed-centre means independently on the annual EPW,
+    autumn EPW and modified TAF grids.
+    """
     receipts = native_factor_means(
         registries,
         {ANNUAL_EPW_ID: "mm", AUTUMN_EPW_ID: "mm", TAF_ID: "dimensionless"},
@@ -395,13 +533,34 @@ def calculate_with_native_factors(
     eligibility_evidence: str,
     interpolation: AreaInterpolation = AreaInterpolation.EXACT,
 ) -> RegistryCalculation:
-    """Candidate native-factor route, requiring admitted GSAM-specific fields.
+    """Calculate a GSAM preliminary depth with native factor grid means.
 
-    Physical area is resolved from the submitted polygon using the existing GIS
-    contract. The caller supplies eligibility evidence. Each source grid is
-    sampled at its own native centres;
-    no common grid registration is assumed. The TAF must already be modified
-    for PMP. The selected interpolation policy applies to the table only.
+    Parameters
+    ----------
+    registries : RegistrySet
+        Selected offline resource registries.
+    zone : str
+        Independently resolved coastal or inland zone.
+    duration_s : int
+        Requested duration in seconds.
+    wkt : str
+        Polygon or multipolygon in the native factor grid CRS (EPSG:4283).
+    crs : str
+        CRS identifier for the supplied geometry.
+    eligibility_evidence : str
+        Locator for independently established case eligibility.
+    interpolation : AreaInterpolation, default: AreaInterpolation.EXACT
+        Policy for exact nodes or admitted log-area interpolation.
+
+    Returns
+    -------
+    RegistryCalculation
+        Seasonal worksheet depths with verified table and sampling provenance.
+
+    Notes
+    -----
+    Resolve physical area from the polygon. Each source grid is sampled
+    independently and its TAF source must already be modified for PMP.
     """
     from pmp_toolkit.gis.catchments import resolve_catchment
 

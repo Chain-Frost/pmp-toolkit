@@ -89,6 +89,8 @@ RULE_SCHEMA = "bom.pmp.applicability-rules-v1"
 
 @dataclass(frozen=True, slots=True)
 class AustralianRules:
+    """Qualified Australian regional rules and associated evidence."""
+
     rules: tuple[ZoneRule, ...]
     resources: tuple[ResourceReference, ...]
     qualification_reference: str

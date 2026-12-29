@@ -85,6 +85,8 @@ class SelectedGrossDepth:
 
 @dataclass(frozen=True, slots=True)
 class TAFSubarea:
+    """Identify a physical subarea in square kilometres and its native mean TAF."""
+
     identifier: str
     area_km2: float
     taf_mean: float
@@ -111,6 +113,22 @@ class TAFSubareaResult:
 
 @dataclass(frozen=True, slots=True)
 class GTSMRSpatialResult:
+    """Retain raw TAF-distributed depths and any separately normalised candidate.
+
+    Attributes
+    ----------
+    catchment_area_km2 : float
+        Physical catchment area in square kilometres.
+    catchment_taf_mean : float
+        Catchment mean of the source topographic adjustment factors.
+    subareas : tuple of TAFSubareaResult
+        Raw and optional normalised depth and volume by subarea.
+    raw_volume_imbalance_m3 : float
+        Raw distributed volume minus the selected catchment volume in cubic metres.
+    normalization_factor : float or None
+        Dimensionless factor for the optional volume-conserving candidate.
+    """
+
     selected_depth: SelectedGrossDepth
     catchment_area_km2: float
     catchment_taf_mean: float
@@ -131,11 +149,36 @@ def distribute_taf(
     *,
     normalization_reference: str | None = None,
 ) -> GTSMRSpatialResult:
-    """Pure arithmetic; input means, physical areas and partition require independent evidence.
+    """Distribute the selected gross depth using subarea-to-catchment TAF ratios.
 
-    Preserve source-native depth ratios even when physical volume does not close.
-    A nonblank normalization reference explicitly opts into a separate candidate
-    conserving the selected catchment volume. It does not qualify that policy.
+    Parameters
+    ----------
+    selected_depth : SelectedGrossDepth
+        Independently selected catchment gross depth in millimetres.
+    catchment_area_km2 : float
+        Positive physical area in square kilometres.
+    catchment_taf_mean : float
+        Positive dimensionless catchment topographic adjustment factor mean.
+    subareas : tuple of TAFSubarea
+        Nonempty physical partition with unique identifiers, areas in square
+        kilometres and positive TAF means from a compatible source.
+    normalization_reference : str or None, optional
+        Nonblank policy reference to calculate a separate volume-conserving
+        candidate.
+
+    Returns
+    -------
+    GTSMRSpatialResult
+        Raw depths in millimetres, volumes in cubic metres and any separately
+        normalised candidate.
+
+    Notes
+    -----
+    Raw depth equals the selected depth multiplied by each subarea TAF mean
+    divided by the catchment TAF mean. The optional common multiplier is the
+    catchment area divided by the sum of subarea areas weighted by raw ratios.
+    Source-native ratios and raw volume imbalance are retained. The caller
+    verifies geometry, sampling, method eligibility and any normalisation policy.
     """
     _require_inputs(selected_depth, subareas)
     area = _number(catchment_area_km2, "catchment area")
@@ -196,12 +239,16 @@ def distribute_taf(
 
 @dataclass(frozen=True, slots=True)
 class NativeTAFReceipt:
+    """Identify the native TAF sampling evidence for one geometry."""
+
     geometry: ResolvedCatchment
     native_mean: NativePointMean
 
 
 @dataclass(frozen=True, slots=True)
 class NativeTAFDistribution:
+    """Link a TAF distribution to the installed resource and sampling receipts."""
+
     distribution: GTSMRSpatialResult
     catchment: NativeTAFReceipt
     subareas: tuple[tuple[str, NativeTAFReceipt], ...]

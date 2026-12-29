@@ -120,6 +120,8 @@ def _bound_layers(
 
 @dataclass(frozen=True, slots=True)
 class IntermediateFace:
+    """Region bounded by the three-hour and six-hour GSDM lines."""
+
     region: Polygonal
     three: LineString | MultiLineString
     six: LineString | MultiLineString
@@ -134,6 +136,7 @@ class GsdmDurationConstraint:
     interpolate: bool
 
     def evaluate(self, polygon: Polygonal, duration_s: int, uncertainty_m: float) -> tuple[Applicability, str]:
+        """Classify the polygon at a duration in seconds with boundary uncertainty in metres."""
         if self.six_hour_region.covers(polygon):
             if polygon.distance(self.six_hour_region.boundary) <= uncertainty_m:
                 return Applicability.UNCERTAIN, "gsdm_six_hour_boundary"

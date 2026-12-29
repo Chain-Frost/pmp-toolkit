@@ -42,11 +42,15 @@ def _round(value: float, quantum: str) -> float:
 
 
 class FactorPolicy(StrEnum):
+    """Control elevation factor precision in the adjusted depth calculation."""
+
     FULL_PRECISION = "full_precision"
     WORKSHEET_EAF_2DP = "worksheet_eaf_2dp"
 
 
 class MoistureRoute(StrEnum):
+    """Identify how the GSDM moisture adjustment factor was obtained."""
+
     MANUAL = "manual_figure3"
     ANNUAL_NATIVE = "annual_native_epw"
     WINTER_NATIVE = "winter_native_epw"
@@ -55,6 +59,8 @@ class MoistureRoute(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class TerrainFractions:
+    """Store evidenced smooth and rough area fractions summing to one within 1e-12."""
+
     smooth: float
     rough: float
     evidence: str
@@ -73,6 +79,8 @@ def _elevation_factor(mean_elevation_m: float) -> float:
 
 @dataclass(frozen=True, slots=True)
 class Elevation:
+    """Store an evidenced dimensionless elevation factor in [0.85, 1] and optional mean elevation in metres."""
+
     raw_factor: float
     evidence: str
     mean_elevation_m: float | None = None
@@ -86,11 +94,14 @@ class Elevation:
 
     @classmethod
     def from_mean(cls, mean_elevation_m: float, evidence: str) -> "Elevation":
+        """Calculate the worksheet elevation factor from mean elevation in metres."""
         return cls(_elevation_factor(mean_elevation_m), evidence, mean_elevation_m)
 
 
 @dataclass(frozen=True, slots=True)
 class Moisture:
+    """Store the evidenced moisture factor, source route and any EPW in millimetres."""
+
     raw_factor: float
     evidence: str
     route: MoistureRoute = MoistureRoute.MANUAL
@@ -138,6 +149,7 @@ class Moisture:
 
     @classmethod
     def from_annual_mean(cls, mean: NativePointMean) -> "Moisture":
+        """Calculate the factor from the complete annual native EPW mean divided by 104.5 mm."""
         return cls(
             mean.mean / GSDM_EPW_DIVISOR_MM,
             "GTSMR September 2005 §2.6; annual native grid-centre mean",
@@ -148,7 +160,7 @@ class Moisture:
 
     @classmethod
     def from_winter_mean(cls, mean: NativePointMean, *, eligibility_reference: str) -> "Moisture":
-        """Explicit winter EPW route; not the GTSMR winter divisor or Figure 7."""
+        """Calculate the factor from winter EPW divided by 104.5 mm for an eligible catchment south of 30°S."""
         return cls(
             mean.mean / GSDM_EPW_DIVISOR_MM,
             "GTSMR September 2005 §2.6; winter native grid-centre mean",
@@ -160,6 +172,7 @@ class Moisture:
 
     @classmethod
     def from_point_epw(cls, epw_mm: float, evidence: str) -> "Moisture":
+        """Calculate a screening factor from point EPW in millimetres divided by 104.5 mm."""
         return cls(
             positive_number(epw_mm, "point EPW") / GSDM_EPW_DIVISOR_MM,
             evidence,
@@ -169,7 +182,22 @@ class Moisture:
 
 
 def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
-    """Use only the selected annual native EPW resource; geometry already in its CRS."""
+    """Sample GSDM moisture from the annual native EPW grid.
+
+    Parameters
+    ----------
+    registry : Registry
+        Selected registry containing the verified resource.
+    wkt : str
+        Polygon or multipolygon in the native factor grid CRS (EPSG:4283).
+    crs : str
+        CRS identifier for the supplied geometry.
+
+    Returns
+    -------
+    Moisture
+        Complete enclosed-centre EPW mean in mm divided by 104.5 mm.
+    """
     item = registry.metadata(ANNUAL_EPW_ID)
     if item["units"] != "mm" or item.get("crs") != NATIVE_GRID_CRS:
         raise GsdmError(f"Annual EPW resource must declare mm and adopted {NATIVE_GRID_CRS}")
@@ -177,7 +205,29 @@ def annual_moisture(registry: Registry, *, wkt: str, crs: str) -> Moisture:
 
 
 def winter_moisture(registry: Registry, *, wkt: str, crs: str, eligibility_reference: str) -> Moisture:
-    """Explicit winter-only resource, with independently established eligibility."""
+    """Sample GSDM moisture from the winter native EPW grid.
+
+    Parameters
+    ----------
+    registry : Registry
+        Selected registry containing the verified resource.
+    wkt : str
+        Polygon or multipolygon in the native factor grid CRS (EPSG:4283).
+    crs : str
+        CRS identifier for the supplied geometry.
+    eligibility_reference : str
+        Locator supporting the winter case eligibility.
+
+    Returns
+    -------
+    Moisture
+        Complete enclosed-centre EPW mean in mm divided by 104.5 mm.
+
+    Notes
+    -----
+    The catchment must lie entirely south of 30°S. The depth engine
+    additionally limits the winter route to 500 km².
+    """
     _evidence(eligibility_reference)
     item = registry.metadata(WINTER_EPW_ID)
     if item["units"] != "mm" or item.get("crs") != NATIVE_GRID_CRS:
@@ -188,6 +238,14 @@ def winter_moisture(registry: Registry, *, wkt: str, crs: str, eligibility_refer
 
 @dataclass(frozen=True, slots=True)
 class GsdmInput:
+    """Define evidenced GSDM area, duration, factors and terrain weights.
+
+    Areas range from zero (point) to 1000 km². Durations are integer seconds
+    between 15 minutes and 6 hours and must respect the separately supplied
+    maximum applicable duration. Winter native EPW is limited to 500 km².
+    Above one hour, provide smooth and rough terrain fractions.
+    """
+
     area_km2: float
     duration_s: int
     maximum_duration_s: int
@@ -220,6 +278,7 @@ class GsdmInput:
             raise GsdmError("Unknown factor rounding policy")
 
     def active_terrain(self) -> tuple[tuple[Terrain, float], ...]:
+        """Return the combined unit weight through one hour or positive terrain weights above one hour."""
         if self.duration_s <= 3600:
             return ((Terrain.COMBINED, 1.0),)
         terrain = self.terrain
@@ -299,12 +358,52 @@ def _calculate(
 
 
 def calculate_manual(inputs: GsdmInput, components: tuple[RawDepth, ...], *, evidence: str) -> GsdmDepth:
-    """Replay explicit chart readings/fixtures, not a resource admission or adopted value."""
+    """Replay explicitly evidenced GSDM chart depths.
+
+    Parameters
+    ----------
+    inputs : GsdmInput
+        Validated calculation inputs and applicable duration limit.
+    components : tuple of RawDepth
+        Positive raw depths in mm for the active terrain components.
+    evidence : str
+        Locator for the raw chart readings or fixture.
+
+    Returns
+    -------
+    GsdmDepth
+        Weighted raw depth, factor-adjusted depth and preliminary depth rounded to 10 mm.
+
+    Examples
+    --------
+    >>> inputs = GsdmInput(1, 3600, 3600, "example area", "example duration",
+    ...                    Moisture(1, "example MAF"), Elevation(1, "example EAF"))
+    >>> calculate_manual(inputs, (RawDepth("combined", 123),), evidence="synthetic").depth.preliminary_rounded_mm
+    120.0
+    """
     return _calculate(inputs, components, evidence, None)
 
 
 def calculate_gsdm(inputs: GsdmInput, dda: LoadedDda) -> GsdmDepth:
-    """Compute a candidate using bound DDA data; no applicability inference or adoption."""
+    """Calculate a GSDM preliminary depth from the bound DDA resource.
+
+    Parameters
+    ----------
+    inputs : GsdmInput
+        Evidenced area, applicability limit, duration, factors and terrain weights.
+    dda : LoadedDda
+        Verified depth-duration-area table for BoM June 2003 Figure 4.
+
+    Returns
+    -------
+    GsdmDepth
+        Raw component depths, adjustment factors, preliminary depth and resource identities.
+
+    Notes
+    -----
+    BoM June 2003 §§4.2–4.5. Applicability and engineering adoption
+    require separate assessment.
+    """
     components = tuple(
         RawDepth(terrain.value, dda.table.depth(inputs.duration_s, terrain, inputs.area_km2))
         for terrain, _ in inputs.active_terrain()

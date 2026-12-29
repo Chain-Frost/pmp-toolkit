@@ -54,6 +54,7 @@ class CompleteStorm:
 
     @property
     def burst_start_seconds(self) -> int:
+        """Return the burst onset in seconds from complete-storm time zero."""
         return self.preburst.time_edges_seconds[-1] + self.dry_gap_seconds
 
     def __post_init__(self) -> None:

@@ -19,6 +19,8 @@ from pmp_toolkit.rainfall.climate import (
 
 @dataclass(frozen=True, slots=True)
 class ScenarioSelection:
+    """Specify one scenario, projection period, warming choice and rainfall rate choice."""
+
     scenario_id: str
     ssp: str
     horizon: Period
@@ -45,6 +47,7 @@ class ScenarioInput:
     rate_choice: str
 
     def resolve(self) -> ScenarioSelection:
+        """Validate the text fields and return a typed scenario selection."""
         return ScenarioSelection(
             self.scenario_id,
             self.ssp,
@@ -56,6 +59,8 @@ class ScenarioInput:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioChange:
+    """Record the absolute and relative gross depth changes."""
+
     scenario: ScenarioDepth
     historical_depth_mm: float
     change_mm: float
@@ -64,6 +69,8 @@ class ScenarioChange:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioComparisonRow:
+    """Retain one scenario selection and its result or refusal."""
+
     selection: ScenarioSelection | ScenarioInput
     depths: tuple[ScenarioChange, ...]
     crossings: tuple[tuple[int, int], ...]
@@ -72,6 +79,8 @@ class ScenarioComparisonRow:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioComparison:
+    """Retain the common historical case and independently evaluated scenario rows."""
+
     assessment: AssessmentResult
     case_id: str
     stage: DepthStage

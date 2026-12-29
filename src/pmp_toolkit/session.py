@@ -72,7 +72,11 @@ def _optional_number(fields: Mapping[str, str], name: str) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class FeatureResult:
-    """One input row with either a complete assessment trace or a classified error."""
+    """One CSV line and its assessment trace or classified error.
+
+    A trace can retain blocked cases. Inspect the row exit code and the
+    case statuses before using calculated depths.
+    """
 
     line: int
     feature_id: str
@@ -183,7 +187,17 @@ class AssessmentSession:
         input_evidence: str | None = None,
         base: Path = Path("."),
     ) -> RuleAssessmentRun:
-        """Assess one polygon or union. Omit area evidence for eligibility only."""
+        """Return the rule decisions and assessment cases for one catchment.
+
+        Multiple selected features describe one combined catchment. Relative
+        vector paths resolve against base. Durations are whole seconds. Defaults
+        consider all methods, annual and winter seasons, and rule durations.
+
+        Supply area_evidence to request native calculation. For GSDM, supply
+        mean elevation in metres or a dimensionless EAF, plus terrain fractions
+        as required. User-supplied factors require input_evidence. With area
+        evidence omitted, the run contains only eligibility results.
+        """
         request = AssessmentRequest(
             VectorCatchment(str(path), layer, id_field, feature_ids),
             methods=methods,
@@ -228,7 +242,14 @@ class AssessmentSession:
         durations_s: tuple[int, ...] | None = None,
         area_evidence: str | None = None,
     ) -> BatchResult:
-        """Assess one feature per CSV row. Bad factors or missing IDs stay row-local."""
+        """Return independent feature results in CSV order.
+
+        The CSV feature_id values match text identifiers in id_field. Its
+        optional GSDM inputs use metres for elevation, dimensionless fractions
+        for terrain proportions and a dimensionless EAF. Missing features or
+        invalid row inputs can produce individual error records. The vector
+        source is verified again before the batch is returned.
+        """
         if not id_field:
             raise ValueError("Feature batches require an ID field")
         table = parameters if isinstance(parameters, FeatureTable) else FeatureTable(parameters)

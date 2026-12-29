@@ -1,66 +1,42 @@
-# Practical polygon assessment
+# Practical PMP assessment
 
-This workflow composes the existing source-qualified methods, spatial/temporal
-engines and exporters. It produces preliminary assessment evidence, not an
-automatically adopted PMP. Keep the returned rule decisions, candidates and
-source references with the engineering assessment. The examples are executable
-after substituting your own input paths, feature IDs and reviewed engineering
-choices. Numbers in the examples are illustrative input values, not regional
-recommendations.
+Use these workflows to screen a catchment, calculate preliminary depths,
+review alternatives and prepare gross rainfall for modelling. Preserve the
+input provenance, applicable rule decisions and blocked cases alongside
+the numeric results. Engineering adoption requires a separate decision.
+
+| Engineering task | Start here |
+| --- | --- |
+| Exercise an installed GSDM calculation and a blocked case | [Run the constructed GSDM control](#run-a-constructed-gsdm-polygon-control) |
+| Check one project polygon and prepare a worksheet | [Screen and assess a single catchment](#2-single-catchment-eligibility-and-depth) |
+| Assess several independent catchments or compare duration ranges | [Batch assessment and duration envelopes](#3-multiple-independent-catchments-and-duration-envelopes) |
+| Preserve a historical case and evaluate climate change | [Historical and climate-adjusted depth selection](#4-historical-and-climate-adjusted-depth-selection) |
+| Distribute gross rainfall and export model inputs | [GTSMR spatial and temporal rainfall](#5-catchment-with-subcatchments-gtsmr-spatial-rainfall-temporal-rainfall-and-models), [GSDM spatial rainfall](#6-short-duration-spatial-rainfall-gsdm) |
+| Evaluate an ordinary GSAM case with reviewed eligibility | [GSAM preliminary assessment](#gsam-ordinary-preliminary-extension-19) |
 
 ## 1. Select data once
 
-Install the [verified Toolkit wheel](RELEASE.md#current-standard-release) with `gis,reports`
-(and `models` for exports). Follow the [v1.4.0 data setup](DATAPACK.md#use-datapack-v140)
-and run these examples from the extraction directory unless the example
-specifies another working directory.
-The supplied `project.json` selects the same `complete` profile for GSDM,
-GTSMR and ordinary GSAM. Keep all paths relative to this folder.
-No source checkout or original reference files are needed.
+Follow the [installation guide](INSTALL.md) and install the `gis,reports`
+extras for polygon assessments and Word output. Add `models` for model
+exports. Use the verified [Datapack complete profile](DATAPACK.md#use-datapack-v140).
+Use the extracted project file wherever a command shows `project.json`.
+Its relative data paths are resolved against the file location and its
+selected profile hashes are checked. Execution uses the installed wheel
+and prepared data offline.
 
-The same configuration is used for every CLI command and Python call
-within its selected pack version. Its relative paths are resolved relative
-to the configuration file, and the selected profile hashes are checked.
-
-For the published dev4 wheel on Linux Python 3.12, use the tested pyproj 3.7.2
-wheel (PROJ 9.5.1) in the project environment. With pyproj 3.8.0
-(PROJ 9.8.1) the coastal rule failed containment validation before the
-GSDM control ran. See [issue #86](https://github.com/Chain-Frost/pmp-toolkit/issues/86).
-Toolkit 0.1.1 and source builds with the fix retain projected regions that already pass the
-containment check. The workaround below applies only to the affected wheel.
-
-```sh
-python -m pip install --only-binary=:all: "pyproj==3.7.2"
-python -m pip check
-```
+Run project commands in your working directory with fresh output paths.
+For commands that use `examples/`, run from the root of the Toolkit
+checkout that supplied the example or point to the downloaded example
+files. See the [example index](../examples/README.md).
 
 ### Run a constructed GSDM polygon control
 
-The following invented interior WA polygon is the one used by the dev3
-automated release acceptance; it is not a real catchment. Save the Python
-block as `make-control.py` in the project directory and run
-`python make-control.py` to generate `control.geojson`. The explicit
-GDA94 geometry and subdivision match the release control; no CRS relabelling
-or terrain inference is performed.
+The dev3 automated release acceptance used this invented interior WA
+polygon. Generate its subdivided GDA94 boundary with the supplied script.
+Both the geometry and the unit elevation adjustment factor are control inputs.
 
-```python
-import json
-from pathlib import Path
-
-west, south, east, north = 120.1017, -26.2023, 120.2983, -26.0017
-corners = [(west, south), (east, south), (east, north), (west, north), (west, south)]
-ring = [
-    (x1 + (x2 - x1) * i / 50, y1 + (y2 - y1) * i / 50)
-    for (x1, y1), (x2, y2) in zip(corners, corners[1:], strict=False)
-    for i in range(50)
-] + [corners[0]]
-polygon = {
-    "type": "FeatureCollection",
-    "crs": {"type": "name", "properties": {"name": "EPSG:4283"}},
-    "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}],
-}
-with Path("control.geojson").open("x", encoding="utf-8") as stream:
-    json.dump(polygon, stream)
+```sh
+python examples/make_gsdm_control.py control.geojson
 ```
 
 From the installed environment:
@@ -74,20 +50,17 @@ The [release closeout](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issue
 preliminary for this polygon and invented unit EAF, with no adopted depth.
 `control-result.json` is the canonical result; `control.docx` is editable.
 The stdout trace retains rule decisions, input references and candidates.
-The added report command uses the existing reporting interface, not a
-separately qualified site result.
+The Word report records the same control and its supporting evidence.
 
-Remove the EAF and its evidence to check the blocked path (do not request
-the existing output files again):
+Run the control without the EAF or its evidence to check the blocked path:
 
 ```powershell
 pmp-toolkit assess-polygon control.geojson --config project.json --method gsdm --season annual --duration-s 3600 --area-evidence "Invented release regression polygon"
 if ($LASTEXITCODE -ne 8) { throw "Expected incomplete assessment" }
 ```
 
-The applicable case remains visible as blocked with no depths. Exit 8 is
-not an invitation to supply invented terrain for a real site. Use the actual
-reviewed elevation/EAF and terrain fractions for real assessments.
+Exit 8 retains the blocked applicable case with no depths. For real
+assessments, use reviewed elevation or EAF and applicable terrain fractions.
 
 ## 2. Single catchment: eligibility and depth
 
@@ -110,16 +83,15 @@ Use either `--mean-elevation-m` or `--eaf`; provide both terrain fractions
 when required. Missing inputs or unresolved applicable cases remain visible
 in the result. Select only supported durations. Repeated method, season and
 duration options form the existing assessment selection; omit them to discover
-the available rule axes. The report and JSON outputs are optional and refuse
-to overwrite existing files. They are not a single atomic publication.
-Use `--run-json` with `assess` or `assess-polygon` to archive the complete
-standard output record. It includes the resolved catchment, decisions and
+the available rule axes. Use distinct new paths for the optional report and
+JSON outputs. Use `--run-json` with `assess` or `assess-polygon` to archive
+the complete standard output record. It includes the resolved catchment, decisions and
 candidate traces, including factor options and eligibility references for
 calculated cases. Keep the original input geometry with the record. Use a
 separate `--result-json` file as input to `scenario`. Both files use the
 existing versioned formats and require distinct new paths.
 
-Equivalent Python on builds containing PMP-R7 and PMP-R8, retaining the typed records and numerical values:
+The same assessment through Python retains typed records and numerical values:
 
 ```python
 from pathlib import Path
@@ -210,51 +182,22 @@ contract](CLI.md#independent-polygons-from-a-csv).
 
 ### Reuse a Python assessment session
 
-On builds containing PMP-R7, use the same CSV and version-1 JSON configuration
-as the CLI. The session opens pinned registries once. Each batch indexes one
-vector layer and checks its source files again before returning results.
-A changed source invalidates the batch. A missing feature or invalid terrain
-value affects just its own row. Duplicate identifiers invalidate the table.
+The [batch script](../examples/assess_batch.py) uses the supplied
+invented tributaries and CSV through the same pinned project format as the
+CLI. It writes a summary, prints each row's status and returns the aggregate
+batch status. The session opens pinned registries once. A change to the vector
+source invalidates the batch. A missing feature or invalid terrain input
+affects its own row. Duplicate table identifiers invalidate the table.
 
-```python
-from pathlib import Path
-
-from pmp_toolkit import AssessmentSession
-from pmp_toolkit.core.models import Method, Season, SeasonKind
-from pmp_toolkit.reporting import write_assessment
-
-with AssessmentSession.open("project.json") as session:
-    batch = session.assess_batch(
-        "catchments.gpkg",
-        parameters="terrain.csv",
-        layer="catchments",
-        id_field="catchment_id",
-        methods=(Method.GSDM,),
-        seasons=(Season(SeasonKind.ANNUAL),),
-        durations_s=(3600, 7200),
-        area_evidence="Project GIS revision 1",
-    )
-    batch.write_summary("python-summary.csv")
-    for row in batch.rows:
-        if row.run is None:
-            print(row.feature_id, row.error)
-            continue
-        for case in row.run.cases:
-            print(row.feature_id, case.case_id, case.calculation)
-        if row.feature_id == "A":
-            write_assessment(
-                row.run,
-                result_json=Path("a-result.json"),
-                run_json=Path("a-run.json"),
-                report_docx=Path("a-report.docx"),
-            )
+```sh
+python examples/assess_batch.py --config project.json --summary python-summary.csv
 ```
 
-Use `session.assess_polygon(...)` for a single catchment. It takes the same
-polygon inputs as `workflow.assess_polygon` with the registry and qualification
-bound to the session. Matching durations, area evidence and base directory
-reuse the prepared rules until context exit. Omit area evidence for eligibility
-only. A new session reads updated project selections.
+Use `session.assess_polygon(...)` for a single catchment. It takes the
+polygon inputs shown above with the registries bound to the session.
+Matching durations, area evidence and base directory reuse prepared rules
+until context exit. Omit area evidence for eligibility only. Open a new
+session to read updated project selections. See the [Python API guide](API.md).
 
 `run.write_json("result.json")` writes the canonical result for replay.
 `run.write_docx("assessment.docx")` writes a report with shared evidence.
@@ -265,10 +208,11 @@ stages every file and rolls back files it created if publication fails.
 Existing files are never overwritten. A crash or power failure can interrupt
 publication between files. Use distinct paths for each run.
 
-For long-duration tropical calculations use the native GTSMR route; GSDM
-terrain inputs are not required for this method. The rule mapping determines
-the candidate zone, not the user's desired zone. For an independently
-reviewed annual GTSMR polygon, the direct CLI is:
+### Calculate long-duration GTSMR depths and fit an envelope
+
+Use the native GTSMR route for long-duration tropical calculations.
+The rules determine the candidate zone from the catchment. For an
+independently reviewed annual GTSMR polygon, run:
 
 ```powershell
 pmp-toolkit assess-polygon catchments.gpkg --config project.json --layer catchments --id-field catchment_id --feature-id A --method gtsmr --season annual --duration-s 86400 --area-evidence "Project GIS revision 1" --result-json gtsmr-result.json --report-docx gtsmr.docx
@@ -384,6 +328,8 @@ when using that source group with an annual coastal 24-hour depth case. Common
 boundary vertices and exact partition coverage are required.
 
 ```python
+from pathlib import Path
+
 from pyproj import CRS
 
 from pmp_toolkit.core.models import Applicability, CalculationStatus, VectorCatchment
@@ -511,6 +457,20 @@ Use actual independently verified model order and BC mappings, e.g.
 Export uses the existing PyRORB codecs and validates numerical parent closure,
 not physical CATG/BC association. No losses, ARF, runoff or resampling occur.
 
+To exercise the export codecs before supplying a partition and source-backed
+pattern, run the [synthetic complete storm](../examples/complete_storm.py).
+Its one-subarea event includes two components and an explicit dry interval.
+Expect 45 mm and 90,000 m³ over five 900-second intervals,
+with the burst starting at 2700 s. The export receipts preserve the
+resulting time edges and volume.
+
+```sh
+python examples/complete_storm.py
+```
+
+For GSAM with a selected pre-burst profile and longer-duration checks, see the
+[offline GSAM complete storm example](MODEL_EXPORTS.md#automatic-gsam-pre-burst).
+
 For a single polygon with no subdivision, use its parent polygon as the
 only subarea with a unique identifier; the same closure checks apply.
 Independent temporal generation without spatial rainfall remains available
@@ -571,8 +531,10 @@ geometries; `write_gsdm_geopackage` writes the ring and parent GIS outputs.
 For a checked model storm use `design_storm_from_spatial_depths` with the
 GSDM subarea receipts and a parent target from the selected spatial assessment
 in its calculation frame, plus an explicitly chosen GSDM temporal pattern.
-See [GSDM_SPATIAL.md](GSDM_SPATIAL.md), [MODEL_EXPORTS.md](MODEL_EXPORTS.md)
-and [REPORTING.md](REPORTING.md) for the complete existing contracts.
+See [GSDM spatial rainfall](GSDM_SPATIAL.md), [model exports](MODEL_EXPORTS.md)
+and [reporting](REPORTING.md) for the complete contracts. For comparison
+of explicit alternate placements, experimental gridded rainfall export and
+corporate Word styles, see the [advanced workflows](PMP10.md).
 
 ## Boundaries
 
@@ -601,38 +563,10 @@ replay within the source example's reviewed area/duration domain, not
 eligibility for any real catchment. The 590 mm receipt used different,
 independently reviewed native inputs and is not the expected output here.
 
-Save as `make-gsam-request.py` and run `python make-gsam-request.py`:
+Generate the request using the [GSAM arithmetic script](../examples/gsam_arithmetic.py).
 
-```python
-from pathlib import Path
-
-from pmp_toolkit.core.codec import request_to_json
-from pmp_toolkit.core.models import (
-    AssessmentRequest,
-    ManualCatchment,
-    ManualOverride,
-    Method,
-    ParameterValue,
-    Season,
-    SeasonKind,
-)
-
-request = AssessmentRequest(
-    ManualCatchment(436),
-    methods=(Method.GSAM,),
-    seasons=(Season(SeasonKind.ANNUAL),),
-    durations_s=(86400,),
-    overrides=tuple(
-        ManualOverride(ParameterValue(name, value, unit, "Constructed unit-factor control"), "Example only")
-        for name, value, unit in (
-            ("summer_epw_mm", 80.80, "mm"),
-            ("autumn_epw_mm", 71.00, "mm"),
-            ("taf", 1.0, "dimensionless"),
-        )
-    ),
-)
-with Path("gsam-control.json").open("x", encoding="utf-8") as stream:
-    stream.write(request_to_json(request))
+```sh
+python examples/gsam_arithmetic.py gsam-control.json
 ```
 
 Explicitly choose the reviewed log-area interpolation interpretation
@@ -655,36 +589,11 @@ if ($LASTEXITCODE -ne 2) { throw "Expected missing eligibility refusal" }
 ```
 
 The latter command produces an input diagnostic and no successful result.
-For typed numerical values from the same candidate, save as
-`gsam-values.py` and run `python gsam-values.py`:
+To run the same candidate through the typed Python API, add `--config`
+and use a fresh request output path.
 
-```python
-from pathlib import Path
-
-from pmp_toolkit.core.codec import request_from_json
-from pmp_toolkit.data.config import read_project_config
-from pmp_toolkit.methods.gsam import AreaInterpolation
-from pmp_toolkit.workflow import CandidateOptions, FactorRoute, calculate_candidate
-
-request = request_from_json(Path("gsam-control.json").read_text(encoding="utf-8"))
-registries = read_project_config(Path("project.json")).open_registries()
-run = calculate_candidate(
-    request,
-    registries,
-    CandidateOptions(
-        FactorRoute.MANUAL,
-        "Published Test B worksheet area; example only",
-        zone="inland",
-        gsam_eligibility_reference=(
-            "BoM Oct 2006 GSAM guide Table 1.1 and Test B inland Victoria 436 km2 annual 24 h; "
-            "area-only arithmetic control, not site eligibility"
-        ),
-        gsam_interpolation=AreaInterpolation.LOG_AREA,
-    ),
-)
-for depth in run.depths:
-    print(depth.duration_s, depth.adjusted_mm, depth.preliminary_rounded_mm, depth.adopted_mm)
-print(run.applicability, run.calculation, run.review, run.diagnostics)
+```sh
+python examples/gsam_arithmetic.py gsam-python-request.json --config project.json
 ```
 
 ### Native ordinary GSAM for a real reviewed polygon

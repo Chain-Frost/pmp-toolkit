@@ -386,7 +386,8 @@ def gsam_standard_area(catchment_area_km2: float, standard_area_km2: float | Non
     Raises
     ------
     ValueError
-        If the area is outside the GSAM domain or contradicts Table 4.1.
+        If the catchment falls outside the GSAM area domain or the supplied
+        standard area disagrees with the Table 4.1 selection.
     """
     area = _number(catchment_area_km2)
     if not 1 <= area <= 40_000:
@@ -407,7 +408,7 @@ def select_pattern(
     standard_area_km2: float | None = None,
     resource: ResourceReference | None = None,
 ) -> SelectedPattern:
-    """Select the nearest declared standard area, then an exact pattern identity.
+    """Select an exact temporal pattern for the method and event.
 
     Parameters
     ----------
@@ -422,19 +423,20 @@ def select_pattern(
     season : SeasonKind, optional
         Seasonal filter for methods with seasonal patterns.
     standard_area_km2 : float, optional
-        Explicit standard area in square kilometres to resolve a selection.
+        Standard area in square kilometres for GTSMR or GSAM. Omit for GSDM.
     resource : ResourceReference, optional
         Source record to attach to the selection.
 
     Returns
     -------
     SelectedPattern
-        Selected pattern, standard area and available provenance.
+        Selected pattern, standard area where applicable and available provenance.
 
     Notes
     -----
     Geographic method applicability and adopted depth are the caller's responsibility.
-    GTSMR exact midpoint ties require explicit selection. GSAM follows Table 4.1.
+    GSDM uses no standard area. GTSMR midpoint ties require an explicit choice.
+    GSAM uses the larger standard area at a midpoint under Table 4.1.
     """
     duration = _seconds(duration_seconds)
     area = _number(catchment_area_km2)
@@ -501,12 +503,12 @@ def load_pattern(
     season : SeasonKind, optional
         Seasonal filter for methods with seasonal patterns.
     standard_area_km2 : float, optional
-        Explicit standard area in square kilometres to resolve a selection.
+        Standard area in square kilometres for GTSMR or GSAM. Omit for GSDM.
 
     Returns
     -------
     SelectedPattern
-        Selected pattern, standard area and available provenance.
+        Selected pattern, standard area where applicable and available provenance.
     """
     if resource_id not in RESOURCE_IDS:
         raise IncompatibleResource(f"Unsupported temporal resource: {resource_id}")

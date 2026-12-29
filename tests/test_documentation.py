@@ -25,7 +25,8 @@ def headings(page: Path) -> set[str]:
 @pytest.mark.parametrize("page", GUIDES, ids=[str(page.relative_to(ROOT)) for page in GUIDES])
 def test_local_links(page: Path) -> None:
     source = page.read_text(encoding="utf-8-sig")
-    for href in re.findall(r"\]\(([^\s)]+)\)", source):
+    for match in re.finditer(r"\]\(([^\s)]+)\)", source):
+        href = match.group(1)
         url = urlsplit(href)
         if url.scheme or url.netloc:
             continue

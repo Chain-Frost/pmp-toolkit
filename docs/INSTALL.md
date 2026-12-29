@@ -51,7 +51,7 @@ Datapack independently from their GitHub releases.
 Confirm the reported version matches the release tag. The example includes
 `gis` for polygon and grid workflows, `reports` for editable Word reports,
 and `models` for PyRORB/RORB export. Add `plots` for Matplotlib or `netcdf`
-for the Toolkit's native NetCDF reader if required.
+for native NetCDF reading or [experimental grid export](PMP10.md).
 
 ## Set up the Datapack
 

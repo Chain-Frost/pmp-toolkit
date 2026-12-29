@@ -1,5 +1,15 @@
 # Prepared data distribution
 
+For a new project, [install the wheel](INSTALL.md) and
+[extract and verify the complete ZIP](#use-datapack-v140).
+The ZIP already contains an installed registry. Do not pass the outer ZIP
+to `pmp-toolkit data install`. That command takes an individual profile
+archive and its trusted index.
+
+See [resource preparation](DATA_RESOURCES.md) for conversion requirements
+and [runtime selection](RUNTIME_DATA.md#selection-trust-and-installation)
+for the Python API and failure conditions.
+
 [Chain-Frost/hydrology-datapack](https://github.com/Chain-Frost/hydrology-datapack) is the canonical repository for prepared Australian hydrological reference data, including BoM PMP, ARR and qualified GIS resources. Datapack versions are independent of Toolkit versions. Datapack owns canonical preparation, verification and release packaging. Toolkit owns the registry, installer and public API/CLI under [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) and [#16](https://github.com/Chain-Frost/pmp-toolkit/issues/16).
 
 Small admitted tables and compact GIS assets live in ordinary Git in Datapack. Large prepared rasters and versioned profile bundles use GitHub Releases. A small resource bundled with Toolkit must come from one pinned Datapack version with reproducible hash verification. Keep original BoM PDFs, workbooks, grids, shapefiles and archives in authorised reference storage, unchanged. A user needs the installed library and the appropriate prepared resources. Calculations use prepared resources offline.
@@ -18,19 +28,15 @@ The optional checkout is development-only. Normal Toolkit CI need not initialize
 
 ## Installation and replay
 
-A v2 profile has a detached index and a prepared bundle. The trusted index pins the pack and profile, compatible envelope schema, archive name, byte size, archive SHA-256 and manifest SHA-256. The manifest lists historical tested Toolkit versions and exact resources with hashes, source IDs, local source-specific notices, rights and verification records. Resource IDs and payload schemas are coordinated with [#4](https://github.com/Chain-Frost/pmp-toolkit/issues/4) and the conversion issues. See the [prepared resource and notices specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23).
+Keep the extraction intact and record the Toolkit wheel hash, distribution
+digest and each selected profile's version, index digest and manifest hash.
+The [v2 trust and installation rules](RUNTIME_DATA.md#selection-trust-and-installation)
+apply when replaying individual profiles. The original [resource and notice
+specification](https://github.com/Chain-Frost/pmp-toolkit/pull/23) records the design.
 
-Toolkit [#6](https://github.com/Chain-Frost/pmp-toolkit/issues/6) implements
-explicit install from an exact version-pinned prepared artifact, verification
-during extraction, atomic activation under a durable data root and explicit
-missing/incompatible resource results. #16 supplies install, update, verify,
-status and source lookup commands. Versions coexist for exact replay. The
-registry never silently chooses a latest profile or reads original source formats.
-Network acquisition is a separate user action. Obtain current Toolkit and Datapack
-releases independently. Current Toolkit checks the envelope and required resource
-schemas/formats, not membership of the running distribution version in the manifest's
-legacy `toolkit_versions` field. Preserve that metadata and all release checksums;
-software-only updates do not require new data assets.
+Software and data releases advance independently. Preserve the original
+selection for replay. Install updates in a separate directory and verify
+before changing a project. The registry never selects a newer pack automatically.
 
 ## Use Datapack v1.4.0
 

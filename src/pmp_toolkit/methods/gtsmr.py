@@ -374,6 +374,7 @@ def calculate_preliminary(
 
     Notes
     -----
+    The caller establishes case applicability and data admission separately.
     Apply MAF, DAF and TAF once to each raw depth. The moisture factor
     season must match the table. See the BoM September 2005 GTSMR
     guidebook, §§2.1–2.4 and Appendix C.

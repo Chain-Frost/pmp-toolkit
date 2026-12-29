@@ -106,7 +106,8 @@ def decode_parametric_template(value: object) -> SpatialTemplate:
     Returns
     -------
     SpatialTemplate
-        Area-calibrated nested contours preserving trace-derived axis proportions.
+        Nested contours preserving fitted axis proportions. Contours with a
+        nominal area are scaled to that area. Others retain their fitted axes.
     """
     fields = _object(value, {"schema", "coordinate_units", "anchor_evidence", "contours"})
     if fields["schema"] != PARAMETRIC_SCHEMA_ID or fields["coordinate_units"] != "m":

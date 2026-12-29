@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import BinaryIO
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
+from ryan_core.functions.file_publication import publish_new_path
+
 from .contract import (
     INSTALL_RECEIPT,
     MANIFEST_NAME,
@@ -224,7 +226,7 @@ def install_pack(trusted: TrustedIndex, archive_path: Path, data_root: Path) -> 
                 verify_installed(destination, trusted)
                 return destination
             try:
-                unpacked.rename(destination)
+                publish_new_path(unpacked, destination)
             except OSError:
                 if not destination.is_dir():
                     raise

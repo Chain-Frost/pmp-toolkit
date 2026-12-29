@@ -101,3 +101,23 @@ def test_adjacent_representable_probabilities() -> None:
     row = replace(ROW, mm_1000=64, mm_2000=96, pmp_mm=729)
     for value in estimate_rainfall(basis, (row,), (nextafter(0.0005, 0), nextafter(basis.pmp_aep, 1))):
         assert value.depth_mm is not None and 96 <= value.depth_mm <= 729
+
+
+@pytest.mark.parametrize("denominator", [100, 2000, 10000, 100000, 1000000])
+def test_ryan_hydrology_annual_probability_boundary(denominator: int) -> None:
+    from ryan_hydrology.functions.hydrology.event_frequency import (
+        aep_fraction_to_percent,
+        aep_from_one_in_x,
+        aep_percent_to_fraction,
+    )
+
+    percent = aep_from_one_in_x(denominator)
+    fraction = aep_percent_to_fraction(percent)
+    assert fraction == pytest.approx(1 / denominator, abs=0, rel=2e-15)
+    assert aep_fraction_to_percent(fraction) == pytest.approx(percent, abs=0, rel=2e-15)
+    result = estimate_rainfall(BASIS, (ROW,), (fraction,))[0]
+    assert result.aep == fraction
+    if denominator == 100:
+        assert result.depth_mm is None
+    else:
+        assert result.depth_mm is not None

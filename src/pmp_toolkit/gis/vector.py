@@ -3,7 +3,6 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false
 from dataclasses import dataclass, replace
-from hashlib import file_digest
 from numbers import Integral
 from pathlib import Path
 from warnings import catch_warnings, simplefilter
@@ -11,6 +10,7 @@ from warnings import catch_warnings, simplefilter
 import pyogrio
 import shapely
 from pyogrio.raw import read
+from ryan_core.functions.file_verification import sha256_file
 
 from pmp_toolkit.core.models import VectorCatchment
 from pmp_toolkit.gis.catchments import (
@@ -55,8 +55,7 @@ def _identities(path: Path) -> tuple[FileIdentity, ...]:
     for member in sorted(paths, key=lambda item: item.name):
         if not member.is_file() or member.is_symlink():
             raise ValueError("vector source components must be regular local files")
-        with member.open("rb") as stream:
-            identities.append(FileIdentity(member.name, file_digest(stream, "sha256").hexdigest()))
+        identities.append(FileIdentity(member.name, sha256_file(member)))
     return tuple(identities)
 
 

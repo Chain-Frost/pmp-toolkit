@@ -16,7 +16,7 @@ python -m ruff format --check .
 python -m pyright
 python -m pytest --durations=30 --durations-min=0.1
 python -m build --outdir build/verification
-python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "pint>=0.25.2,<1" pyrorb "python-docx>=1.2,<2"
+python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "ryan-core>=26.12.29.27" pyrorb "python-docx>=1.2,<2"
 python scripts/smoke_wheel.py build/verification --wheelhouse wheelhouse
 ```
 

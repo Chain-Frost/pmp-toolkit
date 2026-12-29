@@ -240,3 +240,21 @@ def test_gsdm_annual_native_moisture(tmp_path: Path) -> None:
             wkt="POLYGON ((140 -30,140.1 -30,140.1 -30.1,140 -30.1,140 -30))",
             crs="EPSG:4283",
         )
+
+
+def test_native_grid_preserves_gdal_order_and_pixel_origin(tmp_path: Path) -> None:
+    transform = Affine(0.25, 0, 140, 0, -0.5, -30)
+    registry = spatial_registry(tmp_path, transform=transform)
+    result = grid_mean(registry, box(140, -30.5, 140.25, -30).wkt)
+    assert result.centre_count == 1 and result.mean == 1
+    assert Affine(*result.affine).to_gdal() == (140, 0.25, 0, -30, 0, -0.5)
+    assert result.raster_bounds == (140, -32, 141, -30)
+    assert result.crs == "EPSG:4283"
+    assert result.nodata == -9999
+
+
+@pytest.mark.parametrize("transform", [Affine(1, 0.1, 140, 0, -1, -30), Affine(1, 0, 140, 0, 1, -34)])
+def test_native_grid_rejects_shear_and_south_up(tmp_path: Path, transform: Affine) -> None:
+    registry = spatial_registry(tmp_path, transform=transform)
+    with pytest.raises(PackError, match="north-up"):
+        grid_mean(registry, box(140, -31, 141, -30).wkt)

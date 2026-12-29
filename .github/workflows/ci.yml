@@ -32,12 +32,31 @@ jobs:
       - run: python -m build
       - run: >-
           python -m pip download --only-binary=:all: --dest wheelhouse
-          "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "pint>=0.25.2,<1" "pyrorb" "python-docx>=1.2,<2"
+          "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "ryan-core>=26.12.29.27" "pyrorb" "python-docx>=1.2,<2"
       - run: python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
       - run: python -m pip install --prefer-binary --find-links wheelhouse --group dev -e .
       - run: python .github/scripts/test_standard_release.py
       - run: python -m pyright
       - run: python -m pytest --durations=30 --durations-min=0.1
+      - name: Fetch reviewed Datapack validator and schemas
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: Chain-Frost/hydrology-datapack
+          ref: 1421f0af9ed71a2db843c559494a1184895a8ae7
+          path: build/datapack-contract
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/contract.py
+            /schemas/index-v2.json
+            /schemas/manifest-v2.json
+      - name: Check bundled offline contract against its single source
+        shell: bash
+        run: |
+          diff --strip-trailing-cr build/datapack-contract/tools/contract.py src/pmp_toolkit/data/contract.py
+          for schema in index-v2.json manifest-v2.json; do
+            diff --strip-trailing-cr "build/datapack-contract/schemas/$schema" "src/pmp_toolkit/data/schemas/$schema"
+          done
       - name: Record checked software artifacts
         shell: bash
         run: |

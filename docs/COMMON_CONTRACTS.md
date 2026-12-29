@@ -86,6 +86,7 @@ Use `PointAreaCatchment.from_quantity` for screening. Coordinates retain their C
 clock edges and gross depths. No intensity integration, losses, climate adjustment,
 resampling, ARF or frequency transformation is inferred from units. Conversion
 uses exact scale factors before casting to the target numeric representation.
+Ryan Core supplies exact conversions. Toolkit restricts accepted labels and checks quantity kinds.
 Pint loads on the first change of scale. Numerical engines continue to use canonical numbers.
 
 ### Prepared resource audit (PMP-U6)
@@ -110,3 +111,34 @@ The loader also accepts the synthetic fixture label `dimensionless`.
 The audit checked all 27 manifest entries against the pinned index and exercised
 the three temporal labels in synthetic installs. Packaging and
 source-to-manifest verification are tracked in [Datapack #39](https://github.com/Chain-Frost/hydrology-datapack/issues/39).
+
+### Ryan package interoperability
+
+Ryan Core owns dimensional conversion, strict real and integer validation,
+streaming vector fingerprints and exclusive publication of a new installed
+profile. A concurrent installer must supply a fully verified matching profile.
+Existing report transactions retain their multi-file cleanup rules.
+
+Toolkit annual rainfall probabilities are fractions. Ryan Hydrology event
+labels use percentages. Use the explicit conversion before calling
+`estimate_rainfall`. For example, 1 in 100,000 is 0.001 percent and 0.00001
+as a fraction. A conversion does not confer method eligibility.
+
+```python
+from ryan_hydrology.functions.hydrology.event_frequency import (
+    aep_from_one_in_x,
+    aep_percent_to_fraction,
+)
+
+aep = aep_percent_to_fraction(aep_from_one_in_x(100_000))
+```
+
+Ryan Hydrology is only needed for this interchange example and development
+checks. Keep gross rainfall depths, clock edges and source evidence intact.
+AEP conversion has no effect on durations, areas, rainfall factors or losses.
+
+For Ryan Spatial comparisons, use `Affine(*result.affine).to_gdal()` to pass
+the transform in GDAL order. Preserve the original CRS, pixel origins and
+NoData. Grid compatibility alone does not establish complete catchment
+coverage. Native PMP sampling also requires unscaled values and an explicit
+matching CRS. The Toolkit GIS extra remains independent of native GDAL bindings.

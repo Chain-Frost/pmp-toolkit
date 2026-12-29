@@ -464,3 +464,23 @@ def test_prepared_units_are_not_caller_aliases(tmp_path: Path) -> None:
     item.update(id="bom.gsam.taf", schema="bom.native-grid-v1", units="mm")
     with pytest.raises(PackError, match="expected units dimensionless"):
         parse_manifest(json_bytes(manifest))
+
+
+def test_install_preserves_competing_empty_directory(
+    tmp_path: Path, pack: tuple[TrustedIndex, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pmp_toolkit.data import installer
+
+    publish = installer.publish_new_path
+    competing: list[Path] = []
+
+    def race(stage: Path, destination: Path) -> None:
+        destination.mkdir()
+        competing.append(destination)
+        publish(stage, destination)
+
+    monkeypatch.setattr(installer, "publish_new_path", race)
+    with pytest.raises(PackError):
+        install_pack(*pack, tmp_path / "installed")
+    assert len(competing) == 1
+    assert list(competing[0].iterdir()) == []

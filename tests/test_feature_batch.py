@@ -81,7 +81,7 @@ def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[
     with (
         patch.object(bom_rules, "load_australian_rules", wraps=load_australian_rules) as load,
         patch.object(vector, "read", wraps=vector.read) as read_layer,
-        patch.object(vector, "file_digest", wraps=vector.file_digest) as digest,
+        patch.object(vector, "sha256_file", wraps=vector.sha256_file) as digest,
     ):
         assert main([*args, *table, *area]) == 8
         load.assert_called_once()

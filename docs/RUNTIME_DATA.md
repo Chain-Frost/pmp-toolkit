@@ -95,7 +95,7 @@ Build wheel/sdist and prefetch dependencies explicitly for the clean offline ins
 
 ```sh
 python -m build
-python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "pint>=0.25.2,<1" pyrorb "python-docx>=1.2,<2"
+python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "ryan-core>=26.12.29.27" pyrorb "python-docx>=1.2,<2"
 python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
 ```
 
@@ -138,3 +138,15 @@ does not qualify GSDM or GTSMR numerical results. Keep prepared data and private
 verification evidence local. Source-specific rights, centre-boundary
 conventions, actual BoM replay and independent scientific acceptance remain
 separate gates. No tag, public release or publishing is authorised here.
+
+### Updating the bundled validator
+
+The canonical validator is `tools/contract.py` in Hydrology Datapack. It is
+also packaged as `hydrology_datapack_core.contract`. Toolkit bundles the same
+source and the two envelope schemas so that existing offline installations
+need no additional package or data download. Make changes upstream first.
+From the reviewed Datapack checkout, copy `tools/contract.py` to
+`src/pmp_toolkit/data/contract.py` and the two `schemas/*-v2.json` envelope
+files to `src/pmp_toolkit/data/schemas/`. Update the reference commit in
+the CI comparison in the same PR. CI permits only platform line-ending
+differences. The optional development submodule is independent of this check.

@@ -1,7 +1,8 @@
 """Shared input checks. Domain-specific constraints belong to the calling method."""
 
-from math import isfinite
 from typing import cast
+
+from ryan_core.functions.numeric_validation import strict_finite_float, strict_positive_integer
 
 
 def require_instance(value: object, expected: type[object], name: str) -> None:
@@ -18,19 +19,13 @@ def require_items(value: object, expected: type[object], name: str) -> None:
 
 
 def require_number(value: object, name: str, *, nonnegative: bool = False) -> None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite real number")
-    try:
-        finite = isfinite(value)
-    except OverflowError:
-        finite = False
-    if not finite or (nonnegative and value < 0):
+    number = strict_finite_float(value, name)
+    if nonnegative and number < 0:
         raise ValueError(f"{name} is outside its numeric domain")
 
 
 def require_positive_int(value: object, name: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer")
+    strict_positive_integer(value, name)
 
 
 def require_text(value: object, name: str) -> None:

@@ -1,7 +1,7 @@
-"""Runtime validation adapted from PMP Datapack (modified for Toolkit)."""
+"""Hydrology Datapack v2 contract shared by preparation tools and offline consumers."""
 
-# Sustainable Use License 1.0; upstream Chain-Frost/hydrology-datapack
-# pinned at 4de631314ec515c3733cfed66097c3d85192378a.
+# Sustainable Use License 1.0. Canonical source: Chain-Frost/hydrology-datapack tools/contract.py.
+# Includes runtime checks from Chain-Frost/pmp-toolkit at 86ea7fe.
 
 import hashlib
 import json
@@ -17,7 +17,9 @@ from typing import IO, Literal, NotRequired, TypedDict, cast
 from jsonschema import Draft202012Validator, ValidationError, exceptions
 from packaging.version import InvalidVersion, Version
 
-SCHEMAS = Path(__file__).resolve().parent / "schemas"
+# Preparation uses the repository schema tree. Both installed packages bundle the two envelope schemas.
+_MODULE_ROOT = Path(__file__).resolve().parent
+SCHEMAS = (_MODULE_ROOT.parent if __package__ == "tools" else _MODULE_ROOT) / "schemas"
 # Leave headroom below the hosted limit and Python's ZIP64 threshold.
 MAX_ASSET = 1900 * 1024**2
 MAX_INDEX = 16 * 1024

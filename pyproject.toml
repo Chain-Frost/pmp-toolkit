@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Australian probable maximum precipitation assessment toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["jsonschema[format-nongpl]>=4.23,<5", "packaging>=24.2,<27", "pint>=0.25.2,<1"]
+dependencies = ["jsonschema[format-nongpl]>=4.23,<5", "packaging>=24.2,<27", "ryan-core>=26.12.29.27"]
 license = "LicenseRef-Sustainable-Use-1.0"
 license-files = ["LICENSE"]
 classifiers = [
@@ -43,6 +43,7 @@ dev = [
     "pmp-toolkit[gis,models,netcdf,plots,reports]",
     "pyright>=1.1.400,<2",
     "pytest>=8.4,<10",
+    "ryan-hydrology>=26.12.29.25",
     "ruff>=0.11,<1",
     "types-jsonschema>=4.23,<5",
     "pyarrow",

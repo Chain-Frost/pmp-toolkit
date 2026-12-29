@@ -222,16 +222,7 @@ def prepare(root: Path) -> None:
     bundle = download(DATAPACK_DOWNLOAD)
     # Extract only the reviewed immutable archive, once for both offline replays.
     direct = root / "direct"
-    with zipfile.ZipFile(bundle) as package:
-        package.extractall(direct)
-    for config, (_, version, profile, pin, _) in zip(("project.json", "preburst.json"), PROFILE_PINS, strict=True):
-        index_name = f"hydrology-datapack-{version}-{profile}.index.json"
-        require(
-            read_json(direct / config)
-            == {"schema_version": 1, "data_root": "registry", "indices": [{"path": index_name, "sha256": pin}]}
-            and digest(direct / index_name) == pin,
-            f"Unexpected distribution selection: {config}",
-        )
+    extract_distribution(bundle, direct)
     bundle_receipt = identity(bundle)
     bundle.unlink()
     write_json(
@@ -245,6 +236,21 @@ def prepare(root: Path) -> None:
             "preburst_config_sha256": digest(direct / "preburst.json"),
         },
     )
+
+
+def extract_distribution(bundle: Path, direct: Path) -> None:
+    """Open only the approved distribution and verify its two independent selections."""
+    require(digest(bundle) == DATAPACK_SHA256, "Datapack pin differs")
+    with zipfile.ZipFile(bundle) as package:
+        package.extractall(direct)
+    for config, (_, version, profile, pin, _) in zip(("project.json", "preburst.json"), PROFILE_PINS, strict=True):
+        index_name = f"hydrology-datapack-{version}-{profile}.index.json"
+        require(
+            read_json(direct / config)
+            == {"schema_version": 1, "data_root": "registry", "indices": [{"path": index_name, "sha256": pin}]}
+            and digest(direct / index_name) == pin,
+            f"Unexpected distribution selection: {config}",
+        )
 
 
 def run(command: list[str], cwd: Path, output: Path, expected: int = 0) -> str:
@@ -353,7 +359,7 @@ def check(root: Path, minor: str) -> None:
     project = Path.cwd()
     receipts = root / "receipts" / minor
     build = read_json(root / "receipts" / "build.json")
-    cli = str(Path(sys.executable).with_name("pmp-toolkit.exe"))
+    cli = str(Path(sys.executable).with_name("pmp-toolkit.exe" if sys.platform == "win32" else "pmp-toolkit"))
 
     def command(args: list[str], filename: str, expected: int = 0) -> str:
         return run([cli, *args], project, receipts / filename, expected)

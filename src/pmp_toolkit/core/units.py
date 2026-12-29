@@ -81,7 +81,20 @@ def _unit(label: object) -> str:
 
 
 def convert_exact(value: Fraction, source: str, target: str) -> Fraction:
-    """Retain decimal source precision for printed depths and integer clocks."""
+    """Retain decimal source precision for printed depths and integer clocks.
+
+    Parameters
+    ----------
+    value : Fraction
+        Source magnitude with its original decimal precision.
+    source, target : str
+        Compatible input and output unit labels.
+
+    Returns
+    -------
+    Fraction
+        Converted magnitude without binary floating-point rounding.
+    """
     _unit(source)
     _unit(target)
     return engineering_units.convert_exact(value, source, target)
@@ -143,22 +156,82 @@ class Quantity:
             raise ValueError(f"Incompatible quantity kind {self.kind!r} for {self.unit!r}")
 
     def to(self, unit: str) -> "Quantity":
-        """Convert explicitly, retaining the original declaration across conversions."""
+        """Convert explicitly, retaining the original declaration across conversions.
+
+        Parameters
+        ----------
+        unit : str
+            Compatible target unit.
+
+        Returns
+        -------
+        Quantity
+            Converted value linked to the original input so repeated conversions
+            use the supplied magnitude.
+        """
         origin = self.supplied or self
         result = Quantity(convert_value(origin.value, origin.unit, unit), unit, kind=self.kind)
         object.__setattr__(result, "supplied", origin)
         return result
 
     def matches_unit(self, unit: str) -> bool:
-        """Check for equivalent unit labels without rescaling the magnitude."""
+        """Check for equivalent unit labels without rescaling the magnitude.
+
+        Parameters
+        ----------
+        unit : str
+            Unit label to compare with the current declaration.
+
+        Returns
+        -------
+        bool
+            True for a supported alias of the current unit at the same scale.
+        """
         return unit in _UNITS and engineering_units.Quantity(self.value, self.unit).matches_unit(unit)
 
     def value_in(self, unit: str) -> float | None:
-        """Accept aliases only. Rescaling requires explicit conversion."""
+        """Accept aliases only. Rescaling requires explicit conversion.
+
+        Parameters
+        ----------
+        unit : str
+            Requested label at the current scale.
+
+        Returns
+        -------
+        float or None
+            Unchanged magnitude for an alias, otherwise None.
+
+        Examples
+        --------
+        >>> area = Quantity(250.0, "ha")
+        >>> area.value_in("km2") is None
+        True
+        >>> area.to("km2").value_in("km2")
+        2.5
+        """
         return self.value if self.matches_unit(unit) else None
 
     def as_value(self, unit: str, *, kind: str) -> float:
-        """Normalize a declared input for a specific domain field."""
+        """Normalize a declared input for a specific domain field.
+
+        Parameters
+        ----------
+        unit : str
+            Target unit for the field.
+        kind : str
+            Required engineering quantity kind.
+
+        Returns
+        -------
+        float
+            Magnitude converted from the original declaration to the field unit.
+
+        Raises
+        ------
+        ValueError
+            If the declared kind or target unit conflicts with the field.
+        """
         if self.kind not in (None, kind) or _KINDS.get(kind) != _unit(unit):
             raise ValueError(f"Expected {kind}, received {self.kind!r} in {self.unit!r}")
         origin = self.supplied or self

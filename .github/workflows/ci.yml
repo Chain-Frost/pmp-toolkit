@@ -35,6 +35,14 @@ jobs:
           "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "ryan-core>=26.12.29.27" "pyrorb" "python-docx>=1.2,<2"
       - run: python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
       - run: python -m pip install --prefer-binary --find-links wheelhouse --group dev -e .
+      - name: Check public NumPy docstrings in the pilot modules
+        run: >-
+          python -X utf8 -m numpydoc lint --config .
+          src/pmp_toolkit/core/units.py
+          src/pmp_toolkit/methods/gsam.py
+          src/pmp_toolkit/methods/gsdm/engine.py
+          src/pmp_toolkit/methods/gtsmr.py
+          src/pmp_toolkit/workflow.py
       - run: python .github/scripts/test_standard_release.py
       - run: python -m pyright
       - run: python -m pytest --durations=30 --durations-min=0.1

@@ -41,6 +41,7 @@ pmp-toolkit = "pmp_toolkit.cli:main"
 dev = [
     "build>=1.2,<2",
     "pmp-toolkit[gis,models,netcdf,plots,reports]",
+    "numpydoc>=1.11,<2",
     "pyright>=1.1.400,<2",
     "pytest>=8.4,<10",
     "ryan-hydrology>=26.12.29.25",
@@ -85,8 +86,8 @@ pythonVersion = "3.11"
 typeCheckingMode = "strict"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+testpaths = ["tests", "src/pmp_toolkit"]
+addopts = ["--import-mode=importlib", "--doctest-modules"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
@@ -96,3 +97,7 @@ convention = "numpy"
 "scripts/**" = ["D"]
 "examples/**" = ["D"]
 ".github/**" = ["D"]
+
+[tool.numpydoc_validation]
+checks = ["PR01", "PR02", "PR03", "RT03"]
+exclude = ['\._']

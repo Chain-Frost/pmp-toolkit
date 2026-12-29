@@ -227,7 +227,27 @@ class DepthAreaTable:
             raise ValueError("duplicate GSAM source node")
 
     def exact_node(self, season: str, duration_s: int, area_km2: float) -> DepthNode:
-        """Retrieve the available source cell at the given season, duration in seconds and area in km²."""
+        """Retrieve the available source cell at the given season, duration in seconds and area in km².
+
+        Parameters
+        ----------
+        season : str
+            Source season, one of summer, autumn, winter or spring.
+        duration_s : int
+            Positive source duration in seconds.
+        area_km2 : float
+            Exact source area in square kilometres.
+
+        Returns
+        -------
+        DepthNode
+            Recorded depth in millimetres and source evidence.
+
+        Raises
+        ------
+        MissingSeasonalDepth
+            If the source cell is absent or has no recorded depth.
+        """
         _positive(area_km2, "area")
         if type(duration_s) is not int or duration_s <= 0:
             raise ValueError("duration must be a positive integer in seconds")
@@ -401,7 +421,15 @@ def calculate_with_manual_factors(
 
 @dataclass(frozen=True, slots=True, init=False)
 class LoadedDepthArea:
-    """Bind the seasonal table and its source identity in one verified registry read."""
+    """Bind the seasonal table and its source identity in one verified registry read.
+
+    Parameters
+    ----------
+    registries : RegistrySet
+        Installed profiles from which to resolve the depth-area table.
+    zone : str
+        Either coastal or inland. The table must match the requested zone.
+    """
 
     table: DepthAreaTable
     reference: ResourceReference

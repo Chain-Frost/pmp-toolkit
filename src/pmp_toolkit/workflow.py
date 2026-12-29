@@ -71,13 +71,27 @@ class RuleAssessmentRun:
         return self.result.cases
 
     def write_json(self, destination: Path | str) -> None:
-        """Write the canonical assessment result for scenario replay."""
+        """Write the canonical assessment result for scenario replay.
+
+        Parameters
+        ----------
+        destination : Path or str
+            Output path for the assessment JSON document.
+        """
         from pmp_toolkit.reporting import write_assessment
 
         write_assessment(self, result_json=Path(destination))
 
     def write_docx(self, destination: Path | str, *, full_worksheet: bool = False) -> None:
-        """Write an editable report, optionally expanding all evidence fields."""
+        """Write an editable report, optionally expanding all evidence fields.
+
+        Parameters
+        ----------
+        destination : Path or str
+            Output path for the Word report.
+        full_worksheet : bool, optional
+            Include the expanded calculation evidence when True.
+        """
         from pmp_toolkit.reporting import write_assessment
 
         write_assessment(self, report_docx=Path(destination), full_worksheet=full_worksheet)
@@ -433,7 +447,26 @@ def polygon_overrides(
     rough_fraction: float | None,
     input_evidence: str | None,
 ) -> tuple[ManualOverride, ...]:
-    """Bind explicit inputs to GSDM, preserving evidence for each override."""
+    """Bind explicit inputs to GSDM, preserving evidence for each override.
+
+    Parameters
+    ----------
+    area_evidence : str or None
+        Area evidence required when supplying calculation factors.
+    mean_elevation_m : float or None
+        Mean catchment elevation in metres, mutually exclusive with EAF.
+    eaf : float or None
+        Explicit dimensionless elevation adjustment factor.
+    smooth_fraction, rough_fraction : float or None
+        Fractions of the catchment assigned to smooth and rough terrain.
+    input_evidence : str or None
+        Source for the supplied factors.
+
+    Returns
+    -------
+    tuple of ManualOverride
+        GSDM overrides for the supplied values only.
+    """
     inputs = (
         ("mean_elevation_m", mean_elevation_m, "m"),
         ("eaf", eaf, "dimensionless"),
@@ -489,6 +522,8 @@ def assess_polygon(
         Catchment vector dataset. Selected features form one union.
     registries : RegistrySet
         Installed profiles for national rules and factor extraction.
+    area_evidence : str, optional
+        Evidence for the catchment area. Omit for eligibility checks only.
     layer : str, optional
         Layer in a multi-layer dataset.
     id_field : str, optional
@@ -501,8 +536,6 @@ def assess_polygon(
         Restrict the assessment to these seasonal cases.
     durations_s : tuple of int, optional
         Storm durations in seconds. Omit to use the qualified durations.
-    area_evidence : str, optional
-        Evidence for the catchment area. Omit for eligibility checks only.
     mean_elevation_m : float, optional
         Mean catchment elevation in metres for GSDM.
     eaf : float, optional

@@ -13,6 +13,7 @@ python -m pip install --upgrade "pip>=25.1"
 python -m pip install --group dev -e .
 python -m ruff check .
 python -m ruff format --check .
+python -X utf8 -m numpydoc lint --config . src/pmp_toolkit/core/units.py src/pmp_toolkit/methods/gsam.py src/pmp_toolkit/methods/gsdm/engine.py src/pmp_toolkit/methods/gtsmr.py src/pmp_toolkit/workflow.py
 python -m pyright
 python -m pytest --durations=30 --durations-min=0.1
 python -m build --outdir build/verification
@@ -57,5 +58,14 @@ unresolved discrepancies visible. Use small offline `Examples` with synthetic
 inputs or reviewed public controls.
 
 Ruff checks public docstring presence and NumPy formatting in the package.
-Reviewers check scientific meaning, units and references. Run examples with
-`python -m pytest --doctest-modules src/pmp_toolkit` in the development environment.
+The development-only numpydoc pilot checks public callables in the five
+modules listed above. It flags missing parameters (PR01), unknown parameters
+(PR02), incorrect order (PR03) and empty descriptions in a Returns section
+(RT03). The last check does not require a Returns section to exist. Static
+checks cannot infer every generated constructor or verify engineering units,
+applicability or evidence. Review these alongside the implementation.
+
+The usual pytest command also collects doctests from the package. Run
+`python -m pytest -q src/pmp_toolkit` for the examples alone. Keep examples
+offline and deterministic. Use explicit tolerances for approximate values
+and keep numerical qualification in the regression suite.

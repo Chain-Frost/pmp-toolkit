@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from pmp_toolkit.core.models import SeasonKind
-from pmp_toolkit.data.contract import IncompatibleResource, TrustedIndex, file_digest, parse_manifest
+from pmp_toolkit.data.contract import PackError, TrustedIndex, file_digest, parse_manifest
 from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry
 from pmp_toolkit.rainfall.temporal import (
@@ -205,15 +205,5 @@ def test_temporal_refuses_contradictory_manifest_units(tmp_path: Path) -> None:
     manifest = parse_manifest(path.read_bytes())
     manifest["resources"][0]["units"] = "percent of burst"
     path.write_text(json.dumps(manifest), encoding="utf-8")
-    index, bundle = make_pack(staged, tmp_path)
-    trusted = TrustedIndex(index, file_digest(index)["sha256"])
-    root = tmp_path / "installed"
-    install_pack(trusted, bundle, root)
-    with pytest.raises(IncompatibleResource, match="dimensionless"):
-        load_pattern(
-            Registry(root, trusted, allow_synthetic=True),
-            "gsdm.temporal",
-            duration_seconds=1200,
-            catchment_area_km2=10,
-            pattern_id="fixture",
-        )
+    with pytest.raises(PackError, match="expected units dimensionless"):
+        make_pack(staged, tmp_path)

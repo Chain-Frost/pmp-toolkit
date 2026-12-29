@@ -1,11 +1,46 @@
 # Runtime data providers (WP04)
 
-The Toolkit installs prepared profiles using the paired Hydrology Datapack v2 index and manifest schemas.
-The wheel ships the same transport schemas as the canonical Datapack builder. Each scientific resource
-retains its own payload schema. The validator, installer and synthetic fixture derive from the Datapack
-reference code under the Sustainable Use License 1.0. Installation uses local files and a reviewed index hash.
+For normal offline use, follow the [complete ZIP setup](DATAPACK.md#use-datapack-v140).
+Run this example from the extraction directory after verifying the download.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.data.config import read_project_config
+
+baseline = read_project_config(Path("project.json")).open_registries()
+print(baseline.packs)
+
+# Only needed for automatic historical annual GSAM pre-burst selection.
+antecedent = read_project_config(Path("preburst.json")).open_registries()
+print(antecedent.packs)
+```
 
 ## Selection, trust and installation
+
+Each [configuration](../src/pmp_toolkit/data/config.py) resolves relative
+paths from its own directory. A [registry set](../src/pmp_toolkit/data/registry.py)
+requires one root and one pack version. Keep the two selections above
+separate because their [embedded versions](DATAPACK.md#current-profiles)
+differ. See [complete storms](MODEL_EXPORTS.md#automatic-gsam-pre-burst)
+for eligibility, clocks and independent depth checks.
+
+Explicit request pins take precedence over configured defaults. Each pin
+must match a trusted index. Missing selections, mixed versions and duplicate
+profiles fail. If multiple profiles provide the same resource, specify the
+pack even when the payloads are identical. No network lookup occurs.
+
+Root precedence is the explicit path, configured project root, absolute
+`PMP_TOOLKIT_DATA_DIR`, then the platform user-data directory under
+`pmp-toolkit/datapacks`. Roots are never merged.
+
+### Installing individual v2 profiles
+
+The wheel includes the v2 transport schemas. The validator, installer and
+synthetic fixture derive from Datapack reference code under the Sustainable
+Use License 1.0. For a detached profile archive, use the
+[individual baseline replay](DATAPACK.md#install-datapack-v12) as a worked
+example. The complete ZIP needs no second installation.
 
 The caller supplies an independently trusted index SHA-256 (for example a reviewed project pin)
 and the local detached index. A checksum obtained only from the same untrusted download does not
@@ -21,29 +56,6 @@ supported payload schema, format and method decoder. Choose current software/dat
 independently, then retain exact input identities for replay. The owner-controlled root must not be writable by untrusted
 processes. Hashes and regular-file checks are not a defence against an adversary able to race file
 opens in an actively modified root; immutable snapshots are the supported storage model.
-
-```python
-from pathlib import Path
-from pmp_toolkit.data.config import data_root
-from pmp_toolkit.data.contract import TrustedIndex
-from pmp_toolkit.data.installer import install_pack
-from pmp_toolkit.data.registry import Registry, RegistrySet
-
-root = data_root(Path("/explicit/project/datapacks"))
-trusted = TrustedIndex(Path("hydrology-datapack-1.0.0-core.index.json"), trusted_index_sha256)
-install_pack(trusted, Path("hydrology-datapack-1.0.0-core.zip"), root)
-registry = Registry(root, trusted)
-selection = RegistrySet.open_selected(root, (trusted,), requested=(registry.pack,))
-```
-
-Use the actual reviewed digest and pack name; the example contains a placeholder variable and does
-not represent an available scientific release. Root precedence: explicit path > configured project
-root > absolute `PMP_TOOLKIT_DATA_DIR` > Windows LocalAppData / macOS Application Support / Linux
-XDG_DATA_HOME or ~/.local/share, subdirectory pmp-toolkit/datapacks. Relative project paths should
-be resolved by the configuration owner. Roots are never merged. Requests override configured pins,
-and no selection is unavailable. Single-version composition of explicitly selected profiles only.
-Any duplicate resource across selected profiles requires an explicit pack choice, even if content
-is identical. No implicit dependency resolution or download.
 
 `Registry.reference` projects the validated WP02 pack/resource identities. `metadata`, `source`,
 `notice`, `distribution` and `verify` support status, evidence and reporting. Synthetic packs must be
@@ -65,7 +77,9 @@ nor a manifest checksum alone admits an unqualified dataset.
 - `native_point_mean(registry, id, schema, wkt=..., crs=...)`: requires valid 2D polygon/multipolygon
   in the raster CRS. Reads bounded windows of the native single-band north-up GeoTIFF and selects
   centres with polygon-point intersection, including exact boundary centres (including hole
-  boundaries); excludes hole interiors. This boundary convention is provisional pending source review.
+  boundaries); excludes hole interiors. See the
+  [native GTSMR correction](RELEASE_READINESS.md#native-gtsmr-polygons)
+  before replaying older assessments.
   Rejects partial extent, zero centres, selected NoData or nonfinite values, scaled/offset bands,
   unsupported numeric types and CRS mismatch. No reprojection, interpolation, resampling, physical
   area weighting, fractional cells or centroid substitution. Uses float64 conversion and fsum;
@@ -74,7 +88,7 @@ nor a manifest checksum alone admits an unqualified dataset.
   and bounds, coverage and named aggregation. A coverage refusal carries counts when selection
   was possible. Engine #8 applies the divisor; provider is method-independent.
 
-Install `pmp-toolkit[gis]` for optional spatial dependencies, aligned with WP03's extra.
+Select the `gis` extra when [installing the wheel](INSTALL.md).
 Installed pack verification hashes all listed files. Each grouped read verifies the profile
 before and after I/O. GTSMR and GSAM group their native factor grids by profile and retain
 an independent centre selection and coverage check for every grid. Only GTSMR requires
@@ -89,23 +103,11 @@ No cached verification is reused across calls. No authoritative BoM payload or d
 
 ## Verification
 
-`python -m pip install --group dev -e .`, `python -m ruff check .`,
-`python -m ruff format --check .`, `python -m pyright`, `python -m pytest`.
-Build wheel/sdist and prefetch dependencies explicitly for the clean offline installation:
-
-```sh
-python -m build
-python -m pip download --only-binary=:all: --dest wheelhouse "jsonschema[format-nongpl]>=4.23,<5" "packaging>=24.2,<27" "ryan-core>=26.12.29.27" pyrorb "python-docx>=1.2,<2"
-python scripts/smoke_wheel.py dist --wheelhouse wheelhouse
-```
-
-The smoke script installs the wheel and its dependencies without an index, runs from an isolated
-temporary directory, and exercises the fictional pack installer, JSON access, source notice and
-WP02 codecs. It does not require the original source files or Datapack checkout. Run spatial
-fixture tests under the GIS extra separately. #16 owns the user-facing CLI commands and project
-configuration parsing; use the above API without introducing another installer or selection policy.
-Native BoM centre and value precision acceptance remains contingent on independently reviewed
-#27 data and #20 verification; no scientific acceptance or source admission is claimed.
+Follow the [repository checks](../CONTRIBUTING.md#local-checks) for
+the offline wheel smoke test. It exercises synthetic installation, lookup,
+notices and codecs. For scientific evidence use the [verification register](VERIFICATION.md)
+and [recorded numerical differences](validation/numerical-dispositions.md).
+A successful synthetic test does not qualify a new resource or method.
 
 ## Historical authorised-local compatibility candidate and replay
 

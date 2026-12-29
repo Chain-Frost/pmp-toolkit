@@ -4,6 +4,11 @@ The calculation API and reporting projections are independent of document
 generation and plotting. No rainfall arithmetic, applicability decisions
 or adoption is performed by the report layer.
 
+For the original WP15 checks, see the [combined report and Word inspection
+record](validation/report-consumers.md) and the [spatial output checks and
+parent-association limits](validation/gsdm-report-consumers.md). For a new
+template, follow the [corporate Word style requirements](PMP10.md#corporate-word-styles-103).
+
 ## Machine outputs and user-controlled plots
 
 ```python

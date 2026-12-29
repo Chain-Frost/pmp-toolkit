@@ -56,6 +56,8 @@ def _nonnegative(value: float, name: str) -> float:
 
 @dataclass(frozen=True, slots=True)
 class Table2Row:
+    """Store the initial terrain depth components in millimetres for one contour."""
+
     ellipse_id: str
     components: tuple[RawDepth, ...]
 
@@ -82,6 +84,7 @@ class Table2Depths:
                 positive_number(item.depth_mm, "Table 2 depth")
 
     def components_for(self, identifier: str) -> tuple[RawDepth, ...]:
+        """Return the raw terrain depth components in millimetres for a contour identifier."""
         for row in self.rows:
             if row.ellipse_id == identifier:
                 return row.components
@@ -90,6 +93,8 @@ class Table2Depths:
 
 @dataclass(frozen=True, slots=True)
 class RingInput:
+    """Specify the incremental area in km² and initial enclosed mean depth in mm."""
+
     ellipse_id: str
     area_km2: float
     initial_mean_mm: float | None
@@ -98,6 +103,8 @@ class RingInput:
 
 @dataclass(frozen=True, slots=True)
 class RingDepth:
+    """Retain enclosed and incremental areas, rainfall depths and volumes for a ring."""
+
     ellipse_id: str
     source: DepthSource
     area_km2: float
@@ -110,7 +117,27 @@ class RingDepth:
 
 
 def derive_ring_depths(inputs: tuple[RingInput, ...], *, maf: float, eaf: float) -> tuple[RingDepth, ...]:
-    """Section 6 arithmetic, independent of geographic geometry and worksheet rounding."""
+    """Derive incremental GSDM ring depths from enclosed means.
+
+    Parameters
+    ----------
+    inputs : tuple of RingInput
+        Unique contours ordered inner to outer with incremental areas and enclosed mean depths.
+    maf : float
+        Positive dimensionless moisture adjustment factor.
+    eaf : float
+        Positive dimensionless elevation adjustment factor.
+
+    Returns
+    -------
+    tuple of RingDepth
+        Incremental depths in mm and volumes in mm km² in input order.
+
+    Notes
+    -----
+    Follow BoM June 2003 GSDM §6. Differences between cumulative
+    volumes yield the unrounded ring volumes.
+    """
     positive_number(maf, "MAF")
     positive_number(eaf, "EAF")
     if not inputs or len({item.ellipse_id for item in inputs}) != len(inputs):
@@ -248,6 +275,8 @@ def _geometry_output(fit: TemplateFit, ring_geometries: tuple[BaseGeometry, ...]
 
 @dataclass(frozen=True, slots=True)
 class GsdmSpatialResult:
+    """Retain a placed storm, its canonical rings, scaling and output geometries."""
+
     parent: ResolvedCatchment
     estimate: GsdmDepth
     template: SpatialTemplate
@@ -263,16 +292,17 @@ class GsdmSpatialResult:
 
     @property
     def area_km2(self) -> float:
-        """Planar catchment area in the selected spatial calculation CRS."""
+        """Return the planar catchment area in the calculation CRS, in square kilometres."""
         return self.fit.area_km2
 
     @property
     def physical_ring_areas_km2(self) -> tuple[float, ...]:
+        """Return the area in square kilometres of each canonical ring polygon."""
         return tuple(geometry.area * self.fit.km2_per_square_unit for geometry in self.ring_geometries)
 
     @property
     def physical_ring_depths_mm(self) -> tuple[float | None, ...]:
-        """Equivalent depths on the actual polygons, preserving prescribed annular volume."""
+        """Return equivalent depths on physical ring polygons preserving prescribed annular volume."""
         return tuple(
             None if area == 0 else ring.volume_mm_km2 / area
             for area, ring in zip(self.physical_ring_areas_km2, self.rings, strict=True)
@@ -280,14 +310,17 @@ class GsdmSpatialResult:
 
     @property
     def raw_volume_mm_km2(self) -> float:
+        """Return the factor-adjusted spatial volume before normalisation or climate scaling."""
         return self.rings[-1].enclosed_volume_mm_km2
 
     @property
     def raw_depth_mm(self) -> float:
+        """Return the factor-adjusted spatial volume divided by the catchment area, in millimetres."""
         return self.raw_volume_mm_km2 / self.area_km2
 
     @property
     def raw_minus_adjusted_mm(self) -> float:
+        """Return the raw spatial mean minus the adjusted catchment estimate, in millimetres."""
         adjusted = self.estimate.depth.adjusted_mm
         if adjusted is None:
             raise GsdmError("missing adjusted catchment depth")
@@ -295,14 +328,17 @@ class GsdmSpatialResult:
 
     @property
     def normalised_volume_mm_km2(self) -> float:
+        """Return the spatial volume after normalisation, in mm km²."""
         return self.raw_volume_mm_km2 * self.normalisation_factor
 
     @property
     def gross_volume_mm_km2(self) -> float:
+        """Return the normalised volume after climate scaling, in mm km²."""
         return self.normalised_volume_mm_km2 * self.scaling.climate_factor
 
     @property
     def gross_depth_mm(self) -> float:
+        """Return the gross volume divided by catchment area, in millimetres."""
         return self.gross_volume_mm_km2 / self.area_km2
 
 
@@ -317,7 +353,38 @@ def calculate_spatial(
     scaling: SpatialScaling = SpatialScaling(),
     output_crs: str | CRS | None = None,
 ) -> GsdmSpatialResult:
-    """Compute volumes in the placement CRS; return polygons in the requested CRS."""
+    """Distribute GSDM rainfall across a placed ellipse template.
+
+    Parameters
+    ----------
+    parent : ResolvedCatchment
+        Resolved catchment with its original polygon and CRS.
+    template : SpatialTemplate
+        Nested GSDM storm contours in local metres.
+    placement : Placement
+        Anchor coordinates, CRS and clockwise rotation in degrees.
+    estimate : GsdmDepth
+        Bound non-screening estimate for the requested duration.
+    dda : LoadedDda
+        Verified depth-duration-area table used by the estimate.
+    table2 : Table2Depths
+        Initial ellipse mean depths in millimetres for the estimate duration.
+    scaling : SpatialScaling, optional
+        Evidenced normalisation target and climate factor, if supplied.
+    output_crs : str or CRS or None, optional
+        CRS for returned polygons. None uses the catchment input CRS.
+
+    Returns
+    -------
+    GsdmSpatialResult
+        Placed rings, raw and scaled rainfall volumes, polygons and resource identities.
+
+    Notes
+    -----
+    Area and volume use the placement calculation frame. See BoM June 2003
+    GSDM §6, steps 1–8. The bound depth, template and Table 2 must use
+    compatible data identities.
+    """
     target = catchment_crs(parent) if output_crs is None else validated_crs(output_crs)
     if estimate.screening or estimate != calculate_gsdm(estimate.inputs, dda):
         raise GsdmError("spatial calculation requires the matching bound non-screening depth estimate")
@@ -449,7 +516,25 @@ def calculate_spatial(
 def aggregate_subareas(
     result: GsdmSpatialResult, children: tuple[tuple[str, ResolvedCatchment], ...]
 ) -> tuple[SubareaGrossDepth, ...]:
-    """Integrate a source-validated partition without independently projecting shared edges."""
+    """Integrate canonical GSDM ring volumes over a subarea partition.
+
+    Parameters
+    ----------
+    result : GsdmSpatialResult
+        Canonical parent spatial depth and ring geometries.
+    children : tuple of (str, ResolvedCatchment)
+        Identified subarea polygons forming a complete parent partition.
+
+    Returns
+    -------
+    tuple of SubareaGrossDepth
+        Subarea gross depths in millimetres and associated areas and volumes.
+
+    Notes
+    -----
+    Shared source boundaries are transformed together when all subareas
+    use the parent CRS.
+    """
     frame = validated_crs(result.fit.frame_crs_wkt)
     source = catchment_crs(result.parent)
     if all(catchment_crs(child) == source for _, child in children):

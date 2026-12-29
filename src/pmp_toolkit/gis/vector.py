@@ -128,6 +128,7 @@ class VectorBatch:
         self._layer: _Layer | None = None
 
     def resolve(self, request: VectorCatchment) -> ResolvedCatchment:
+        """Resolve a selection against the prepared vector source."""
         if replace(request, feature_ids=()) != self._source:
             raise ValueError("Vector request differs from the prepared source")
         if self._layer is None:
@@ -164,6 +165,7 @@ class VectorBatch:
 
 
 def resolve_vector(request: VectorCatchment) -> ResolvedCatchment:
+    """Resolve selected catchment features and verify the source before returning."""
     batch = VectorBatch(request)
     result = batch.resolve(request)
     batch.verify()

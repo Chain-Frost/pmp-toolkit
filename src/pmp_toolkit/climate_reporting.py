@@ -282,6 +282,8 @@ def scenario_report_data(result: ScenarioDepth | AssessmentScenario, *, event_re
 
 @dataclass(frozen=True, slots=True)
 class MonthlyReportData:
+    """Month-specific climate adjustments for the report."""
+
     result: MonthlyDepth
     appendix: ReportAppendix
     manifest_json: str
@@ -327,6 +329,8 @@ def monthly_report_data(result: MonthlyDepth, *, event_reference: str) -> Monthl
 
 @dataclass(frozen=True, slots=True)
 class ScenarioTemporalReportData:
+    """Temporal rainfall evidence for one climate scenario."""
+
     result: ScenarioRainfallSeries
     appendix: ReportAppendix
     manifest_json: str
@@ -408,6 +412,8 @@ def scenario_temporal_report_data(
 
 @dataclass(frozen=True, slots=True)
 class ScaledDepthReportData:
+    """Depths retained for comparison after scaling a storm."""
+
     result: ScaledDepths
     appendix: ReportAppendix
     manifest_json: str

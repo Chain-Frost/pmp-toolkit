@@ -97,6 +97,24 @@ def compose_gsam_storm(
 ) -> CompleteStorm:
     """Prepend the exact installed GSAM series without scaling or resampling the burst.
 
+    Parameters
+    ----------
+    burst : GrossStorm
+        Selected gross burst with its existing clock and subarea identities.
+    request : StormRequest
+        Event selection and eligibility evidence for the historical annual GSAM burst.
+    registries : RegistrySet
+        Installed profiles containing the prepared pre-burst series.
+    spatial_basis : Literal['uniform', 'burst']
+        Use uniform antecedent rainfall or the burst spatial distribution.
+
+    Returns
+    -------
+    CompleteStorm
+        Gross antecedent and burst rainfall with the original burst depths preserved.
+
+    Notes
+    -----
     The eligibility reference must cover ordinary GSAM site and regional limits,
     transition exclusion and the supplied AVM burst. A gross series alone cannot
     establish these. Only historical annual depths are supported.

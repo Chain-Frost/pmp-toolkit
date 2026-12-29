@@ -50,6 +50,7 @@ class AnnualRainfall:
 
     @property
     def diagnostics(self) -> tuple[str, ...]:
+        """Return notices attached to the selected annual rainfall and PMP probability basis."""
         uncertainty = (
             "Regional PMP AEP has subjective ~75% limits ×/÷10 and notional limits ×/÷100."
             if self.site_pmp_aep is None
@@ -134,6 +135,8 @@ class DurationAnchors:
 
 @dataclass(frozen=True, slots=True)
 class RainfallEstimate:
+    """Record one requested annual exceedance probability and its depth or refusal."""
+
     basis: AnnualRainfall
     anchors: DurationAnchors
     aep: float
@@ -185,10 +188,37 @@ class _Curve:
 def estimate_rainfall(
     basis: AnnualRainfall, durations: tuple[DurationAnchors, ...], aeps: tuple[float, ...]
 ) -> tuple[RainfallEstimate, ...]:
-    """Return duration-major results in input order, retaining refused requests.
+    """Interpolate annual areal rainfall between the 1:2000 and PMP anchors.
 
-    The caller certifies common annual catchment, climate and duration support,
-    including the credibility of 1:2000 and the supplied PMP evidence.
+    Parameters
+    ----------
+    basis : AnnualRainfall
+        Common catchment, climate, annual basis and evidenced PMP probability.
+    durations : tuple of DurationAnchors
+        Unique durations in hours with annual depths in millimetres at
+        1:1000, 1:2000 and the qualified PMP endpoint.
+    aeps : tuple of float
+        Requested annual exceedance probability fractions. Valid values range
+        from the selected PMP AEP to 1/2000, inclusive.
+
+    Returns
+    -------
+    tuple of RainfallEstimate
+        Results in duration-major input order, with depth in millimetres or
+        the reason a request was refused.
+
+    Notes
+    -----
+    Use the quadratic relation in log probability and log depth. A curve
+    requires strictly increasing positive anchor depths and a shape ratio
+    from 0.25 to 2. Duration crossings are checked over the full interval.
+    The caller establishes source coverage and verifies eligibility for any
+    point-to-area conversion.
+
+    References
+    ----------
+    Australian Rainfall and Runoff, Book 8 v4.2, section 3.5.2.3 and
+    Eqs. 8.3.1–8.3.6. See Book 2, Table 2.4.1 for area reduction limits.
     """
     if not durations or not aeps or len({a.duration_hours for a in durations}) != len(durations):
         raise ValueError("Supply unique durations and at least one AEP")

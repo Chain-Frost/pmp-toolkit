@@ -25,7 +25,9 @@ def region_within_coverage(region: Polygonal, coverage: Polygonal) -> bool:
 class DurationConstraint(Protocol):
     """Additional source-qualified duration condition for an otherwise applicable polygon."""
 
-    def evaluate(self, polygon: Polygonal, duration_s: int, uncertainty_m: float) -> tuple[Applicability, str]: ...
+    def evaluate(self, polygon: Polygonal, duration_s: int, uncertainty_m: float) -> tuple[Applicability, str]:
+        """Classify a duration in seconds with boundary uncertainty in metres."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +74,8 @@ class ZoneRule:
 
 @dataclass(frozen=True, slots=True)
 class ApplicabilityDecision:
+    """Rule outcome and supporting evidence for a catchment and duration."""
+
     method: Method
     season: Season
     duration_s: int
@@ -169,6 +173,28 @@ def evaluate_applicability(
 ) -> tuple[ApplicabilityDecision, ...]:
     """Return every supplied zone candidate, with duration/coverage uncertainty preserved.
 
+    Parameters
+    ----------
+    catchment : ResolvedCatchment
+        Geometry and evidence for the assessed footprint.
+    method : Method
+        Rainfall method whose zones are to be checked.
+    season : Season
+        Seasonal selection for matching rules.
+    duration_s : int
+        Positive storm duration in seconds.
+    rules : tuple of ZoneRule
+        Admitted spatial rules for the requested resource version.
+    absent_zone_availability : Availability, optional
+        Resource classification when no rule matches.
+
+    Returns
+    -------
+    tuple of ApplicabilityDecision
+        Matching decisions or an explicit record of missing rules.
+
+    Notes
+    -----
     The caller must supply only admitted rules for the requested resource version.
     Absence is not a scientific determination of inapplicability. READY applies
     only to the zone evidence, never to the rainfall calculation.

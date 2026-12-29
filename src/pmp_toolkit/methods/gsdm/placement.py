@@ -29,6 +29,7 @@ SPATIAL_ABS_TOL = 1e-12
 
 
 def require_spatial_evidence(value: str) -> None:
+    """Require a nonblank locator for spatial input evidence."""
     if not value.strip():
         raise GsdmError("explicit spatial evidence is required")
 
@@ -40,7 +41,7 @@ def require_closure(actual: float, expected: float, name: str) -> None:
 
 
 def require_real_polygon(catchment: ResolvedCatchment) -> Polygonal:
-    """Return the original real polygon, not a round trip through another CRS."""
+    """Return the original catchment polygon and refuse screening geometry."""
     if catchment.screening or catchment.source_geometry is None:
         raise GsdmError("spatial rainfall requires the original real catchment polygon")
     return catchment.source_geometry
@@ -69,10 +70,11 @@ class EllipseParameters:
 
     @property
     def fitted_area_km2(self) -> float:
+        """Return the continuous fitted ellipse area in square kilometres."""
         return pi * self.fitted_semi_major_m * self.fitted_semi_minor_m / M2_PER_KM2
 
     def axes(self, nominal_area_km2: float | None) -> tuple[float, float]:
-        """Keep the fitted aspect ratio, substituting a prescribed continuous ellipse area."""
+        """Return semi-axes in metres, retaining aspect ratio when a nominal area is supplied."""
         if nominal_area_km2 is None:
             return self.fitted_semi_major_m, self.fitted_semi_minor_m
         factor = sqrt(positive_number(nominal_area_km2, "nominal area") / self.fitted_area_km2)
@@ -82,7 +84,7 @@ class EllipseParameters:
         )
 
     def polygon(self, nominal_area_km2: float | None) -> Polygon:
-        """Use a regular angular tessellation with the exact continuous-area correction."""
+        """Tessellate the ellipse with an area correction for the polygon approximation."""
         a, b = self.axes(nominal_area_km2)
         n = _ELLIPSE_VERTICES
         step = 2 * pi / n
@@ -113,10 +115,12 @@ class TemplateEllipse:
     def from_parameters(
         cls, identifier: str, parameters: EllipseParameters, nominal_area_km2: float | None
     ) -> "TemplateEllipse":
+        """Construct a contour from fitted parameters and optional nominal area in square kilometres."""
         return cls(identifier, parameters.polygon(nominal_area_km2), nominal_area_km2, parameters)
 
     @property
     def target_area_km2(self) -> float | None:
+        """Return the prescribed area or fitted area in square kilometres, if available."""
         if self.nominal_area_km2 is not None:
             return self.nominal_area_km2
         return None if self.parameters is None else self.parameters.fitted_area_km2
@@ -172,6 +176,7 @@ class Placement:
 
 
 def catchment_crs(parent: ResolvedCatchment) -> CRS:
+    """Return the validated original CRS for a resolved polygon catchment."""
     if parent.source_crs_wkt is None:
         raise GsdmError("spatial rainfall requires a known input CRS")
     return validated_crs(parent.source_crs_wkt)
@@ -179,6 +184,8 @@ def catchment_crs(parent: ResolvedCatchment) -> CRS:
 
 @dataclass(frozen=True, slots=True)
 class EllipseFit:
+    """Retain one placed contour and the area it encloses within the catchment."""
+
     ellipse: TemplateEllipse
     polygon: Polygonal
     enclosed_area_km2: float
@@ -188,12 +195,14 @@ class EllipseFit:
 
     @property
     def frame_polygon(self) -> Polygonal:
-        """The placed polygon in the calculation CRS."""
+        """Return the placed contour polygon in the calculation CRS."""
         return self.polygon
 
 
 @dataclass(frozen=True, slots=True)
 class TemplateFit:
+    """Retain the placed storm and original catchment projected to its calculation frame."""
+
     placement: Placement
     ellipses: tuple[EllipseFit, ...]
     outer_index: int | None
@@ -205,16 +214,37 @@ class TemplateFit:
 
     @property
     def area_crs_wkt(self) -> str:
-        """The area and placement frames are the same."""
+        """Return the WKT of the shared area and placement CRS."""
         return self.frame_crs_wkt
 
     @property
     def area_km2(self) -> float:
+        """Return the placed catchment area in square kilometres."""
         return self.catchment_polygon.area * self.km2_per_square_unit
 
 
 def fit_template(parent: ResolvedCatchment, template: SpatialTemplate, placement: Placement) -> TemplateFit:
-    """Place contours and intersect the catchment in one projected coordinate frame."""
+    """Place GSDM contours and intersect them with the catchment.
+
+    Parameters
+    ----------
+    parent : ResolvedCatchment
+        Resolved catchment with its original polygon and CRS.
+    template : SpatialTemplate
+        Nested GSDM storm contours in local metres.
+    placement : Placement
+        Anchor coordinates, CRS and clockwise rotation in degrees.
+
+    Returns
+    -------
+    TemplateFit
+        Placed contours, intersection areas and the outer covering ellipse index.
+
+    Notes
+    -----
+    Projected anchors use grid orientation and the native axis units.
+    Geographic anchors use a local Lambert azimuthal equal-area frame.
+    """
     input_crs = catchment_crs(parent)
     source = input_crs if placement.crs is None else validated_crs(placement.crs)
     orientation: Literal["grid", "true_north_at_anchor"] = "grid"

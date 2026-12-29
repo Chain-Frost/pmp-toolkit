@@ -42,7 +42,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: Chain-Frost/hydrology-datapack
-          ref: f79248a5752882b9886d3b4dfa18e76371724cfe
+          ref: 0df1ae864a8d22f27f9e4c62bbd74163bffc0a54
           path: build/datapack-contract
           persist-credentials: false
           sparse-checkout-cone-mode: false

@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class NativePointMean:
+    """Native raster sampling result with selected and valid centre counts."""
+
     resource: ResourceReference
     crs: str
     centre_count: int
@@ -59,7 +61,27 @@ class RasterCoverageError(PackError):
 def native_point_mean(registry: Registry, resource_id: str, schema: str, *, wkt: str, crs: str) -> NativePointMean:
     """Extract native centres in a validated polygon already in the raster CRS.
 
-    Boundary centres are included; hole interiors are excluded. Refuse incomplete
+    Parameters
+    ----------
+    registry : Registry
+        Installed profile containing the raster.
+    resource_id : str
+        Identifier of the prepared GeoTIFF.
+    schema : str
+        Required resource schema.
+    wkt : str
+        Polygon in the native grid coordinate system.
+    crs : str
+        Coordinate reference system of the polygon.
+
+    Returns
+    -------
+    NativePointMean
+        Arithmetic mean in source units with centre counts and provenance.
+
+    Notes
+    -----
+    Boundary centres are included and hole interiors are excluded. Refuse incomplete
     coverage, missing centres, selected masked or nonfinite cells. No reprojection.
     """
     return native_point_means(registry, (resource_id,), schema, wkt=wkt, crs=crs)[resource_id]

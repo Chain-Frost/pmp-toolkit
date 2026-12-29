@@ -13,6 +13,8 @@ from pmp_toolkit.core.validation import require_positive_int as _positive_int
 
 
 class Method(StrEnum):
+    """Rainfall estimation method requested for a case."""
+
     GSDM = "gsdm"
     GTSMR = "gtsmr"
     GSAM = "gsam"
@@ -48,6 +50,8 @@ def manual_override_units(method: Method) -> dict[str, str]:
 
 
 class SeasonKind(StrEnum):
+    """Temporal scope of a rainfall case."""
+
     ANNUAL = "annual"
     SUMMER = "summer"
     WINTER = "winter"
@@ -55,6 +59,8 @@ class SeasonKind(StrEnum):
 
 
 class Applicability(StrEnum):
+    """Outcome of checking the catchment against the method domain."""
+
     APPLICABLE = "applicable"
     NOT_APPLICABLE = "not_applicable"
     UNCERTAIN = "uncertain"
@@ -62,6 +68,8 @@ class Applicability(StrEnum):
 
 
 class Availability(StrEnum):
+    """Resource status independent of geographical applicability."""
+
     READY = "ready"
     NOT_REQUIRED = "not_required"
     MISSING = "missing"
@@ -71,6 +79,8 @@ class Availability(StrEnum):
 
 
 class CalculationStatus(StrEnum):
+    """Computational outcome for a method case."""
+
     NOT_RUN = "not_run"
     BLOCKED = "blocked"
     COMPUTED = "computed"
@@ -79,6 +89,8 @@ class CalculationStatus(StrEnum):
 
 
 class ReviewStatus(StrEnum):
+    """Engineering review state recorded separately from calculation success."""
+
     NOT_REVIEWED = "not_reviewed"
     REVIEW_REQUIRED = "review_required"
     REVIEWED = "reviewed"
@@ -86,17 +98,23 @@ class ReviewStatus(StrEnum):
 
 
 class Severity(StrEnum):
+    """Importance of a diagnostic in the assessment trace."""
+
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
 
 
 class CoordinateRole(StrEnum):
+    """Interpretation of the supplied catchment coordinate."""
+
     REPRESENTATIVE = "representative"
     CENTROID = "centroid"
 
 
 class Footprint(StrEnum):
+    """Geometry used for point-and-area screening."""
+
     POINT_SAMPLE = "point_sample"
     CIRCLE = "circle"
     ELLIPSE = "ellipse"
@@ -123,6 +141,8 @@ def _hash(value: str, name: str) -> None:
 
 @dataclass(frozen=True, slots=True)
 class Season:
+    """Annual, seasonal or monthly selection with a month for monthly cases."""
+
     kind: SeasonKind
     month: int | None = None
 
@@ -223,6 +243,8 @@ class PointAreaCatchment:
 
 @dataclass(frozen=True, slots=True)
 class ManualCatchment:
+    """Catchment specified by its area in square kilometres alone."""
+
     area_km2: float
     kind: Literal["manual"] = field(default="manual", init=False)
 
@@ -260,6 +282,8 @@ class PackReference:
 
 @dataclass(frozen=True, slots=True)
 class ResourceReference:
+    """Identity and provenance of a prepared resource used in a calculation."""
+
     pack: PackReference
     resource_id: str
     resource_version: str
@@ -299,6 +323,8 @@ class ParameterValue:
 
 @dataclass(frozen=True, slots=True)
 class ManualOverride:
+    """Explicit parameter, justification and optional method restriction."""
+
     parameter: ParameterValue
     reason: str
     method: Method | None = None
@@ -329,6 +355,8 @@ class ManualOverride:
 
 @dataclass(frozen=True, slots=True)
 class AssessmentRequest:
+    """Catchment, method and season filters, durations in seconds and input evidence."""
+
     catchment: CatchmentInput
     methods: tuple[Method, ...] | None = None
     seasons: tuple[Season, ...] | None = None
@@ -383,6 +411,8 @@ class AssessmentRequest:
 
 @dataclass(frozen=True, slots=True)
 class Diagnostic:
+    """Classified assessment message retained for review."""
+
     code: str
     severity: Severity
     message: str
@@ -395,6 +425,8 @@ class Diagnostic:
 
 @dataclass(frozen=True, slots=True)
 class RawDepth:
+    """Unadjusted rainfall depth in millimetres for a named component."""
+
     component: str
     depth_mm: float
 
@@ -492,6 +524,8 @@ class MethodCaseResult:
 
 @dataclass(frozen=True, slots=True)
 class AssessmentResult:
+    """Original request and case outcomes, including cases without a computed depth."""
+
     request: AssessmentRequest
     cases: tuple[MethodCaseResult, ...]
     toolkit_version: str

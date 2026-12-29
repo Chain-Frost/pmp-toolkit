@@ -47,6 +47,7 @@ class Registry:
 
     @property
     def pack(self) -> PackReference:
+        """Installed pack identity for this registry."""
         return PackReference(self._index["pack_version"], self._index["profile"], self._index["manifest_sha256"])
 
     @property
@@ -56,18 +57,22 @@ class Registry:
 
     @property
     def trusted_index_sha256(self) -> str:
+        """SHA-256 digest of the trusted profile index."""
         return self._trusted.sha256
 
     @property
     def distribution(self) -> str:
+        """Distribution declared by the installed manifest."""
         return self._manifest["distribution"]
 
     def verify(self) -> None:
+        """Recheck the installed profile against its trusted index."""
         require_regular(self._root, directory=True)
         require_regular(self._directory.parent, directory=True)
         verify_installed(self._directory, self._trusted)
 
     def resource_ids(self) -> tuple[str, ...]:
+        """Return the identifiers of resources in this profile."""
         return tuple(sorted(item["id"] for item in self._manifest["resources"]))
 
     def _resource(self, resource_id: str) -> Resource:
@@ -77,9 +82,11 @@ class Registry:
         raise MissingResource(f"Missing resource: {resource_id}")
 
     def metadata(self, resource_id: str) -> Resource:
+        """Return a detached copy of the selected resource record."""
         return deepcopy(self._resource(resource_id))
 
     def reference(self, resource_id: str) -> ResourceReference:
+        """Build a traceable resource reference for an assessment."""
         item = self._resource(resource_id)
         notices = {self._manifest["sources"][s]["notice"] for s in item["source_ids"]}
         return ResourceReference(
@@ -93,6 +100,7 @@ class Registry:
         )
 
     def source(self, source_id: str) -> Source:
+        """Retrieve a source record after checking the installed profile."""
         self.verify()
         if source_id not in self._manifest["sources"]:
             raise MissingResource(f"Missing source: {source_id}")
@@ -126,6 +134,7 @@ class Registry:
         return data
 
     def notice(self, name: str) -> str:
+        """Read a declared attribution notice or the notice index."""
         if name != NOTICE_INDEX and name not in {source["notice"] for source in self._manifest["sources"].values()}:
             raise PackError(f"Unknown notice: {name}")
         self.verify()
@@ -195,6 +204,7 @@ class RegistrySet:
 
     @property
     def packs(self) -> tuple[PackReference, ...]:
+        """Pack identities in the registry selection."""
         return tuple(registry.pack for registry in self._registries)
 
     @classmethod

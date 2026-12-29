@@ -34,6 +34,7 @@ class DurationCheck:
 
     @property
     def fully_observed(self) -> bool:
+        """Return whether both check windows are fully covered by the supplied record."""
         return self.peak.end_seconds - self.peak.start_seconds == self.duration_seconds
 
     @property
@@ -173,6 +174,7 @@ class StormConsistency:
 
     @property
     def passed(self) -> bool:
+        """Return whether every applicable check meets the supplied depth limit."""
         return (
             bool(self.checks)
             and not self.declining_durations_seconds
@@ -198,7 +200,30 @@ def check_storm_consistency(
     required_durations_seconds: tuple[int, ...],
     basis_reference: str,
 ) -> StormConsistency:
-    """Check all specified longer durations using independent depths on the same areal basis."""
+    """Check a complete storm against independent longer-duration PMP depths.
+
+    Parameters
+    ----------
+    storm : CompleteStorm
+        Antecedent rainfall and burst with a common gross rainfall clock.
+    limits : tuple of ParentGrossTarget
+        Independently selected longer-duration gross depths in millimetres on
+        the same physical areal basis as the burst.
+    required_durations_seconds : tuple of int
+        Unique durations in whole seconds, strictly longer than the burst.
+    basis_reference : str
+        Evidence that all limits and the storm share the applicable basis.
+
+    Returns
+    -------
+    StormConsistency
+        Duration-specific results including missing limits and incomplete windows.
+
+    Notes
+    -----
+    Integrate rainfall at uniform intensity within each original interval.
+    Compare the burst-ending and peak rolling windows without resampling the storm.
+    """
     return StormConsistency(
         storm=storm,
         limits=limits,

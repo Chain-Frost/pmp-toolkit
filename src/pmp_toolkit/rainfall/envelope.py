@@ -19,6 +19,8 @@ _POLICY = "least_concave_majorant_long_linear_12h_v1"
 
 
 class TwelveHourPolicy(StrEnum):
+    """Select how the 12-hour depth participates in the historical envelope."""
+
     OMIT = "omit"
     INTERPOLATE = "interpolate"
     EXTRAPOLATE = "extrapolate"
@@ -31,6 +33,8 @@ class EnvelopeInfeasible(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class EnvelopeResult:
+    """Retain input depth stages and the fitted duration envelope in millimetres."""
+
     case_reference: str
     eligibility_reference: str
     twelve_hour_policy: TwelveHourPolicy
@@ -43,6 +47,8 @@ class EnvelopeResult:
 
 @dataclass(frozen=True, slots=True)
 class AdoptedEnvelope:
+    """Record engineer-selected envelope depths and adoption provenance."""
+
     candidate: EnvelopeResult
     adoption_reference: str
     depths: tuple[DepthEstimate, ...]
@@ -51,6 +57,8 @@ class AdoptedEnvelope:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioEnvelope:
+    """Retain scenario depths in millimetres and any duration-crossing diagnostics."""
+
     historical: EnvelopeResult | AdoptedEnvelope
     scenario_reference: str
     depths_mm: tuple[tuple[int, float], ...]
@@ -152,11 +160,35 @@ def fit_duration_envelope(
     twelve_hour_reference: str | None = None,
     twelve_hour_depth_mm: float | None = None,
 ) -> EnvelopeResult:
-    """Fit one source-qualified catchment/zone/season case, never mix method zones.
+    """Fit a duration envelope for a single eligible catchment, zone and season.
 
-    The caller supplies eligible preliminary depths and retains the underlying
-    method results. The reference identifies the applicability decision; it is
-    not verified by this pure numerical function.
+    Parameters
+    ----------
+    gsdm : tuple of DepthEstimate
+        Short-duration preliminary GSDM depths in millimetres.
+    gtsmr : tuple of DepthEstimate
+        Longer-duration preliminary GTSMR depths in millimetres from one case.
+    case_reference : str
+        Identifier tying both sets of inputs to the same assessment case.
+    eligibility_reference : str
+        Evidence for the applicability of the method combination.
+    twelve_hour_policy : TwelveHourPolicy, optional
+        Explicit policy governing the optional 12-hour value.
+    twelve_hour_reference : str or None, optional
+        Source qualification required for a policy that includes a 12-hour value.
+    twelve_hour_depth_mm : float or None, optional
+        Independent 12-hour gross depth in millimetres, required by the provided policy.
+
+    Returns
+    -------
+    EnvelopeResult
+        Candidate envelope, original depth stages and diagnostics. Durations
+        are in seconds and candidate depths are in millimetres.
+
+    Notes
+    -----
+    This numerical fit uses caller-qualified inputs. Engineer adoption is
+    recorded separately.
     """
     _reference(case_reference, "case_reference")
     _reference(eligibility_reference, "eligibility_reference")
@@ -255,7 +287,30 @@ def review_gsam_envelope(
     eligibility_reference: str,
     curve_reference: str,
 ) -> EnvelopeResult:
-    """Check explicit GSAM guidebook section 2.5 curve read-offs before rounding."""
+    """Check explicit GSAM guidebook section 2.5 curve read-offs before rounding.
+
+    Parameters
+    ----------
+    gsdm : tuple[DepthEstimate, ...]
+        Short-duration GSDM estimates in millimetres.
+    gsam : tuple[DepthEstimate, ...]
+        Longer-duration GSAM estimates in millimetres.
+    curve_depths_mm : Mapping[int, float]
+        Engineer-read curve depths in millimetres keyed by duration in seconds.
+    area_km2 : float
+        Catchment area in square kilometres.
+    case_reference : str
+        Evidence tying both methods to the same assessment case.
+    eligibility_reference : str
+        Evidence for applying the GSAM envelope rules.
+    curve_reference : str
+        Locator for the reviewed envelope curve.
+
+    Returns
+    -------
+    EnvelopeResult
+        Checked envelope and diagnostics for the supplied read-offs.
+    """
     _reference(case_reference, "case_reference")
     _reference(eligibility_reference, "eligibility_reference")
     _reference(curve_reference, "curve_reference")
@@ -366,7 +421,22 @@ def review_envelope(candidate: EnvelopeResult, depths_mm: Mapping[int, float]) -
 def adopt_envelope(
     candidate: EnvelopeResult, depths_mm: Mapping[int, float], *, adoption_reference: str
 ) -> AdoptedEnvelope:
-    """Record explicit engineer-selected values only after hard constraints pass."""
+    """Record explicit engineer-selected values only after hard constraints pass.
+
+    Parameters
+    ----------
+    candidate : EnvelopeResult
+        Candidate envelope with preliminary depths and review diagnostics.
+    depths_mm : Mapping[int, float]
+        Explicit depths in millimetres keyed by duration in seconds.
+    adoption_reference : str
+        Record of the engineer's selection.
+
+    Returns
+    -------
+    AdoptedEnvelope
+        Explicitly adopted depths with the selection evidence.
+    """
     _reference(adoption_reference, "adoption_reference")
     selected = dict(_values(candidate, depths_mm))
     diagnostics = review_envelope(candidate, selected)
@@ -381,6 +451,22 @@ def check_scenario_envelope(
 ) -> ScenarioEnvelope:
     """Retain external climate-scenario depths unchanged and flag duration crossings.
 
+    Parameters
+    ----------
+    historical : EnvelopeResult | AdoptedEnvelope
+        Historical candidate or adopted envelope used for comparison.
+    depths_mm : Mapping[int, float]
+        Explicit depths in millimetres keyed by duration in seconds.
+    scenario_reference : str
+        Evidence for the externally adjusted scenario depths.
+
+    Returns
+    -------
+    ScenarioEnvelope
+        Supplied depths and diagnostics for the scenario.
+
+    Notes
+    -----
     No climate multipliers, reconciliation, or scenario adoption are implemented
     here; those require a qualified policy under #15.
     """

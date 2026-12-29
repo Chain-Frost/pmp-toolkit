@@ -56,7 +56,18 @@ def _coordinate(value: object) -> tuple[float, float]:
 
 
 def decode_template(value: object) -> SpatialTemplate:
-    """Read explicitly digitised local-metre closed contours; never generate an ellipse."""
+    """Decode digitised GSDM contour polygons.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    SpatialTemplate
+        Closed nested contours in local metres relative to the template anchor.
+    """
     fields = _object(value, {"schema", "coordinate_units", "anchor_evidence", "contours"})
     if fields["schema"] != TEMPLATE_SCHEMA_ID or fields["coordinate_units"] != "m":
         raise PackError("Incorrect template schema or coordinate units")
@@ -85,7 +96,19 @@ def decode_template(value: object) -> SpatialTemplate:
 
 
 def decode_parametric_template(value: object) -> SpatialTemplate:
-    """Read compact fitted parameters; preserve the trace-derived axes and nominal area."""
+    """Decode fitted GSDM ellipse parameters.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    SpatialTemplate
+        Nested contours preserving fitted axis proportions. Contours with a
+        nominal area are scaled to that area. Others retain their fitted axes.
+    """
     fields = _object(value, {"schema", "coordinate_units", "anchor_evidence", "contours"})
     if fields["schema"] != PARAMETRIC_SCHEMA_ID or fields["coordinate_units"] != "m":
         raise PackError("Incorrect parametric template schema or coordinate units")
@@ -130,6 +153,8 @@ def decode_parametric_template(value: object) -> SpatialTemplate:
 
 @dataclass(frozen=True, slots=True)
 class PrintedEllipseDepth:
+    """Retain the printed smooth and rough mean depths in millimetres for one contour."""
+
     ellipse_id: str
     smooth_mm: float
     rough_mm: float
@@ -137,6 +162,8 @@ class PrintedEllipseDepth:
 
 @dataclass(frozen=True, slots=True)
 class PrintedDuration:
+    """Group the printed contour depths for a duration in minutes."""
+
     duration_minutes: int
     rows: tuple[PrintedEllipseDepth, ...]
 
@@ -149,6 +176,7 @@ class Table2Catalog:
     resource: ResourceReference | None = None
 
     def select(self, duration_s: int) -> Table2Depths:
+        """Select a native duration in seconds and derive its runtime terrain components."""
         validate_duration(duration_s)
         for duration in self.durations:
             if duration.duration_minutes * 60 != duration_s:
@@ -167,7 +195,18 @@ class Table2Catalog:
 
 
 def decode_table2(value: object) -> Table2Catalog:
-    """Validate the full eight-category, two-terrain, native-duration table."""
+    """Decode native-duration GSDM Table 2 mean depths.
+
+    Parameters
+    ----------
+    value : object
+        Parsed JSON-compatible resource payload.
+
+    Returns
+    -------
+    Table2Catalog
+        Both printed terrain depths in mm for each of eight categories.
+    """
     fields = _object(value, {"schema", "durations"})
     if fields["schema"] != TABLE2_SCHEMA_ID:
         raise PackError("Incorrect Table 2 schema")
@@ -203,13 +242,26 @@ def decode_table2(value: object) -> Table2Catalog:
 
 @dataclass(frozen=True, slots=True)
 class LoadedSpatialResources:
+    """Bundle the verified storm contours, Table 2 catalogue and distribution status."""
+
     template: SpatialTemplate
     table2: Table2Catalog
     distribution: str
 
 
 def load_spatial_resources(registry: Registry) -> LoadedSpatialResources:
-    """Load exact pinned resources and verify membership against the template order."""
+    """Load pinned GSDM Figure 6 and Table 2 resources.
+
+    Parameters
+    ----------
+    registry : Registry
+        Selected registry containing the verified resource.
+
+    Returns
+    -------
+    LoadedSpatialResources
+        Verified template and depth catalogue with matching contour membership.
+    """
     if registry.metadata(TEMPLATE_RESOURCE_ID)["units"] != "m":
         raise PackError("Spatial template must declare metre coordinates")
     if registry.metadata(TABLE2_RESOURCE_ID)["units"] != "mm":

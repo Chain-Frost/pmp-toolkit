@@ -39,6 +39,8 @@ class StormCentre:
 
 @dataclass(frozen=True, slots=True)
 class PlacementResult:
+    """Retain a placement calculation or refusal, with subarea depth differences in mm."""
+
     request: StormCentre
     spatial: GsdmSpatialResult | None
     subareas: tuple[SubareaGrossDepth, ...]
@@ -47,6 +49,7 @@ class PlacementResult:
 
     @property
     def layer_file(self) -> str | None:
+        """Return the published GeoPackage filename for a successful placement."""
         if self.spatial is None:
             return None
         return f"placement-{sha256(self.request.identifier.encode()).hexdigest()}.gpkg"
@@ -59,6 +62,7 @@ class PlacementComparison:
     rows: tuple[PlacementResult, ...]
 
     def csv(self) -> str:
+        """Serialize the comparison rows with signed depth differences in millimetres."""
         headers = (
             "id",
             "reference",
@@ -135,7 +139,39 @@ def compare_placements(
     *,
     scaling: SpatialScaling = SpatialScaling(),
 ) -> PlacementComparison:
-    """Hold all non-placement inputs fixed. Angles follow Placement's clockwise convention."""
+    """Compare alternative GSDM placements against a reference.
+
+    Parameters
+    ----------
+    parent : ResolvedCatchment
+        Resolved catchment with its original polygon and CRS.
+    template : SpatialTemplate
+        Nested GSDM storm contours in local metres.
+    reference : StormCentre
+        Reference anchor with a unique identifier and explicit CRS.
+    candidates : tuple of StormCentre
+        Alternative anchors and clockwise rotations in degrees.
+    estimate : GsdmDepth
+        Bound non-screening estimate for the requested duration.
+    dda : LoadedDda
+        Verified depth-duration-area table used by the estimate.
+    table2 : Table2Depths
+        Initial ellipse mean depths in millimetres for the estimate duration.
+    children : tuple of (str, ResolvedCatchment)
+        Identified subarea polygons forming a complete parent partition.
+    scaling : SpatialScaling, optional
+        Evidenced normalisation target and climate factor, if supplied.
+
+    Returns
+    -------
+    PlacementComparison
+        Reference and candidate rows, including refused rows and signed subarea depth differences.
+
+    Notes
+    -----
+    Hold all other inputs fixed. Subarea differences are undefined when
+    the reference is refused.
+    """
     requests = (reference, *candidates)
     ids = [item.identifier for item in requests]
     if any(type(key) is not str or not key.strip() or key != key.strip() for key in ids) or len(set(ids)) != len(ids):

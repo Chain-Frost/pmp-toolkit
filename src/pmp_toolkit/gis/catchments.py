@@ -43,6 +43,8 @@ AreaMethod = Literal["equal_area_9473_segmentized_v1", "declared_screening", "de
 
 @dataclass(frozen=True, slots=True)
 class FileIdentity:
+    """File metadata used to detect changes during catchment processing."""
+
     name: str
     sha256: str
 
@@ -121,10 +123,12 @@ class ResolvedCatchment:
 
     @property
     def screening(self) -> bool:
+        """Whether the geometry represents a screening input."""
         return self.source_kind == "point_area"
 
     @property
     def footprint_area_km2(self) -> float | None:
+        """Area of the represented footprint in square kilometres."""
         return None if self.geometry is None else float(self.geometry.area) / 1_000_000
 
 
@@ -179,6 +183,7 @@ def offline_transformer(source: CRS, target: CRS) -> Transformer:
 
 
 def apply_transform(geometry: BaseGeometry, transformer: Transformer) -> BaseGeometry:
+    """Apply the coordinate operation to the supplied geometry."""
     if isinstance(geometry, Point):
         x, y = transformer.transform(float(geometry.x), float(geometry.y), errcheck=True)
         return Point(x, y)
@@ -435,7 +440,7 @@ def reproject_polygon_partition(
 
 
 def local_equal_area_crs(origin: Point, geographic_crs: str | CRS) -> CRS:
-    """A local metre-based LAEA frame on the supplied geographic datum."""
+    """Create a local metre-based LAEA frame on the supplied geographic datum."""
     source = validated_crs(geographic_crs)
     if not source.is_geographic:
         raise ValueError("local equal-area origin requires a geographic CRS")
@@ -508,6 +513,7 @@ def _footprint(request: PointAreaCatchment, lonlat: Point) -> Polygonal:
 
 
 def resolve_point_area(request: PointAreaCatchment) -> ResolvedCatchment:
+    """Construct a screening representation from a coordinate and supplied area."""
     source = validated_crs(request.crs)
     point = Point(request.x, request.y)
     _check_australian_domain(point, source)

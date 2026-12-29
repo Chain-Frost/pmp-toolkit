@@ -19,6 +19,8 @@ from pmp_toolkit.rainfall.climate import (
 
 @dataclass(frozen=True, slots=True)
 class MonthlyDepth:
+    """Retain the annual GSDM basis and monthly candidate depth in millimetres."""
+
     annual: HistoricalDepth
     season: Season
     area_km2: float
@@ -41,11 +43,39 @@ def gsdm_monthly_depth(
     factor_evidence: Evidence,
     development_only: bool = False,
 ) -> MonthlyDepth:
-    """Apply one explicit Figure 7 percentage to an annual GSDM gross depth.
+    """Apply a Figure 7 moisture percentage to annual GSDM gross rainfall.
 
-    Pending review, restrict all plotted months to the conservative winter
-    area cap. Northernmost latitude and eligibility refer to the whole
-    catchment, not just its centroid. No supplied figure values are bundled.
+    Parameters
+    ----------
+    annual : HistoricalDepth
+        Selected unscaled annual GSDM depth in millimetres for a duration
+        between 15 minutes and 6 hours inclusive.
+    month : int
+        Calendar month from April (4) through November (11).
+    area_km2 : float
+        Physical catchment area. Apply the conservative limit of 500 km².
+    northernmost_latitude_deg : float
+        Northernmost latitude of the entire catchment in decimal degrees,
+        strictly south of 30°S.
+    eligibility_reference : str
+        Reference to the reviewed catchment and duration eligibility.
+    moisture_percent : float
+        Explicit Figure 7 percentage in the interval (0, 100].
+    factor_evidence : Evidence
+        Source and review evidence for the supplied percentage.
+    development_only : bool, optional
+        Permit unreviewed inputs for development.
+
+    Returns
+    -------
+    MonthlyDepth
+        Annual depth multiplied by moisture_percent / 100, in millimetres,
+        with the eligibility and factor evidence retained.
+
+    References
+    ----------
+    Bureau of Meteorology, Generalised Short-Duration Method (June 2003),
+    section 7 and Figure 7.
     """
     require_instance(annual, HistoricalDepth, "annual historical depth")
     if annual.method is not Method.GSDM or annual.season.kind is not SeasonKind.ANNUAL:
@@ -82,6 +112,8 @@ def gsdm_monthly_depth(
 
 @dataclass(frozen=True, slots=True)
 class MonthlyFactor:
+    """Store one April–November Figure 7 moisture percentage in the interval (0, 100]."""
+
     month: int
     moisture_percent: float
 
@@ -96,6 +128,8 @@ class MonthlyFactor:
 
 @dataclass(frozen=True, slots=True)
 class MonthlyFactors:
+    """Hold all eight April–November Figure 7 factors and their common evidence."""
+
     rows: tuple[MonthlyFactor, ...]
     evidence: Evidence
 
@@ -115,6 +149,7 @@ class MonthlyFactors:
         eligibility_reference: str,
         development_only: bool = False,
     ) -> MonthlyDepth:
+        """Calculate a monthly GSDM candidate using the selected month’s Figure 7 factor."""
         require_positive_int(month, "month")
         if not 4 <= month <= 11:
             raise ValueError("Figure 7 only provides April through November")

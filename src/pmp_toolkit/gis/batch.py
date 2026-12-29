@@ -33,6 +33,8 @@ _ALL_FIELDS = {"id", "kind"}.union(*_FIELDS.values())
 
 @dataclass(frozen=True, slots=True)
 class BatchInput:
+    """Parsed batch row and its input identity."""
+
     identifier: str
     catchment: CatchmentInput
     manual_evidence_id: str | None = None
@@ -207,6 +209,7 @@ class FeatureSummary:
         self.writer.writeheader()
 
     def error(self, line: int, identifier: str, code: int, status: str, message: str) -> None:
+        """Write a classified failure for one input row."""
         self.writer.writerow(
             dict(
                 line=line,
@@ -218,6 +221,7 @@ class FeatureSummary:
         )
 
     def assessment(self, line: int, identifier: str, code: int, run: RuleAssessmentRun) -> None:
+        """Write the assessment summary for a single feature."""
         common: dict[str, object] = dict(
             line=line, feature_id=spreadsheet_text(identifier), exit_code=code, status="assessed"
         )

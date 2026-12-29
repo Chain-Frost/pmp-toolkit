@@ -54,15 +54,21 @@ class NotAdmitted(PackError):
 
 
 class Digest(TypedDict):
+    """Record a file byte count and SHA-256."""
+
     bytes: int
     sha256: str
 
 
 class Asset(Digest):
+    """Identify a named distribution archive and its digest."""
+
     name: str
 
 
 class Index(TypedDict):
+    """Bind a profile archive and manifest in a detached transport v2 index."""
+
     schema_version: int
     pack_version: str
     profile: str
@@ -71,6 +77,8 @@ class Index(TypedDict):
 
 
 class Source(TypedDict):
+    """Identify an original resource source and its notice."""
+
     notice: str
     publisher: str
     rightsholder: str
@@ -83,6 +91,8 @@ class Source(TypedDict):
 
 
 class Conversion(TypedDict):
+    """Record the procedure and operator responsible for resource preparation."""
+
     operator: str
     method: str
     tool: str
@@ -90,16 +100,22 @@ class Conversion(TypedDict):
 
 
 class Decision(TypedDict):
+    """Record the evidence for a resource disposition."""
+
     status: str
     reviewer: str
 
 
 class Rights(Decision):
+    """Record a source rights decision for the prepared resource."""
+
     basis: str
     date: str
 
 
 class Verification(Decision):
+    """Record the resource verification decision and bound evidence file."""
+
     evidence: str
     date: str
     tolerance: str
@@ -107,6 +123,8 @@ class Verification(Decision):
 
 
 class Resource(TypedDict):
+    """Bind a prepared resource to its schema, source and evidence."""
+
     id: str
     version: str
     schema: str
@@ -127,6 +145,8 @@ class Resource(TypedDict):
 
 
 class Manifest(TypedDict):
+    """Describe the complete contents and provenance of a transport v2 profile."""
+
     schema_version: int
     pack_version: str
     profile: str
@@ -158,6 +178,7 @@ def _finite_float(value: str) -> float:
 
 
 def read_json(data: bytes) -> object:
+    """Decode strict UTF-8 JSON with unique keys and finite numbers."""
     try:
         return json.loads(
             data.decode("utf-8"),
@@ -170,10 +191,12 @@ def read_json(data: bytes) -> object:
 
 
 def json_bytes(value: object) -> bytes:
+    """Encode a JSON value using the canonical pack serialization."""
     return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
 
 def read_limited(path: Path, limit: int) -> bytes:
+    """Read file bytes within the specified byte limit."""
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
@@ -210,6 +233,7 @@ def _validate(data: bytes, kind: Literal["index", "manifest"]) -> object:
 
 
 def asset_name(version: str, profile: str) -> str:
+    """Build the versioned archive filename for a profile."""
     return f"hydrology-datapack-{version}-{profile}.zip"
 
 
@@ -225,6 +249,23 @@ def _check_integer(value: int, context: str) -> None:
 
 
 def parse_index(data: bytes) -> Index:
+    """Validate a detached transport v2 index.
+
+    Parameters
+    ----------
+    data : bytes
+        Raw JSON index supplied through a trusted project reference.
+
+    Returns
+    -------
+    Index
+        Validated index with pinned archive name, byte count and digests.
+
+    Raises
+    ------
+    PackError
+        If the envelope, profile, archive size or generated asset name is invalid.
+    """
     index = cast(Index, _validate(data, "index"))
     _check_profile(index["profile"])
     _check_integer(index["schema_version"], "schema version")
@@ -237,6 +278,7 @@ def parse_index(data: bytes) -> Index:
 
 
 def check_paths(files: Mapping[str, Digest]) -> None:
+    """Reject nonportable paths and case-insensitive path conflicts."""
     known: dict[str, str] = {}
     folded_files = {path.casefold() for path in files}
     for name in files:
@@ -297,6 +339,28 @@ def _check_units(resource: Resource) -> None:
 
 
 def parse_manifest(data: bytes) -> Manifest:
+    """Validate a transport v2 profile manifest.
+
+    Parameters
+    ----------
+    data : bytes
+        Raw JSON manifest bytes from the staged or pinned profile.
+
+    Returns
+    -------
+    Manifest
+        Validated resource, file, source and verification bindings.
+
+    Raises
+    ------
+    PackError
+        If the schema, file allowlist, units or admission records fail validation.
+
+    Notes
+    -----
+    The manifest describes the profile. Use independent file verification to check
+    that its payload bytes match the recorded sizes and digests.
+    """
     manifest = cast(Manifest, _validate(data, "manifest"))
     _check_profile(manifest["profile"])
     _check_integer(manifest["schema_version"], "schema version")
@@ -372,6 +436,7 @@ def parse_manifest(data: bytes) -> Manifest:
 
 
 def require_regular(path: Path, *, directory: bool = False) -> None:
+    """Require a regular file or directory without links or Windows reparse points."""
     try:
         data = path.lstat()
     except FileNotFoundError as exc:
@@ -383,6 +448,7 @@ def require_regular(path: Path, *, directory: bool = False) -> None:
 
 
 def file_digest(path: Path) -> Digest:
+    """Return the size in bytes and SHA-256 of a regular file."""
     require_regular(path)
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -390,6 +456,27 @@ def file_digest(path: Path) -> Digest:
 
 
 def verify_stream(source: IO[bytes], expected: Digest, target: IO[bytes] | None = None) -> None:
+    """Verify a stream against its pinned size and digest.
+
+    Parameters
+    ----------
+    source : IO[bytes]
+        File data stream positioned at the beginning of the member.
+    expected : Digest
+        Pinned byte count and hexadecimal SHA-256.
+    target : IO[bytes] or None, optional
+        Destination to receive bytes as verification proceeds.
+
+    Raises
+    ------
+    PackError
+        If the byte count or digest differs.
+
+    Notes
+    -----
+    The destination can receive bytes before validation completes. Publish it only
+    after this call succeeds.
+    """
     digest = hashlib.sha256()
     remaining = expected["bytes"]
     while block := source.read(min(remaining + 1, 1024**2)):
@@ -414,6 +501,7 @@ class TrustedIndex:
     sha256: str
 
     def read(self) -> tuple[bytes, Index]:
+        """Check the trusted digest and return raw index bytes and the parsed index."""
         if re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None:
             raise PackError("Expected a lowercase SHA-256 digest for the trusted index")
         require_regular(self.path)

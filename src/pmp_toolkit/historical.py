@@ -73,15 +73,18 @@ class HistoricalDepth:
 
     @property
     def depth_mm(self) -> float:
+        """Transcribed rainfall depth expressed in millimetres."""
         return float(convert_exact(Fraction(self.depth), self.unit, "mm"))
 
     @property
     def half_step_mm(self) -> float:
+        """Half the printed depth increment in millimetres."""
         return float(convert_exact(Fraction(self.resolution) / 2, self.unit, "mm"))
 
     def within_half_step(self, value_mm: float) -> bool:
         # Convert each decimal endpoint to binary64 once. Subtracting rounded
         # floats instead can reject an exact boundary, e.g. 100.55 mm for 10.06 cm.
+        """Whether the difference falls within half the printed depth increment."""
         centre = convert_exact(Fraction(self.depth), self.unit, "mm")
         half = convert_exact(Fraction(self.resolution) / 2, self.unit, "mm")
         return float(centre - half) <= value_mm <= float(centre + half)
@@ -131,6 +134,8 @@ def read_history(document: str) -> tuple[HistoricalDepth, ...]:
 
 @dataclass(frozen=True, slots=True)
 class Comparison:
+    """Matching outcome for one transcribed historical depth."""
+
     source: HistoricalDepth
     status: Literal["matched", "incompatible", "ambiguous", "unmatched"]
     reason: str
@@ -145,6 +150,8 @@ class Comparison:
 
 @dataclass(frozen=True, slots=True)
 class ComparisonReport:
+    """Historical comparisons tied to the assessment and catchment evidence."""
+
     assessment_sha256: str
     catchment_id: str
     geometry_reference: str
@@ -219,7 +226,26 @@ def compare_history(
     geometry_reference: str,
     area_km2: float,
 ) -> ComparisonReport:
-    """Compare historical depths only. The caller verifies geometry identity and resolved area for polygon inputs."""
+    """Compare recorded rainfall depths against an assessment.
+
+    Parameters
+    ----------
+    result : AssessmentResult
+        Assessment containing the candidate cases.
+    rows : tuple of HistoricalDepth
+        Transcribed depths with their original precision and units.
+    catchment_id : str
+        Identifier used to match the historical catchment.
+    geometry_reference : str
+        Evidence establishing the catchment geometry.
+    area_km2 : float
+        Resolved area in square kilometres, verified by the caller for polygons.
+
+    Returns
+    -------
+    ComparisonReport
+        Match decisions and discrepancies, including ambiguous and unmatched rows.
+    """
     if not all(_label(v) and v for v in (catchment_id, geometry_reference)):
         raise ValueError("Supply the assessed catchment and geometry evidence")
     if type(area_km2) not in (int, float) or not math.isfinite(area_km2) or area_km2 < 0:

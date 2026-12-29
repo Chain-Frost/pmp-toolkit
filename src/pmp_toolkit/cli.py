@@ -338,7 +338,6 @@ def _assess(args: Arguments) -> int:
 
 def _assess_features(args: Arguments, path: Path) -> int:
     """Reuse a single national rule selection without merging independent polygons."""
-
     if not args.id_field:
         raise ValueError("--features-csv requires --id-field")
     if (

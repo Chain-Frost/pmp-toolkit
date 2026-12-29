@@ -72,20 +72,25 @@ class SubareaGrossDepth:
 
     @property
     def raw_depth_mm(self) -> float:
+        """Return raw subarea gross depth in millimetres before optional normalisation."""
         return self.raw_volume_mm_km2 / self.area_km2
 
     @property
     def normalised_volume_mm_km2(self) -> float:
+        """Return the spatially scaled volume in millimetre square kilometres."""
         return self.raw_volume_mm_km2 * self.normalisation_factor
 
     @property
     def normalised_depth_mm(self) -> float:
+        """Return the spatially scaled depth in millimetres."""
         return self.normalised_volume_mm_km2 / self.area_km2
 
     @property
     def gross_volume_mm_km2(self) -> float:
+        """Return the gross volume in millimetre square kilometres after climate scaling."""
         return self.normalised_volume_mm_km2 * self.climate_factor
 
     @property
     def gross_depth_mm(self) -> float:
+        """Return the final gross subarea depth in millimetres."""
         return self.gross_volume_mm_km2 / self.area_km2

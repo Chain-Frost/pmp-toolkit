@@ -28,12 +28,14 @@ from pmp_toolkit.workflow import CandidateOptions, FactorRoute, RuleAssessmentRu
 
 
 def assessment_status(run: RuleAssessmentRun, *, calculate: bool) -> int:
+    """Return zero for complete applicable cases or eight for an incomplete assessment."""
     applicable = [case for case in run.result.cases if case.applicability is Applicability.APPLICABLE]
     complete = not calculate or all(case.calculation is CalculationStatus.COMPUTED for case in applicable)
     return 0 if applicable and complete else 8
 
 
 def error_status(error: Exception) -> tuple[int, str]:
+    """Map an exception to its CLI exit code and batch status."""
     if isinstance(error, MissingResource):
         return 3, "missing"
     if isinstance(error, IncompatibleResource):
@@ -48,6 +50,7 @@ def error_status(error: Exception) -> tuple[int, str]:
 
 
 def error_record(status: str, error: Exception) -> dict[str, object]:
+    """Capture the error message and any available raster coverage evidence."""
     record: dict[str, object] = {"status": status, "message": str(error)}
     if isinstance(error, RasterCoverageError):
         record["coverage"] = {
@@ -85,6 +88,7 @@ class FeatureResult:
     error: dict[str, object] | None = None
 
     def record(self) -> dict[str, object]:
+        """Return the serialisable record for this feature."""
         row: dict[str, object] = {"line": self.line, "feature_id": self.feature_id, "exit_code": self.exit_code}
         if self.run is not None:
             row["run"] = report_json_record(asdict(self.run))
@@ -142,6 +146,7 @@ class FeatureTable:
 
     @property
     def rows(self) -> tuple[tuple[int, Mapping[str, str]], ...]:
+        """CSV row numbers paired with parsed parameter fields."""
         return self._rows
 
 
@@ -160,7 +165,20 @@ class AssessmentSession:
 
     @classmethod
     def open(cls, config: Path | str, *, allow_synthetic: bool = False) -> Self:
-        """Open a pinned version-1 JSON project using its local installed profiles."""
+        """Open a pinned version-1 JSON project using its local installed profiles.
+
+        Parameters
+        ----------
+        config : Path or str
+            Path to the project JSON identifying the installed data.
+        allow_synthetic : bool, optional
+            Permit synthetic profiles for testing. Defaults to False.
+
+        Returns
+        -------
+        AssessmentSession
+            Offline session that reuses prepared rules across assessments.
+        """
         return cls(read_project_config(Path(config)).open_registries(allow_synthetic=allow_synthetic))
 
     def __enter__(self) -> Self:
@@ -187,16 +205,47 @@ class AssessmentSession:
         input_evidence: str | None = None,
         base: Path = Path("."),
     ) -> RuleAssessmentRun:
-        """Return the rule decisions and assessment cases for one catchment.
+        """Assess one catchment using the prepared national rules.
 
-        Multiple selected features describe one combined catchment. Relative
-        vector paths resolve against base. Durations are whole seconds. Defaults
-        consider all methods, annual and winter seasons, and rule durations.
+        Parameters
+        ----------
+        path : Path or str
+            Catchment vector dataset. Selected features form one union.
+        layer : str, optional
+            Layer in a multi-layer dataset.
+        id_field : str, optional
+            Attribute used to match feature identifiers.
+        feature_ids : tuple of str, optional
+            Identifiers to select from the layer.
+        methods : tuple of Method, optional
+            Restrict the assessment to these methods. The default considers all methods.
+        seasons : tuple of Season, optional
+            Restrict the assessment to these seasonal cases. Defaults to annual and winter.
+        durations_s : tuple of int, optional
+            Storm durations in seconds. Omit to use the qualified durations.
+        area_evidence : str, optional
+            Evidence for the catchment area. Omit for eligibility checks only.
+        mean_elevation_m : float, optional
+            Mean catchment elevation in metres for GSDM.
+        eaf : float, optional
+            Dimensionless elevation adjustment factor in place of mean elevation.
+        smooth_fraction, rough_fraction : float, optional
+            GSDM terrain area fractions expressed on a zero-to-one scale.
+        input_evidence : str, optional
+            Evidence required for explicitly supplied GSDM inputs.
+        base : Path, optional
+            Base directory for relative catchment paths.
 
-        Supply area_evidence to request native calculation. For GSDM, supply
-        mean elevation in metres or a dimensionless EAF, plus terrain fractions
-        as required. User-supplied factors require input_evidence. With area
-        evidence omitted, the run contains only eligibility results.
+        Returns
+        -------
+        RuleAssessmentRun
+            Rule decisions, numerical traces and cases, including blocked cases.
+            Computed rainfall depths in millimetres require engineering review.
+
+        Raises
+        ------
+        ValueError
+            If both elevation and EAF are given or a manual factor lacks evidence.
         """
         request = AssessmentRequest(
             VectorCatchment(str(path), layer, id_field, feature_ids),
@@ -242,13 +291,38 @@ class AssessmentSession:
         durations_s: tuple[int, ...] | None = None,
         area_evidence: str | None = None,
     ) -> BatchResult:
-        """Return independent feature results in CSV order.
+        """Assess independent catchments in parameter table order.
 
-        The CSV feature_id values match text identifiers in id_field. Its
-        optional GSDM inputs use metres for elevation, dimensionless fractions
-        for terrain proportions and a dimensionless EAF. Missing features or
-        invalid row inputs can produce individual error records. The vector
-        source is verified again before the batch is returned.
+        Parameters
+        ----------
+        path : Path or str
+            Vector dataset containing the catchments.
+        parameters : Path, str or FeatureTable
+            CSV path or parsed rows with feature IDs and optional GSDM evidence.
+            Supply elevations in metres and terrain fractions and EAF as dimensionless values.
+        id_field : str
+            Vector attribute matching text identifiers in the CSV feature_id column.
+        layer : str, optional
+            Vector layer to read.
+        methods : tuple of Method, optional
+            Methods to consider for each row.
+        seasons : tuple of Season, optional
+            Seasonal cases to consider.
+        durations_s : tuple of int, optional
+            Storm durations in seconds.
+        area_evidence : str, optional
+            Evidence for area calculations. Omit for eligibility checks only.
+
+        Returns
+        -------
+        BatchResult
+            Ordered assessments and row errors after rechecking the vector source.
+            Bad factors and missing identifiers are reported against their rows.
+
+        Raises
+        ------
+        ValueError
+            If the vector ID field is empty.
         """
         if not id_field:
             raise ValueError("Feature batches require an ID field")

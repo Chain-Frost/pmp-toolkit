@@ -20,6 +20,8 @@ from pmp_toolkit.rainfall import temporal
 
 
 class DepthKind(StrEnum):
+    """Identify the upstream gross depth basis selected for storm generation."""
+
     HISTORICAL = "historical"
     SCENARIO = "scenario"
 
@@ -91,6 +93,8 @@ class StormRequest:
 
 @dataclass(frozen=True, slots=True)
 class StormRun:
+    """Retain the explicit storm request and its generated gross rainfall series."""
+
     request: StormRequest
     packs: tuple[PackReference, ...]
     toolkit_version: str

@@ -63,6 +63,20 @@ def _check_tuple(value: object) -> None:
 
 @dataclass(frozen=True, slots=True)
 class TemporalPattern:
+    """Represent a source temporal pattern as paired dimensionless axes.
+
+    Attributes
+    ----------
+    time_fractions : tuple of float
+        Strictly increasing elapsed duration fractions from zero to one.
+    cumulative_fractions : tuple of float
+        Nondecreasing rainfall depth fractions from zero to one.
+    standard_area_km2 : float or None
+        Source standard area in square kilometres where applicable.
+    source_duration_seconds : int or None
+        Source duration in seconds where specified.
+    """
+
     pattern_id: str
     kind: str
     standard_area_km2: float | None
@@ -95,7 +109,23 @@ class TemporalPattern:
             raise ValueError("Cumulative rainfall must not decrease")
 
     def cumulative_at(self, time_fraction: float) -> float:
-        """Piecewise-linear cumulative interpolation; no extrapolation."""
+        """Interpolate cumulative rainfall fraction at an elapsed duration fraction.
+
+        Parameters
+        ----------
+        time_fraction : float
+            Dimensionless elapsed fraction in the closed interval [0, 1].
+
+        Returns
+        -------
+        float
+            Piecewise-linear cumulative fraction in the closed interval [0, 1].
+
+        Raises
+        ------
+        ValueError
+            If the fraction is nonfinite or outside the source domain.
+        """
         t = _number(time_fraction)
         if not 0 <= t <= 1:
             raise ValueError("Time fraction must lie in [0, 1]")
@@ -109,6 +139,8 @@ class TemporalPattern:
 
 @dataclass(frozen=True, slots=True)
 class PatternGroup:
+    """Collect source patterns for one declared duration and season."""
+
     season: SeasonKind | None
     duration_seconds: int | None
     standard_areas_km2: tuple[float, ...]
@@ -117,6 +149,8 @@ class PatternGroup:
 
 @dataclass(frozen=True, slots=True)
 class PatternCatalog:
+    """Hold supported pattern groups for one method and zone."""
+
     method: Method
     zone: str | None
     groups: tuple[PatternGroup, ...]
@@ -213,6 +247,8 @@ class PatternCatalog:
 
 @dataclass(frozen=True, slots=True)
 class SelectedPattern:
+    """Retain the selected pattern, event duration in seconds and catchment area in square kilometres."""
+
     method: Method
     zone: str | None
     season: SeasonKind | None
@@ -224,6 +260,8 @@ class SelectedPattern:
 
 @dataclass(frozen=True, slots=True)
 class RainfallInterval:
+    """Record rainfall fraction, increment and cumulative depth on a clock in seconds."""
+
     start_seconds: int
     end_seconds: int
     fraction: float
@@ -240,6 +278,8 @@ def _increment(depth: float, fraction: float) -> float:
 
 @dataclass(frozen=True, slots=True)
 class RainfallSeries:
+    """Hold contiguous gross rainfall intervals that close to the selected depth in millimetres."""
+
     selection: SelectedPattern
     gross_depth_mm: float
     intervals: tuple[RainfallInterval, ...]
@@ -329,7 +369,26 @@ def decode_temporal(value: object) -> PatternCatalog:
 
 
 def gsam_standard_area(catchment_area_km2: float, standard_area_km2: float | None = None) -> float:
-    """Apply GSAM Table 4.1, assigning exact midpoint ties to the higher standard area."""
+    """Select the nearest GSAM standard area from Table 4.1.
+
+    Parameters
+    ----------
+    catchment_area_km2 : float
+        Catchment area in square kilometres, from 1 to 40,000 inclusive.
+    standard_area_km2 : float or None, optional
+        Explicit standard area in square kilometres, when supplied for verification.
+
+    Returns
+    -------
+    float
+        Standard area in square kilometres. The larger value wins an exact midpoint tie.
+
+    Raises
+    ------
+    ValueError
+        If the catchment falls outside the GSAM area domain or the supplied
+        standard area disagrees with the Table 4.1 selection.
+    """
     area = _number(catchment_area_km2)
     if not 1 <= area <= 40_000:
         raise ValueError("Outside the GSAM area domain")
@@ -349,10 +408,35 @@ def select_pattern(
     standard_area_km2: float | None = None,
     resource: ResourceReference | None = None,
 ) -> SelectedPattern:
-    """Select the nearest declared standard area, then an exact pattern identity.
+    """Select an exact temporal pattern for the method and event.
 
+    Parameters
+    ----------
+    catalog : PatternCatalog
+        Prepared temporal patterns for the applicable method.
+    duration_seconds : int
+        Storm duration in seconds.
+    catchment_area_km2 : float
+        Catchment area in square kilometres for pattern selection.
+    pattern_id : str
+        Required pattern identifier within the area and duration group.
+    season : SeasonKind, optional
+        Seasonal filter for methods with seasonal patterns.
+    standard_area_km2 : float, optional
+        Standard area in square kilometres for GTSMR or GSAM. Omit for GSDM.
+    resource : ResourceReference, optional
+        Source record to attach to the selection.
+
+    Returns
+    -------
+    SelectedPattern
+        Selected pattern, standard area where applicable and available provenance.
+
+    Notes
+    -----
     Geographic method applicability and adopted depth are the caller's responsibility.
-    GTSMR exact midpoint ties require explicit selection. GSAM follows Table 4.1.
+    GSDM uses no standard area. GTSMR midpoint ties require an explicit choice.
+    GSAM uses the larger standard area at a midpoint under Table 4.1.
     """
     duration = _seconds(duration_seconds)
     area = _number(catchment_area_km2)
@@ -402,7 +486,30 @@ def load_pattern(
     season: SeasonKind | None = None,
     standard_area_km2: float | None = None,
 ) -> SelectedPattern:
-    """Select a pattern from a verified installed profile, retaining its reference."""
+    """Select a pattern from a verified installed profile, retaining its reference.
+
+    Parameters
+    ----------
+    registry : Registry
+        Installed profile supplying the pattern catalogue.
+    resource_id : str
+        Identifier of the prepared temporal patterns.
+    duration_seconds : int
+        Storm duration in seconds.
+    catchment_area_km2 : float
+        Catchment area in square kilometres for pattern selection.
+    pattern_id : str
+        Required pattern identifier within the area and duration group.
+    season : SeasonKind, optional
+        Seasonal filter for methods with seasonal patterns.
+    standard_area_km2 : float, optional
+        Standard area in square kilometres for GTSMR or GSAM. Omit for GSDM.
+
+    Returns
+    -------
+    SelectedPattern
+        Selected pattern, standard area where applicable and available provenance.
+    """
     if resource_id not in RESOURCE_IDS:
         raise IncompatibleResource(f"Unsupported temporal resource: {resource_id}")
     # The complete 1.2.0 profile uses different labels for GSAM and GSDM/GTSMR.
@@ -423,10 +530,28 @@ def load_pattern(
 
 
 def rainfall_series(selection: SelectedPattern, gross_depth_mm: float, timestep_seconds: int) -> RainfallSeries:
-    """Distribute an already chosen gross depth, preserving duration and cumulative shape.
+    """Distribute an already selected gross depth in time.
 
-    A nondividing timestep produces a shorter final interval. No climate rate,
-    loss, area reduction or pattern transformation is applied here.
+    Parameters
+    ----------
+    selection : SelectedPattern
+        Source pattern and positive event duration in seconds.
+    gross_depth_mm : float
+        Finite nonnegative gross rainfall depth in millimetres.
+    timestep_seconds : int
+        Positive interval length in whole seconds.
+
+    Returns
+    -------
+    RainfallSeries
+        Contiguous increments and cumulative depths in millimetres. The
+        final interval is shorter when the timestep does not divide the duration.
+
+    Notes
+    -----
+    Each increment is the gross depth multiplied by the difference between
+    cumulative fractions at its two time boundaries. The calculation uses the
+    supplied gross depth unchanged and retains zero-rainfall intervals.
     """
     depth = _number(gross_depth_mm)
     if depth < 0:

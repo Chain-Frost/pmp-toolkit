@@ -89,6 +89,8 @@ RULE_SCHEMA = "bom.pmp.applicability-rules-v1"
 
 @dataclass(frozen=True, slots=True)
 class AustralianRules:
+    """Qualified Australian regional rules and associated evidence."""
+
     rules: tuple[ZoneRule, ...]
     resources: tuple[ResourceReference, ...]
     qualification_reference: str
@@ -307,6 +309,34 @@ def assess_wa_transition(
 ) -> RuleAssessmentRun:
     """Assess WA alternatives separately, preserving exact profile and rule identities.
 
+    Parameters
+    ----------
+    request : AssessmentRequest
+        Catchment, methods, seasons and durations to assess.
+    tropical_registries : RegistrySet
+        Installed profiles for Coastal GTSMR.
+    gsam_registries : RegistrySet, optional
+        Separate profiles for the Inland GSAM alternative.
+    qualification_bytes : bytes, optional
+        Reviewed tropical rule qualification.
+    expected_sha256 : str, optional
+        Expected digest of the tropical rule qualification.
+    gsam_qualification_bytes : bytes, optional
+        Independent WA Inland applicability record.
+    gsam_expected_sha256 : str, optional
+        Expected digest of the WA Inland record.
+    default_options : CandidateOptions, optional
+        Calculation settings for applicable cases.
+    base : Path
+        Base directory for relative vector paths.
+
+    Returns
+    -------
+    RuleAssessmentRun
+        Separate alternatives with blocked cases and supporting evidence retained.
+
+    Notes
+    -----
     The optional GSAM sidecar must be independently reviewed for the native WA
     transition feature and explicitly supply duration/area domains. Its digest
     pins that review; a replay evidence string alone does not qualify GSAM.

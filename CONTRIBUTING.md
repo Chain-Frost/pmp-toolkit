@@ -41,3 +41,21 @@ Toolkit quality checks, distributions and calculations do not require the submod
 ## Reference resource changes
 
 Use the [prepared resource specification](docs/DATA_RESOURCES.md), [attribution requirements](docs/DATA_NOTICES.md) and [datapack work package #28](https://github.com/Chain-Frost/pmp-toolkit/issues/28). Canonical resource preparation and verification belong to the separate Datapack project. Do not manually edit or maintain duplicate library copies of admitted datasets; changes require source-backed provenance, explicit data version and independent verification. Original source formats and conversion tools must not be runtime dependencies. Keep all unadmitted material out of public Git, CI, distribution archives and release assets.
+
+## Python docstrings
+
+Use NumPy-style docstrings for public APIs and scientific calculations. Start
+with a short summary. Describe inputs under `Parameters`, outputs under
+`Returns` and actionable failures under `Raises`. State units, permitted ranges,
+array order and missing-data behaviour where relevant. Keep straightforward
+helpers and record types brief.
+
+Use `Notes` for assumptions, interpolation, rounding and applicability limits.
+Identify the manual edition and section or equation under `References` where
+available. Distinguish raw, adjusted, preliminary and adopted rainfall. Keep
+unresolved discrepancies visible. Use small offline `Examples` with synthetic
+inputs or reviewed public controls.
+
+Ruff checks public docstring presence and NumPy formatting in the package.
+Reviewers check scientific meaning, units and references. Run examples with
+`python -m pytest --doctest-modules src/pmp_toolkit` in the development environment.

@@ -344,6 +344,34 @@ def assess_with_rules(
 ) -> RuleAssessmentRun:
     """Evaluate all caller-qualified rules; calculate only explicitly configured applicable cases.
 
+    Parameters
+    ----------
+    request : AssessmentRequest
+        Catchment, filters, durations in seconds and overrides.
+    registries : RegistrySet
+        Installed resources referenced by the rules.
+    rules : tuple of ZoneRule
+        Caller-qualified spatial and temporal domains.
+    qualification_reference : str
+        Evidence supporting the rule set.
+    case_options : mapping, optional
+        Calculation inputs keyed by method, season and zone.
+    absent_zone_availability : mapping, optional
+        Resource status for missing method and season pairs.
+    base : Path, optional
+        Base directory for relative vector paths.
+    automatic_gsdm_limit : bool, optional
+        Apply the automatic GSDM duration limit when enabled.
+    vector_batch : VectorBatch, optional
+        Prepared source for repeated feature selections.
+
+    Returns
+    -------
+    RuleAssessmentRun
+        Decisions and calculation traces for the requested cases.
+
+    Notes
+    -----
     None method/season selections discover dimensions from these rules only. None
     durations select the exact qualified axes for each zone. No national mapping,
     duration interpolation, automatic factor assignment or adoption is inferred.
@@ -455,6 +483,54 @@ def assess_polygon(
 ) -> RuleAssessmentRun:
     """Assess a real polygon using installed rules and native factor extraction.
 
+    Parameters
+    ----------
+    path : Path or str
+        Catchment vector dataset. Selected features form one union.
+    registries : RegistrySet
+        Installed profiles for national rules and factor extraction.
+    layer : str, optional
+        Layer in a multi-layer dataset.
+    id_field : str, optional
+        Attribute used to match feature identifiers.
+    feature_ids : tuple of str, optional
+        Identifiers to select from the layer.
+    methods : tuple of Method, optional
+        Restrict the assessment to these methods.
+    seasons : tuple of Season, optional
+        Restrict the assessment to these seasonal cases.
+    durations_s : tuple of int, optional
+        Storm durations in seconds. Omit to use the qualified durations.
+    area_evidence : str, optional
+        Evidence for the catchment area. Omit for eligibility checks only.
+    mean_elevation_m : float, optional
+        Mean catchment elevation in metres for GSDM.
+    eaf : float, optional
+        Dimensionless elevation adjustment factor in place of mean elevation.
+    smooth_fraction, rough_fraction : float, optional
+        GSDM terrain area fractions expressed on a zero-to-one scale.
+    input_evidence : str, optional
+        Evidence required for explicitly supplied GSDM inputs.
+    qualification_bytes : bytes, optional
+        Reviewed qualification record for the rules.
+    expected_sha256 : str, optional
+        Expected digest of the supplied qualification record.
+    base : Path, optional
+        Base directory for relative catchment paths.
+
+    Returns
+    -------
+    RuleAssessmentRun
+        Rule decisions, numerical traces and cases, including blocked cases.
+        Computed rainfall depths in millimetres require engineering review.
+
+    Raises
+    ------
+    ValueError
+        If both elevation and EAF are given or a manual factor lacks evidence.
+
+    Notes
+    -----
     With no area evidence, evaluate eligibility only. Otherwise calculate the
     applicable cases using the native route. GSDM inputs are explicitly supplied
     and method-scoped; missing factors remain blocked cases rather than defaults.

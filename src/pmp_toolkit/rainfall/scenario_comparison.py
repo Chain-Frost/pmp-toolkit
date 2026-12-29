@@ -19,6 +19,8 @@ from pmp_toolkit.rainfall.climate import (
 
 @dataclass(frozen=True, slots=True)
 class ScenarioSelection:
+    """Specify one scenario, projection period, warming choice and rainfall rate choice."""
+
     scenario_id: str
     ssp: str
     horizon: Period
@@ -45,6 +47,7 @@ class ScenarioInput:
     rate_choice: str
 
     def resolve(self) -> ScenarioSelection:
+        """Validate the text fields and return a typed scenario selection."""
         return ScenarioSelection(
             self.scenario_id,
             self.ssp,
@@ -56,6 +59,8 @@ class ScenarioInput:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioChange:
+    """Record the absolute and relative gross depth changes."""
+
     scenario: ScenarioDepth
     historical_depth_mm: float
     change_mm: float
@@ -64,6 +69,8 @@ class ScenarioChange:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioComparisonRow:
+    """Retain one scenario selection and its result or refusal."""
+
     selection: ScenarioSelection | ScenarioInput
     depths: tuple[ScenarioChange, ...]
     crossings: tuple[tuple[int, int], ...]
@@ -72,6 +79,8 @@ class ScenarioComparisonRow:
 
 @dataclass(frozen=True, slots=True)
 class ScenarioComparison:
+    """Retain the common historical case and independently evaluated scenario rows."""
+
     assessment: AssessmentResult
     case_id: str
     stage: DepthStage
@@ -113,7 +122,42 @@ def compare_assessment_scenarios(
     development_only: bool = False,
     approximation_evidence: Evidence | None = None,
 ) -> ScenarioComparison:
-    """Replay each selection independently. Refused selections retain their reason."""
+    """Replay each selection independently. Refused selections retain their reason.
+
+    Parameters
+    ----------
+    assessment : AssessmentResult
+        Original historical assessment to retain unchanged.
+    case_id : str
+        Identifier of the method case to project.
+    stage : DepthStage
+        Historical rainfall stage to which the change applies.
+    baseline : Period
+        Reference period for historical rainfall.
+    evidence : Evidence
+        Source and justification for the baseline selection.
+    projections : ProjectionTable
+        Temperature projections for the selected periods.
+    rates : RateTable
+        Duration-dependent rainfall change rates.
+    selections : tuple[ScenarioSelection | ScenarioInput, ...]
+        Ordered scenarios to evaluate independently.
+    baseline_offset_c : float
+        Temperature offset in degrees Celsius for the historical baseline.
+    offset_evidence : Evidence, optional
+        Source for the baseline temperature offset.
+    durations_s : tuple[int, ...], optional
+        Durations in seconds to project from the case.
+    development_only : bool
+        Allow development calculations on unreviewed cases.
+    approximation_evidence : Evidence, optional
+        Justification for the rate approximation when applicable.
+
+    Returns
+    -------
+    ScenarioComparison
+        Projection outcomes and any refusal reasons in selection order.
+    """
     require_instance(assessment, AssessmentResult, "historical assessment")
     require_text(case_id, "historical case ID")
     require_instance(stage, DepthStage, "historical depth stage")

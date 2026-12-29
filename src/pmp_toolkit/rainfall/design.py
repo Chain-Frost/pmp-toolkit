@@ -100,11 +100,45 @@ def generate_design_storm(
     required_durations_seconds: tuple[int, ...] = (),
     basis_reference: str | None = None,
 ) -> DesignStorm:
-    """Generate a storm using independently established depths and eligibility.
+    """Generate a burst or complete storm from independently selected gross rainfall.
 
-    Complete modes require evidence for the chosen duration and catchment basis.
-    Automatic GSAM includes all standard longer windows contained in the record.
-    No extrapolation, loss adjustment or rescaling is performed.
+    Parameters
+    ----------
+    request : StormRequest
+        Burst depth in millimetres, area in square kilometres, duration and
+        timestep in seconds, and the exact temporal pattern selection.
+    registries : RegistrySet
+        Installed temporal-pattern registries.
+    event_id : str
+        Identifier for the selected gross event.
+    mode : {"burst_only", "complete_storm", "custom_preburst"}, optional
+        Burst only, installed GSAM antecedent rainfall, or supplied antecedent rainfall.
+    subareas : tuple of SubareaGrossDepth or None, optional
+        Physical partition and selected subarea depths for nonuniform rainfall.
+    preburst_registries : RegistrySet or None, optional
+        Installed antecedent rainfall registries for automatic GSAM.
+    spatial_basis : {"uniform", "burst"} or None, optional
+        Spatial distribution for automatic GSAM antecedent rainfall.
+    custom_preburst : GrossStorm or None, optional
+        Independently supplied antecedent gross rainfall for the custom mode.
+    dry_gap_seconds : int, optional
+        Nonnegative whole seconds inserted before the burst in the custom mode.
+    limits : tuple of ParentGrossTarget, optional
+        Independent areal PMP limits for duration checks of complete events.
+    required_durations_seconds : tuple of int, optional
+        Additional longer duration windows to check in seconds.
+    basis_reference : str or None, optional
+        Evidence for the common duration and catchment basis of complete events.
+
+    Returns
+    -------
+    DesignStorm
+        Result retaining the original burst and any complete-storm checks.
+
+    Notes
+    -----
+    Automatic GSAM includes standard longer windows contained in the record.
+    All calculations preserve the supplied gross depths and time intervals.
     """
     require_tuple(limits)
     require_tuple(required_durations_seconds)

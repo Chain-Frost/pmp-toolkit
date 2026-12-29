@@ -88,7 +88,30 @@ def convert_exact(value: Fraction, source: str, target: str) -> Fraction:
 
 
 def convert_value(value: float, source: str, target: str) -> float:
-    """Explicitly convert a finite magnitude, rejecting overflow and underflow."""
+    """Convert a finite magnitude between compatible declared units.
+
+    Parameters
+    ----------
+    value : float
+        Magnitude in the source unit.
+    source, target : str
+        Supported input and output unit labels.
+
+    Returns
+    -------
+    float
+        Magnitude in the target unit.
+
+    Raises
+    ------
+    ValueError
+        If a unit is unknown or the supplied magnitude is nonfinite.
+
+    Examples
+    --------
+    >>> convert_value(250.0, "ha", "km2")
+    2.5
+    """
     require_number(value, "quantity")
     _unit(source)
     _unit(target)
@@ -127,6 +150,7 @@ class Quantity:
         return result
 
     def matches_unit(self, unit: str) -> bool:
+        """Check for equivalent unit labels without rescaling the magnitude."""
         return unit in _UNITS and engineering_units.Quantity(self.value, self.unit).matches_unit(unit)
 
     def value_in(self, unit: str) -> float | None:

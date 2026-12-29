@@ -13,6 +13,8 @@ DISTANCE_POLICY = "albers-nearest-adjacent-lines-whole-catchment-bounds-v1"
 
 
 class ZoneRole(StrEnum):
+    """Method region represented by a qualified feature."""
+
     COASTAL = "gtsmr-coastal"
     INLAND = "gtsmr-inland"
     SWWA = "swwa-winter"
@@ -26,6 +28,8 @@ class ZoneRole(StrEnum):
 
 
 class DurationBand(StrEnum):
+    """GSDM duration domain assigned to a mapped face."""
+
     THREE = "three"
     INTERMEDIATE = "intermediate"
     SIX = "six"
@@ -33,6 +37,8 @@ class DurationBand(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class FeatureBinding:
+    """Expected feature identifier, label and area for a qualified map."""
+
     fid: int
     label: str
     area: int | float
@@ -41,6 +47,8 @@ class FeatureBinding:
 
 @dataclass(frozen=True, slots=True)
 class FaceControl:
+    """Geographic control point and expected GSDM duration band."""
+
     longitude: float
     latitude: float
     band: DurationBand
@@ -48,6 +56,8 @@ class FaceControl:
 
 @dataclass(frozen=True, slots=True)
 class ExternalDomain:
+    """Explicit seasonal duration limits in seconds for a regional role."""
+
     role: ZoneRole
     season: Season
     durations_s: tuple[int, ...]
@@ -58,6 +68,8 @@ class ExternalDomain:
 
 @dataclass(frozen=True, slots=True)
 class Qualification:
+    """Evidence binding rule domains to the reviewed spatial resources."""
+
     reference: str
     manifest_sha256: str | None
     geopackage_sha256: str

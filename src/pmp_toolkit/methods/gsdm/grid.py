@@ -140,7 +140,26 @@ def _require_cell_closure(actual: NDArray[np.float64], expected: NDArray[np.floa
 
 
 def grid_rainfall(result: GsdmSpatialResult, spec: GridSpec) -> GriddedRainfall:
-    """Integrate the canonical ring geometries over the requested grid, not pixel centres."""
+    """Integrate GSDM ring rainfall over a north-up grid.
+
+    Parameters
+    ----------
+    result : GsdmSpatialResult
+        Canonical parent spatial depth and ring geometries.
+    spec : GridSpec
+        Explicit alignment, extent and resolution in grid CRS axis units.
+
+    Returns
+    -------
+    GriddedRainfall
+        Float64 area, volume and depth arrays with the northernmost row first.
+
+    Notes
+    -----
+    Calculate cell intersections with the canonical ring polygons and
+    verify area and volume closure. Outside-catchment cells have NaN
+    depths and zero covered area and volume.
+    """
     crs = validated_crs(result.output.crs_wkt if spec.crs is None else spec.crs)
     frame = validated_crs(result.fit.frame_crs_wkt)
     parent = result.fit.catchment_polygon

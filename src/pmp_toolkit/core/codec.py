@@ -285,6 +285,7 @@ def request_to_json(request: AssessmentRequest) -> str:
 
 
 def request_from_json(document: str) -> AssessmentRequest:
+    """Decode a JSON assessment request and validate its typed inputs."""
     return _request(_payload(document, "assessment_request"))
 
 
@@ -306,4 +307,5 @@ def result_to_json(result: AssessmentResult) -> str:
 
 
 def result_from_json(document: str) -> AssessmentResult:
+    """Reconstruct an assessment result from its JSON representation."""
     return _result(_payload(document, "assessment_result"))

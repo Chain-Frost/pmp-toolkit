@@ -40,6 +40,7 @@ def polygon_path(polygon: Polygon | MultiPolygon) -> PlotPath:
 
 
 def diagnostic_figure() -> Figure:
+    """Create a Matplotlib figure for spatial diagnostics."""
     try:
         from matplotlib.figure import Figure
     except ImportError as error:
@@ -48,6 +49,7 @@ def diagnostic_figure() -> Figure:
 
 
 def map_axes_identity(axes: Axes, crs: CRS, title: str) -> None:
+    """Label the map axes with their coordinate system and title."""
     from matplotlib.ticker import MaxNLocator
 
     axes.set_title(title)

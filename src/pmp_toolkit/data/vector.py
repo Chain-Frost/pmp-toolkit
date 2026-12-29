@@ -16,6 +16,8 @@ Attribute = str | int | float | bool
 
 @dataclass(frozen=True, slots=True)
 class VectorFeature:
+    """Geometry and properties of a prepared vector feature."""
+
     fid: int
     wkb: bytes
     attributes: tuple[Attribute, ...]
@@ -23,6 +25,8 @@ class VectorFeature:
 
 @dataclass(frozen=True, slots=True)
 class VectorLayer:
+    """Decoded features and coordinate reference information for a vector layer."""
+
     resource: ResourceReference
     layer: str
     crs: str

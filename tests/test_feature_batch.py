@@ -31,10 +31,17 @@ from tests.bom_fixtures import (
 from tests.native_fixtures import NOTCH_WKT
 
 
-def test_independent_features_csv(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.fixture(scope="module")
+def native_config(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Share read-only inputs. Keep output and overwrite tests in private directories."""
+    config, _ = native_project(tmp_path_factory.mktemp("batch-input"))
+    return config
+
+
+def test_independent_features_csv(native_config: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from pmp_toolkit.gis import bom_rules, vector
 
-    config, _ = native_project(tmp_path)
+    config = native_config
     gpkg = tmp_path / "sites.gpkg"
     write(
         gpkg,
@@ -197,8 +204,8 @@ def test_features_csv_rejects_conflicting_options(capsys: pytest.CaptureFixture[
     assert error.value.code == 2
 
 
-def test_example_feature_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    config, _ = native_project(tmp_path)
+def test_example_feature_summary(native_config: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config = native_config
     examples = Path(__file__).resolve().parents[1] / "examples"
     summary = tmp_path / "summary.csv"
     args = [
@@ -266,12 +273,14 @@ def test_example_feature_summary(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert len(valid) == 2 and all(r["adjusted_mm"] for r in valid)
 
 
-def test_session_reuse_and_batch_equivalence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_session_reuse_and_batch_equivalence(
+    native_config: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     from pmp_toolkit import AssessmentSession
     from pmp_toolkit.gis import bom_rules
     from pmp_toolkit.reporting import write_assessment
 
-    config, _ = native_project(tmp_path)
+    config = native_config
     examples = Path(__file__).resolve().parents[1] / "examples"
     source = examples / "catchments.geojson"
     with AssessmentSession.open(config, allow_synthetic=True) as session:

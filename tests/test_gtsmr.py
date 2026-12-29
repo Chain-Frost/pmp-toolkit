@@ -179,3 +179,18 @@ def test_invalid_curve_and_duration_requests() -> None:
     for durations in ((), (86400, 86400), (43200,)):
         with pytest.raises(ValueError):
             calculate_preliminary(table(), 1, factors(), durations_s=durations)
+
+
+@pytest.mark.parametrize("interpolation", list(AreaInterpolation))
+def test_neighbouring_area_limits(interpolation: AreaInterpolation) -> None:
+    from math import inf, nextafter
+
+    data = table(interpolation=interpolation)
+    for edge, inside, outside, depth in ((1.0, inf, -inf, 200), (100.0, -inf, inf, 100)):
+        with pytest.raises(ValueError):
+            lookup_raw(data, nextafter(edge, outside), 86400)
+        if interpolation is AreaInterpolation.EXACT_ONLY:
+            with pytest.raises(ValueError, match="No admitted area interpolation"):
+                lookup_raw(data, nextafter(edge, inside), 86400)
+            continue
+        assert lookup_raw(data, nextafter(edge, inside), 86400).depth_mm == pytest.approx(depth, abs=1e-10)

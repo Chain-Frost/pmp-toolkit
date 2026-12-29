@@ -59,3 +59,16 @@ inputs or reviewed public controls.
 Ruff checks public docstring presence and NumPy formatting in the package.
 Reviewers check scientific meaning, units and references. Run examples with
 `python -m pytest --doctest-modules src/pmp_toolkit` in the development environment.
+
+## Test coverage
+
+Run `python -m coverage run --branch --source=src/pmp_toolkit -m pytest` in the development environment,
+then `python -m coverage report -m`. CI instruments the existing pytest run once.
+The job summary shows missing statements and branches. Download `pytest-coverage`
+for HTML and XML. Separate interpreters, including clean wheel probes, are outside this measurement.
+
+Review new untested branches against the most recent successful main run. Prioritise
+numerical boundaries, refusal paths and independent expected values. Start with advisory
+targets of 90% statements and 80% branches overall, 95% and 90% for scientific kernels.
+Establish a stable Windows baseline before enforcing a floor. Preserve independent
+engineering evidence and never change tolerances to improve a coverage score.

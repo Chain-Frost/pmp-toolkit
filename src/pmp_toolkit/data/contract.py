@@ -17,7 +17,7 @@ from typing import IO, Literal, NotRequired, TypedDict, cast
 from jsonschema import Draft202012Validator, ValidationError, exceptions
 from packaging.version import InvalidVersion, Version
 
-# Preparation uses the repository schema tree. Both installed packages bundle the two envelope schemas.
+# Preparation uses the repository schema tree. Toolkit bundles the two envelope schemas.
 _MODULE_ROOT = Path(__file__).resolve().parent
 SCHEMAS = (_MODULE_ROOT.parent if __package__ == "tools" else _MODULE_ROOT) / "schemas"
 # Leave headroom below the hosted limit and Python's ZIP64 threshold.

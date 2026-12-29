@@ -141,10 +141,9 @@ separate gates. No tag, public release or publishing is authorised here.
 
 ### Updating the bundled validator
 
-The canonical validator is `tools/contract.py` in Hydrology Datapack. It is
-also packaged as `hydrology_datapack_core.contract`. Toolkit bundles the same
-source and the two envelope schemas so that existing offline installations
-need no additional package or data download. Make changes upstream first.
+The canonical validator is `tools/contract.py` in Hydrology Datapack.
+Toolkit bundles this source and both envelope schemas for offline use.
+No extra package or data download is required. Make changes upstream first.
 From the reviewed Datapack checkout, copy `tools/contract.py` to
 `src/pmp_toolkit/data/contract.py` and the two `schemas/*-v2.json` envelope
 files to `src/pmp_toolkit/data/schemas/`. Update the reference commit in

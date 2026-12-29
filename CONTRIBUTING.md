@@ -57,7 +57,6 @@ available. Distinguish raw, adjusted, preliminary and adopted rainfall. Keep
 unresolved discrepancies visible. Use small offline `Examples` with synthetic
 inputs or reviewed public controls.
 
-Ruff checks public docstring presence and NumPy formatting in the package.
 The development-only numpydoc pilot checks public callables in the five
 modules listed above. It flags missing parameters (PR01), unknown parameters
 (PR02), incorrect order (PR03) and empty descriptions in a Returns section
@@ -65,7 +64,10 @@ modules listed above. It flags missing parameters (PR01), unknown parameters
 checks cannot infer every generated constructor or verify engineering units,
 applicability or evidence. Review these alongside the implementation.
 
-The usual pytest command also collects doctests from the package. Run
-`python -m pytest -q src/pmp_toolkit` for the examples alone. Keep examples
-offline and deterministic. Use explicit tolerances for approximate values
-and keep numerical qualification in the regression suite.
+The usual pytest command also collects doctests from the package. Use
+explicit tolerances for approximate values and keep numerical qualification
+in the regression suite.
+
+Ruff checks public docstring presence and NumPy formatting in the package.
+Reviewers check scientific meaning, units and references. Run examples with
+`python -m pytest --doctest-modules src/pmp_toolkit` in the development environment.

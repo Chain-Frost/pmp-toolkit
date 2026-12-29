@@ -449,3 +449,18 @@ def test_manifest_and_installed_tree_refusals(tmp_path: Path, pack: tuple[Truste
     (installed / "resources/extra").mkdir()
     with pytest.raises(PackError, match="unexpected directory"):
         Registry(root, trusted, allow_synthetic=True)
+
+
+def test_prepared_units_are_not_caller_aliases(tmp_path: Path) -> None:
+    staged = tmp_path / "staged"
+    stage_synthetic(staged, "0.1.0-synthetic.1")
+    manifest = parse_manifest((staged / "manifest.json").read_bytes())
+    item = manifest["resources"][0]
+    item.update(schema="gsdm.dda-v1", units="mm")
+    parse_manifest(json_bytes(manifest))
+    item["units"] = "millimetre"
+    with pytest.raises(PackError, match="expected units mm"):
+        parse_manifest(json_bytes(manifest))
+    item.update(id="bom.gsam.taf", schema="bom.native-grid-v1", units="mm")
+    with pytest.raises(PackError, match="expected units dimensionless"):
+        parse_manifest(json_bytes(manifest))

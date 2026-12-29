@@ -252,6 +252,48 @@ def check_paths(files: Mapping[str, Digest]) -> None:
                 raise PackError(f"Colliding pack paths: {name}")
 
 
+# Prepared units are part of the payload contract. Never rescale a signed resource.
+# Keep product-specific labels separate from the caller aliases accepted by Toolkit.
+_SCHEMA_UNITS: dict[str, tuple[str, ...]] = {
+    "gsdm.dda-v1": ("mm",),
+    "gsdm.table2-v1": ("mm",),
+    "gtsmr.depth-area-v1": ("mm",),
+    "gsam.depth-area-v1": ("mm",),
+    "bom.ifd.wa.2016.netcdf-v1": ("mm",),
+    "gsdm.spatial-template-v1": ("m",),
+    "gsdm.spatial-template-v2": ("m",),
+    "pmp.temporal-v1": ("dimensionless fractions", "fraction", "dimensionless"),
+    "gsam.preburst-v1": ("percent of burst",),
+    "gsdm.monthly-moisture-v1": ("%",),
+    "arr.climate.rainfall-rates-v1": ("%/degC",),
+    "arr.climate.loss-rates-v1": ("%/degC",),
+    "arr.climate.global-warming-v1": ("degC",),
+}
+# EPW and adjustment factors share the same grid schema.
+_GRID_UNITS = {
+    "bom.epw.annual": "mm",
+    "bom.gtsmr.epw.winter": "mm",
+    "bom.gsam.epw.autumn": "mm",
+    "bom.gtsmr.daf": "dimensionless",
+    "bom.gtsmr.taf": "dimensionless",
+    "bom.gsam.taf": "dimensionless",
+}
+
+
+def _check_units(resource: Resource) -> None:
+    """Check known declarations without rewriting metadata or inferring units from values."""
+    identifier = resource["id"]
+    schema = resource["schema"]
+    expected = _SCHEMA_UNITS.get(schema)
+    if schema == "bom.native-grid-v1" and identifier in _GRID_UNITS:
+        expected = (_GRID_UNITS[identifier],)
+    if expected is not None and resource["units"] not in expected:
+        raise PackError(
+            f"Resource metadata differs for {identifier} ({schema}): "
+            f"expected units {' or '.join(expected)}, got {resource['units']!r}"
+        )
+
+
 def parse_manifest(data: bytes) -> Manifest:
     manifest = cast(Manifest, _validate(data, "manifest"))
     _check_profile(manifest["profile"])
@@ -288,6 +330,7 @@ def parse_manifest(data: bytes) -> Manifest:
         raise PackError("The foundation Toolkit version is reserved for synthetic packs")
     rights_status = "public-admitted" if distribution == "public" else distribution
     for resource in manifest["resources"]:
+        _check_units(resource)
         resource_id = resource["id"]
         if resource_id in ids:
             raise PackError(f"Duplicate dataset ID: {resource_id}")

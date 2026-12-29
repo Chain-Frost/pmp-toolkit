@@ -11,8 +11,9 @@ recommendations.
 ## 1. Select data once
 
 Install the [verified Toolkit wheel](RELEASE.md#current-standard-release) with `gis,reports`
-(and `models` for exports). Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12)
-and run these examples from the `datapack/toolkit` folder.
+(and `models` for exports). Follow the [v1.4.0 data setup](DATAPACK.md#use-datapack-v140)
+and run these examples from the extraction directory unless the example
+specifies another working directory.
 The supplied `project.json` selects the same `complete` profile for GSDM,
 GTSMR and ordinary GSAM. Keep all paths relative to this folder.
 No source checkout or original reference files are needed.
@@ -170,8 +171,8 @@ GDA94 tributaries with a shared boundary and text IDs. The matching
 feature order. Its elevation adjustment factors and terrain fractions
 are synthetic test inputs. Keep them out of project assessments.
 
-From the repository root, point `--config` at your installed
-[Datapack project](DATAPACK.md#install-datapack-v12). Use new output paths.
+From the repository root, replace `project.json` below with the path to the
+[extracted Datapack configuration](DATAPACK.md#use-datapack-v140). Use new output paths.
 
 ```powershell
 pmp-toolkit assess-polygon examples/catchments.geojson --config project.json --id-field site_id --features-csv examples/catchments.csv --method gsdm --season annual --duration-s 3600 --duration-s 7200 --area-evidence "Invented tributaries" --summary-csv summary.csv > assessments.json
@@ -585,7 +586,7 @@ Python compositions of those stages rather than a second monolithic CLI.
 ## GSAM ordinary preliminary extension (#19)
 
 The [accepted ordinary GSAM workflow](GSAM_QUALIFICATION.md) is available
-with the GSAM and vector resources in the [complete profile](DATAPACK.md#install-datapack-v12).
+with the GSAM and vector resources in the [complete profile](DATAPACK.md#use-datapack-v140).
 Reuse the configuration from step 1. Verify eligibility for each case.
 
 ### Ordinary GSAM candidate: source-area arithmetic control

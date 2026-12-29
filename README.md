@@ -2,12 +2,11 @@
 
 Australian Probable Maximum Precipitation (PMP) assessment toolkit — Python API and command-line application.
 
-[PMP Toolkit](https://github.com/Chain-Frost/pmp-toolkit/releases/latest) uses
-[Hydrology Datapack’s complete 1.2.0 profile](docs/DATAPACK.md#install-datapack-v12), also distributed with release v1.3.0.
-The single `complete` profile supplies 27 resources covering the PMP
-baseline, GSAM, ARR climate data and Western Australian design rainfall.
-The installer requires v2 manifests and indices. Earlier v1 packs require the
-[historical software](docs/RELEASE.md#historical-published-software-and-data-v1).
+Install the [verified PMP Toolkit wheel](docs/RELEASE.md#current-standard-release)
+and extract the [Hydrology Datapack v1.4.0 complete ZIP](docs/DATAPACK.md#use-datapack-v140).
+The ZIP contains 27 baseline resources for PMP, GSAM, ARR climate and Western
+Australian design rainfall, plus nine historical GSAM pre-burst series and a
+QGIS viewer.
 
 No PyPI release. This independent project is not endorsed by the Bureau
 of Meteorology (BoM). Site-specific engineering review and adoption are required.
@@ -19,7 +18,7 @@ accepted evidence and remaining scientific limits.
 
 - Catchment polygons (GeoPackage, Shapefile, GeoJSON, WKT), coordinate-plus-area screening, explicit user-supplied factors and batch input.
 - GSDM and GTSMR depth candidates, source-backed applicability, seasonal cases, provisional duration envelopes, and temporal and spatial rainfall distributions.
-- [Optional GSAM pre-burst generation and longer-duration PMP checks](docs/MODEL_EXPORTS.md#automatic-gsam-pre-burst). Automatic selection requires a separate authorised Datapack profile.
+- [Optional GSAM pre-burst generation and longer-duration PMP checks](docs/MODEL_EXPORTS.md#automatic-gsam-pre-burst). Automatic selection requires the separately pinned pre-burst profile included in the complete ZIP.
 - ARR climate scenarios, auditable outputs, editable Word reports, GIS exports and gross rainfall model exports for PyRORB/RORB and TUFLOW.
 - Ordinary GSAM preliminary depths, explicit scoped applicability, annual design AVM,
   modified-TAF spatial distribution and gross exports have bounded acceptance
@@ -43,8 +42,8 @@ ARR worked-example discrepancies remain open.
 
 For [named-site screening maps](docs/APPLICABILITY.md), use the Python GIS API.
 [Historical comparison](docs/HISTORICAL.md) accepts manually transcribed values.
-Use the [optional GSAM pre-burst supplement](docs/DATAPACK.md#current-profiles)
-with a separate data root and the baseline profile for complete storms.
+For complete storms, use the [baseline and pre-burst selections](docs/DATAPACK.md#current-profiles)
+from the extracted ZIP.
 
 ## Install and assess
 
@@ -53,7 +52,7 @@ For area, duration, rainfall and override inputs in alternative units, see the
 
 Use Python 3.11–3.14 (subject to dependency compatibility). Follow the
 [software verification and installation](docs/RELEASE.md#current-standard-release) and
-[v2 data installation](docs/DATAPACK.md#install-datapack-v12) instructions.
+[v1.4.0 data setup](docs/DATAPACK.md#use-datapack-v140) instructions.
 Check [#1](https://github.com/Chain-Frost/pmp-toolkit/issues/1) for release status and wheel hashes.
 See [workflow regression examples](docs/WORKFLOW_REGRESSION.md) for the tested cases and
 [known numerical differences](docs/validation/numerical-dispositions.md) before comparing results.
@@ -69,8 +68,12 @@ DOCX reports; add `plots` and `models` as needed for plotting and
 
 Users of the published GSDM/GTSMR workflow do not need either source repository,
 the original BoM archives or conversion tools. GSAM uses the same installed profile and requires
-independently evidenced applicability. Once dependencies and data are
-installed, calculations run offline using the selected index.
+independently evidenced applicability. With the wheel and dependencies installed
+and the data extracted, calculations run offline using the selected index.
+
+[Ryan Core](https://github.com/Chain-Frost/ryan-core) supplies shared exact unit conversions, numeric
+validation, file hashing and publication helpers. PMP Toolkit owns the
+assessment rules, rainfall methods and prepared-data selection.
 
 For development from a reviewed Toolkit checkout, follow the
 [source version guidance](docs/RELEASE.md#development-build-identity).

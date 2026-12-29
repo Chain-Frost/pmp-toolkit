@@ -181,7 +181,7 @@ qualifying an actual record. Issue #20 retains scientific acceptance.
 
 Use the optional GIS dependencies and an installed, verified profile containing
 the national rules and both vector layers. This example uses the project file
-from the [installation guide](DATAPACK.md#install-datapack-v12) and illustrative
+from the [installation guide](DATAPACK.md#use-datapack-v140) and illustrative
 coordinates in Western Australia and Queensland. Run it offline from the
 directory containing your configured project file.
 

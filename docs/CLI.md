@@ -9,8 +9,8 @@ PMP. See [status](STATUS.md) for the bounded scientific domain.
 
 ## Offline prepared data
 
-Follow the [v1.2 installation](DATAPACK.md#install-datapack-v12).
-Run examples from `datapack/toolkit` with the supplied `project.json`.
+Follow the [v1.4.0 data setup](DATAPACK.md#use-datapack-v140).
+Run examples from the extraction directory with the supplied `project.json`.
 One profile supplies the PMP baseline and ordinary GSAM resources.
 The generic syntax below uses placeholders for other explicitly reviewed profiles;
 do not derive trust from the downloaded index itself.
@@ -369,8 +369,8 @@ receipt contracts retain separate depth stages.
 
 ## Public profile assessment
 
-Install the compatible Toolkit with the GIS extra and the complete
-v1.2 profile using [the data guide](DATAPACK.md#install-datapack-v12). The
+Install the compatible Toolkit with the GIS extra and extract the
+[complete ZIP](DATAPACK.md#use-datapack-v140). The
 following request generator uses the current v1 API. Supply a real,
 independently reviewed single-feature polygon GeoPackage named
 `catchment.gpkg` with layer `catchment` in the working directory. This is

@@ -207,3 +207,12 @@ def test_temporal_refuses_contradictory_manifest_units(tmp_path: Path) -> None:
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(PackError, match="expected units dimensionless"):
         make_pack(staged, tmp_path)
+
+
+@pytest.mark.parametrize("step", [1, 299, 300, 301, 599, 1199, 1200, 1201])
+def test_mass_across_pattern_boundaries(step: int) -> None:
+    selected = select_pattern(gsdm(), duration_seconds=1200, catchment_area_km2=3, pattern_id="p1")
+    intervals = rainfall_series(selected, 123.456, step).intervals
+    assert intervals[-1].end_seconds == 1200
+    assert all(item.depth_mm >= 0 for item in intervals)
+    assert fsum(item.depth_mm for item in intervals) == pytest.approx(123.456, rel=1e-12)

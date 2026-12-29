@@ -35,7 +35,7 @@ jobs:
         run: |
           wheel=(dist/*.whl)
           python -m venv .regression
-          .regression/Scripts/python.exe -m pip install --only-binary=:all: "${wheel[0]}[gis]" pyproj==3.8.0
+          .regression/Scripts/python.exe -m pip install --only-binary=:all: "${wheel[0]}[gis,models]" pyproj==3.8.0
           .regression/Scripts/python.exe -m pip check
           .regression/Scripts/python.exe -m pip freeze
       - run: ./.regression/Scripts/python.exe .github/scripts/polygon_regression.py

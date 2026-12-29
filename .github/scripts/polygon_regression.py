@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
-import zipfile
 from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
@@ -86,19 +85,11 @@ def main() -> None:
             },
         )
         project = root / "project"
-        downloads = project / "downloads"
-        downloads.mkdir(parents=True)
-        shutil.copy2(oracle.CONFIG, project / "project.json")
         bundle = root / oracle.DATAPACK_DOWNLOAD
-        url = f"https://github.com/{oracle.DATAPACK}/releases/download/v{oracle.PACK}/{bundle.name}"
+        url = f"https://github.com/{oracle.DATAPACK}/releases/download/v{oracle.BUNDLE_VERSION}/{bundle.name}"
         with urllib.request.urlopen(url, timeout=120) as response, bundle.open("xb") as output:
             shutil.copyfileobj(response, output)
-        oracle.require(oracle.digest(bundle) == oracle.DATAPACK_SHA256, "Datapack pin differs")
-        with zipfile.ZipFile(bundle) as package:
-            for suffix in ("index.json", "zip"):
-                name = f"hydrology-datapack-{oracle.PACK}-complete.{suffix}"
-                with package.open(f"toolkit/{name}") as source, (downloads / name).open("xb") as target:
-                    shutil.copyfileobj(source, target)
+        oracle.extract_distribution(bundle, project)
         with chdir(project):
             oracle.check(root, "3.14")
             check_wa(project)

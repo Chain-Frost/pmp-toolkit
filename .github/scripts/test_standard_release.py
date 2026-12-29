@@ -54,7 +54,9 @@ class StandardReleaseTests(unittest.TestCase):
         self.enterContext(patch.object(standard, "check_tag_policy"))
 
     def test_release_instructions_follow_the_accepted_version(self):
+        self.assertIn("Hydrology Datapack v1.2.", standard.metadata("v0.1.10", SHA)[1])
         _, notes = standard.metadata("v0.1.27", SHA)
+        self.assertIn("Hydrology Datapack v1.4.0.", notes)
         wheel = "pmp_toolkit-0.1.27-py3-none-any.whl"
         self.assertIn(f"/download/v0.1.27/{wheel}", notes)
         self.assertIn(f"verify-asset v0.1.27 {wheel}", notes)

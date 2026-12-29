@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import math
@@ -17,15 +16,17 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from published_storm_replay import PROFILE_PINS, storm_checks
+
 REPO = "Chain-Frost/pmp-toolkit"
 DATAPACK = "Chain-Frost/hydrology-datapack"
+BUNDLE_VERSION = "1.4.0"
 PACK = "1.2.0"
 PROFILES = {"complete"}
 RESOURCE_COUNT = 27
-DATAPACK_DOWNLOAD = "hydrology-datapack-v1.2.zip"
-DATAPACK_SHA256 = "b2ae9d088bf168d9cc2cbffc943a47d605740def551bd762689dd1f2619ae4ea"
+DATAPACK_DOWNLOAD = "hydrology-datapack-1.4.0-complete.zip"
+DATAPACK_SHA256 = "50e548e05dac3fa0b1c72978044bd1331f30fdd2c020758aba6034768999d86f"
 HERE = Path(__file__).resolve()
-CONFIG = HERE.parents[2] / "examples" / "hydrology-project.json"
 
 
 def require(condition: bool, message: str) -> None:
@@ -194,14 +195,8 @@ def prepare(root: Path) -> None:
     item = artifact(run_id, f"pmp-software-{sha}-{source['run_attempt']}", root / "software.zip", expected)
     stage_software(root, source, item)
 
-    # The workflow's reviewed configuration must match the candidate's pinned config.
-    config = base64.b64decode(api(f"repos/{REPO}/contents/examples/{CONFIG.name}?ref={sha}")["content"])
-    require(json.loads(config) == read_json(CONFIG), "Candidate data pins differ from reviewed release config")
-    (root / "project.json").write_bytes(config)
-    entries = read_json(root / "project.json")["indices"]
-    require(len(entries) == 1, "Expected one pinned profile")
-    release = api(f"repos/{DATAPACK}/releases/tags/v{PACK}")
-    tag = api(f"repos/{DATAPACK}/git/ref/tags/v{PACK}")["object"]
+    release = api(f"repos/{DATAPACK}/releases/tags/v{BUNDLE_VERSION}")
+    tag = api(f"repos/{DATAPACK}/git/ref/tags/v{BUNDLE_VERSION}")["object"]
     require(
         release["immutable"] is True
         and release["draft"] is False
@@ -217,7 +212,7 @@ def prepare(root: Path) -> None:
         asset = assets[name]
         path = downloads / name
         require(asset["state"] == "uploaded", f"Asset is not uploaded: {name}")
-        url = f"https://github.com/{DATAPACK}/releases/download/v{PACK}/{name}"
+        url = f"https://github.com/{DATAPACK}/releases/download/v{BUNDLE_VERSION}/{name}"
         with urllib.request.urlopen(url, timeout=120) as response, path.open("xb") as output:
             shutil.copyfileobj(response, output)
         verify_file(path, asset["size"], asset["digest"].removeprefix("sha256:"))
@@ -225,26 +220,9 @@ def prepare(root: Path) -> None:
 
     require(assets[DATAPACK_DOWNLOAD]["digest"] == f"sha256:{DATAPACK_SHA256}", "Published Datapack pin differs")
     bundle = download(DATAPACK_DOWNLOAD)
-    entry = entries[0]
-    archive_name = f"hydrology-datapack-{PACK}-complete.zip"
-    name = archive_name.removesuffix(".zip") + ".index.json"
-    require(entry["path"] == f"downloads/{name}", "Unexpected config index path")
-    index_path = downloads / name
-    archive = downloads / archive_name
-    with zipfile.ZipFile(bundle) as package:
-        index_path.write_bytes(package.read(f"toolkit/{name}"))
-        require(digest(index_path) == entry["sha256"], "Index pin differs")
-        index = read_json(index_path)
-        require(
-            index["schema_version"] == 2
-            and index["pack_version"] == PACK
-            and index["profile"] == "complete"
-            and index["asset"]["name"] == archive_name,
-            "Wrong transport, pack version or profile",
-        )
-        with package.open(f"toolkit/{archive_name}") as source, archive.open("xb") as target:
-            shutil.copyfileobj(source, target)
-        verify_file(archive, index["asset"]["bytes"], index["asset"]["sha256"])
+    # Extract only the reviewed immutable archive, once for both offline replays.
+    direct = root / "direct"
+    extract_distribution(bundle, direct)
     bundle_receipt = identity(bundle)
     bundle.unlink()
     write_json(
@@ -252,12 +230,27 @@ def prepare(root: Path) -> None:
         {
             "release_id": release["id"],
             "tag_commit": tag["sha"],
-            "version": PACK,
-            "project_config_sha256": digest(root / "project.json"),
+            "version": BUNDLE_VERSION,
+            "project_config_sha256": digest(direct / "project.json"),
             "bundle": bundle_receipt,
-            "downloads": [identity(path) for path in sorted(downloads.iterdir())],
+            "preburst_config_sha256": digest(direct / "preburst.json"),
         },
     )
+
+
+def extract_distribution(bundle: Path, direct: Path) -> None:
+    """Open only the approved distribution and verify its two independent selections."""
+    require(digest(bundle) == DATAPACK_SHA256, "Datapack pin differs")
+    with zipfile.ZipFile(bundle) as package:
+        package.extractall(direct)
+    for config, (_, version, profile, pin, _) in zip(("project.json", "preburst.json"), PROFILE_PINS, strict=True):
+        index_name = f"hydrology-datapack-{version}-{profile}.index.json"
+        require(
+            read_json(direct / config)
+            == {"schema_version": 1, "data_root": "registry", "indices": [{"path": index_name, "sha256": pin}]}
+            and digest(direct / index_name) == pin,
+            f"Unexpected distribution selection: {config}",
+        )
 
 
 def run(command: list[str], cwd: Path, output: Path, expected: int = 0) -> str:
@@ -280,13 +273,11 @@ def replay(root: Path, minor: str) -> None:
     receipts = root / "receipts" / minor
     receipts.mkdir()
     project = working / "project"
-    project.mkdir()
-    shutil.copy2(root / "project.json", project)
-    shutil.copytree(root / "downloads", project / "downloads")
+    shutil.copytree(root / "direct", project)
     (wheel,) = (root / "stage").glob("*.whl")
     wheels = working / "wheelhouse"
     wheels.mkdir()
-    requirement = str(wheel) + "[gis]"
+    requirement = str(wheel) + "[gis,models]"
     run(
         [sys.executable, "-m", "pip", "download", "--only-binary=:all:", "--dest", str(wheels), requirement],
         project,
@@ -317,6 +308,46 @@ def replay(root: Path, minor: str) -> None:
     run([python, str(HERE), "check", str(root), minor], project, receipts / "check.log")
 
 
+def complete_controls(project: Path) -> dict[str, object]:
+    """Use invented unit factors at exact nodes, then exercise the separate complete-storm control."""
+    from pmp_toolkit.core.models import SeasonKind
+    from pmp_toolkit.data.config import read_project_config
+    from pmp_toolkit.methods import gsam, gtsmr
+
+    burst = read_project_config(project / "project.json").open_registries()
+    antecedent = read_project_config(project / "preburst.json").open_registries()
+    evidence = "Invented release regression"
+    tropical = gtsmr.calculate_with_manual_factors(
+        burst,
+        gtsmr.TableKind.COASTAL_ANNUAL,
+        1,
+        gtsmr.CatchmentFactors(120, SeasonKind.ANNUAL, 1, 1, evidence, evidence, evidence, evidence),
+        durations_s=(86400,),
+    ).preliminary.depths[0]
+    seasonal = gsam.calculate_with_manual_factors(
+        burst,
+        "coastal",
+        100,
+        86400,
+        gsam.CatchmentFactors(80.8, 71, 1, evidence, evidence, evidence),
+        eligibility_evidence=evidence,
+    ).preliminary
+    require(tropical.adjusted_mm == 1380 and tropical.adopted_mm is None, "Coastal GTSMR node differs")
+    require(
+        seasonal.summer_adjusted_mm == 799.237
+        and seasonal.autumn_adjusted_mm == 542
+        and seasonal.depth.adjusted_mm == 799.237
+        and seasonal.depth.adopted_mm is None,
+        "GSAM seasonal control differs",
+    )
+    (project / "evidence").mkdir()
+    return {
+        "gtsmr_mm": tropical.adjusted_mm,
+        "gsam_mm": seasonal.depth.adjusted_mm,
+        "complete_storm": storm_checks(project, burst, antecedent),
+    }
+
+
 def check(root: Path, minor: str) -> None:
     """Run only inside the fresh installed environment; independent oracle uses published payloads."""
     import numpy as np
@@ -328,7 +359,7 @@ def check(root: Path, minor: str) -> None:
     project = Path.cwd()
     receipts = root / "receipts" / minor
     build = read_json(root / "receipts" / "build.json")
-    cli = str(Path(sys.executable).with_name("pmp-toolkit.exe"))
+    cli = str(Path(sys.executable).with_name("pmp-toolkit.exe" if sys.platform == "win32" else "pmp-toolkit"))
 
     def command(args: list[str], filename: str, expected: int = 0) -> str:
         return run([cli, *args], project, receipts / filename, expected)
@@ -336,23 +367,22 @@ def check(root: Path, minor: str) -> None:
     version = command(["--version"], "version.txt").strip()
     require(version.split()[-1] == build["version"], "Wrong installed Toolkit version")
     config = read_json(project / "project.json")
-    for entry in config["indices"]:
-        index_path = project / entry["path"]
-        index = read_json(index_path)
-        command(
-            [
-                "data",
-                "install",
-                str(index_path.with_name(index["asset"]["name"])),
-                "--data-root",
-                config["data_root"],
-                "--index",
-                entry["path"],
-                entry["sha256"],
-            ],
-            f"install-{index['profile']}.json",
-        )
-
+    supplement = json.loads(command(["data", "verify", "--config", "preburst.json"], "preburst.json"))
+    (profile,) = supplement["profiles"]
+    require(
+        supplement["status"] == "verified"
+        and profile["distribution"] == "public"
+        and profile["pack"]["profile"] == "bom-gsam-preburst"
+        and profile["pack"]["pack_version"] == "1.3.1"
+        and {r["reference"]["resource_id"] for r in profile["resources"]}
+        == {
+            f"gsam.preburst.{zone}.{h}h"
+            for zone, hours in (("coastal", (24, 36, 48, 72, 96)), ("inland", (24, 36, 48, 72)))
+            for h in hours
+        },
+        "Unexpected pre-burst inventory",
+    )
+    controls = complete_controls(project)
     inventory = {}
     histories = {}
     resources = {}
@@ -508,6 +538,7 @@ def check(root: Path, minor: str) -> None:
             "python": platform.python_version(),
             "platform": platform.platform(),
             "inventory": inventory,
+            "complete_controls": controls,
             "historical_toolkit_versions": histories,
             "polygon_sha256": digest(polygon),
             "independent_area_km2": area,
@@ -522,7 +553,7 @@ def check(root: Path, minor: str) -> None:
             "area_rel_tolerance": 1e-10,
         },
     )
-    print(f"PASS Windows {platform.python_version()}: one profile, {RESOURCE_COUNT} resources, GSDM and blocked case")
+    print(f"PASS Windows {platform.python_version()}: two profiles, 36 resources, three methods and blocked case")
 
 
 def read_acceptance(
@@ -549,12 +580,13 @@ def read_acceptance(
             "Acceptance does not match requested release",
         )
         data = json.loads(archive.read("receipts/datapack.json"))
-        release = api(f"repos/{DATAPACK}/releases/tags/v{PACK}")
-        tag = api(f"repos/{DATAPACK}/git/ref/tags/v{PACK}")["object"]
+        release = api(f"repos/{DATAPACK}/releases/tags/v{BUNDLE_VERSION}")
+        tag = api(f"repos/{DATAPACK}/git/ref/tags/v{BUNDLE_VERSION}")["object"]
         require(
             release["immutable"] is True
             and release["draft"] is False
-            and data["version"] == PACK
+            and data["version"] == BUNDLE_VERSION
+            and data["bundle"]["sha256"] == DATAPACK_SHA256
             and data["release_id"] == release["id"]
             and tag["type"] == "commit"
             and data["tag_commit"] == tag["sha"],
@@ -631,7 +663,7 @@ def draft(root: Path) -> None:
         f"Acceptance and retained environment/command receipts: https://github.com/{REPO}/actions/runs/{run_id}",
         f"Outer build ZIP SHA-256: {build['artifact_sha256']}",
         "",
-        "The complete Hydrology Datapack profile and 27 resources verified on both interpreters.",
+        "Both Hydrology Datapack v1.4.0 selections and 36 resources verified on both interpreters.",
         "Independent invented GSDM polygon and blocked missing-input control passed; no engineering adoption.",
         "",
         "| Python | Platform | Adjusted depth (mm) | Preliminary rounded (mm) |",
@@ -670,7 +702,7 @@ def draft(root: Path) -> None:
         f"Development preview for exact reviewed commit {build['source_commit']}.\n\n"
         f"Checked build: https://github.com/{REPO}/actions/runs/{build['build_run_id']}\n\n"
         f"Windows 3.11/3.14 installed Hydrology Datapack v2 acceptance: https://github.com/{REPO}/actions/runs/{run_id}\n\n"
-        "Compatible with the complete Hydrology Datapack v1.2 profile (27 resources). "
+        "Compatible with Hydrology Datapack v1.4.0 (36 resources). "
         "Installed regression is not new scientific qualification or site-specific engineering adoption. "
         "Review the release disposition under issue #1 before publication."
     )

@@ -94,7 +94,20 @@ class Elevation:
 
     @classmethod
     def from_mean(cls, mean_elevation_m: float, evidence: str) -> "Elevation":
-        """Calculate the worksheet elevation factor from mean elevation in metres."""
+        """Calculate the worksheet elevation factor from mean elevation in metres.
+
+        Parameters
+        ----------
+        mean_elevation_m : float
+            Catchment mean elevation in metres.
+        evidence : str
+            Source of the catchment mean.
+
+        Returns
+        -------
+        Elevation
+            Dimensionless elevation adjustment with its input and evidence.
+        """
         return cls(_elevation_factor(mean_elevation_m), evidence, mean_elevation_m)
 
 
@@ -149,7 +162,18 @@ class Moisture:
 
     @classmethod
     def from_annual_mean(cls, mean: NativePointMean) -> "Moisture":
-        """Calculate the factor from the complete annual native EPW mean divided by 104.5 mm."""
+        """Calculate the factor from the complete annual native EPW mean divided by 104.5 mm.
+
+        Parameters
+        ----------
+        mean : NativePointMean
+            Verified annual extreme precipitable water mean in millimetres and grid coverage.
+
+        Returns
+        -------
+        Moisture
+            Dimensionless factor with the native sampling record.
+        """
         return cls(
             mean.mean / GSDM_EPW_DIVISOR_MM,
             "GTSMR September 2005 §2.6; annual native grid-centre mean",
@@ -160,7 +184,20 @@ class Moisture:
 
     @classmethod
     def from_winter_mean(cls, mean: NativePointMean, *, eligibility_reference: str) -> "Moisture":
-        """Calculate the factor from winter EPW divided by 104.5 mm for an eligible catchment south of 30°S."""
+        """Calculate the factor from winter EPW divided by 104.5 mm for an eligible catchment south of 30°S.
+
+        Parameters
+        ----------
+        mean : NativePointMean
+            Verified winter extreme precipitable water mean in millimetres and grid coverage.
+        eligibility_reference : str
+            Evidence supporting winter use for this catchment.
+
+        Returns
+        -------
+        Moisture
+            Dimensionless factor with the native sampling record.
+        """
         return cls(
             mean.mean / GSDM_EPW_DIVISOR_MM,
             "GTSMR September 2005 §2.6; winter native grid-centre mean",
@@ -172,7 +209,20 @@ class Moisture:
 
     @classmethod
     def from_point_epw(cls, epw_mm: float, evidence: str) -> "Moisture":
-        """Calculate a screening factor from point EPW in millimetres divided by 104.5 mm."""
+        """Calculate a screening factor from point EPW in millimetres divided by 104.5 mm.
+
+        Parameters
+        ----------
+        epw_mm : float
+            Positive extreme precipitable water at the screening point in millimetres.
+        evidence : str
+            Source of the point value.
+
+        Returns
+        -------
+        Moisture
+            Dimensionless factor retaining the point-screening classification.
+        """
         return cls(
             positive_number(epw_mm, "point EPW") / GSDM_EPW_DIVISOR_MM,
             evidence,

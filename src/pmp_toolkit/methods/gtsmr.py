@@ -38,7 +38,23 @@ class AreaInterpolation(StrEnum):
 
 
 def standard_durations(kind: TableKind) -> tuple[int, ...]:
-    """Return the native source durations in seconds for a table kind."""
+    """Return the native source durations in seconds for a table kind.
+
+    Parameters
+    ----------
+    kind : TableKind
+        Resolved regional and seasonal depth-area table.
+
+    Returns
+    -------
+    tuple of int
+        Native durations in seconds. Only the coastal annual table includes 120 hours.
+
+    Examples
+    --------
+    >>> [seconds // 3600 for seconds in standard_durations(TableKind.COASTAL_ANNUAL)]
+    [24, 36, 48, 72, 96, 120]
+    """
     _instance(kind, TableKind, "GTSMR table")
     if kind is TableKind.COASTAL_ANNUAL:
         return (*_STANDARD_DURATIONS, 432000)
@@ -46,7 +62,25 @@ def standard_durations(kind: TableKind) -> tuple[int, ...]:
 
 
 def table_for_case(zone: str, season: SeasonKind) -> TableKind:
-    """Select a source table for a resolved zone and season, using the source summer table for coastal annual."""
+    """Select a source table for a resolved zone and season, using the source summer table for coastal annual.
+
+    Parameters
+    ----------
+    zone : str
+        Resolved zone, one of coastal, inland or swwa.
+    season : SeasonKind
+        Requested seasonal case.
+
+    Returns
+    -------
+    TableKind
+        Source table for the supported pairing.
+
+    Raises
+    ------
+    ValueError
+        If the combination is unsupported, including coastal winter.
+    """
     _instance(season, SeasonKind, "season")
     if zone == "coastal" and season in (SeasonKind.ANNUAL, SeasonKind.SUMMER):
         return TableKind.COASTAL_ANNUAL
@@ -58,7 +92,18 @@ def table_for_case(zone: str, season: SeasonKind) -> TableKind:
 
 
 def resource_id(kind: TableKind) -> str:
-    """Return the prepared resource identifier for a source table kind."""
+    """Return the prepared resource identifier for a source table kind.
+
+    Parameters
+    ----------
+    kind : TableKind
+        Regional and seasonal table selection.
+
+    Returns
+    -------
+    str
+        Identifier used to look up the prepared depth-area table.
+    """
     standard_durations(kind)
     return f"gtsmr.depth-area.{kind.value}"
 

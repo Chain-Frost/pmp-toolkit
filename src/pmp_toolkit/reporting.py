@@ -458,7 +458,13 @@ def write_assessment(
     full_worksheet: bool = False,
     template: bytes | None = None,
 ) -> dict[str, object]:
-    """Publish requested files together and return the complete audit record."""
+    """Return the versioned audit record and publish any requested outputs.
+
+    result_json receives the canonical assessment for replay. run_json
+    receives the audit record, including the catchment, decisions and
+    candidate traces. report_docx receives the editable Word report.
+    Use distinct new destination paths with the corresponding suffixes.
+    """
     if template is not None and report_docx is None:
         raise ValueError("A template requires a Word report destination")
     if full_worksheet and report_docx is None:

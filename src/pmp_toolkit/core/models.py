@@ -405,6 +405,13 @@ class RawDepth:
 
 @dataclass(frozen=True, slots=True)
 class DepthEstimate:
+    """Depth stages in millimetres for a duration in whole seconds.
+
+    Raw components, adjusted and rounded preliminary depths, candidate
+    depth and adopted depth represent separate stages. Optional stage
+    fields are None when that stage is unavailable.
+    """
+
     duration_s: int
     raw_depths: tuple[RawDepth, ...] = ()
     adjusted_mm: float | None = None
@@ -428,6 +435,8 @@ class DepthEstimate:
 
 @dataclass(frozen=True, slots=True)
 class MethodCaseResult:
+    """One method, zone and season with separate calculation and review statuses."""
+
     case_id: str
     method: Method
     season: Season

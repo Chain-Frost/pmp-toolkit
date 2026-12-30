@@ -129,7 +129,7 @@ class PreliminaryResult:
     autumn_adjusted_mm : float
         Autumn component after applying the autumn moisture and topographic factors, in millimetres.
     depth : DepthEstimate
-        Raw components and the combined adjusted and preliminary rounded depths in millimetres.
+        Raw components, the larger seasonal adjusted depth and its preliminary value rounded to 10 mm.
     """
 
     factors: CatchmentFactors

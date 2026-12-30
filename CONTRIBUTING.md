@@ -13,7 +13,7 @@ python -m pip install --upgrade "pip>=25.1"
 python -m pip install --group dev -e .
 python -m ruff check .
 python -m ruff format --check .
-python -X utf8 -m numpydoc lint --config . src/pmp_toolkit/core/units.py src/pmp_toolkit/methods/gsam.py src/pmp_toolkit/methods/gsdm/engine.py src/pmp_toolkit/methods/gtsmr.py src/pmp_toolkit/workflow.py
+python -X utf8 -m numpydoc lint --config . src/pmp_toolkit/core/units.py src/pmp_toolkit/methods/gsam.py src/pmp_toolkit/methods/gsdm/dda.py src/pmp_toolkit/methods/gsdm/engine.py src/pmp_toolkit/methods/gtsmr.py src/pmp_toolkit/workflow.py
 python -m pyright
 python -m pytest --durations=30 --durations-min=0.1
 python -m build --outdir build/verification
@@ -57,12 +57,15 @@ available. Distinguish raw, adjusted, preliminary and adopted rainfall. Keep
 unresolved discrepancies visible. Use small offline `Examples` with synthetic
 inputs or reviewed public controls.
 
-The development-only numpydoc pilot checks public callables in the five
-modules listed above. It flags missing parameters (PR01), unknown parameters
-(PR02), incorrect order (PR03) and empty descriptions in a Returns section
-(RT03). The last check does not require a Returns section to exist. Static
-checks cannot infer every generated constructor or verify engineering units,
-applicability or evidence. Review these alongside the implementation.
+The development-only numpydoc pilot checks the six modules listed above.
+It checks section names and order (GL06–07), parameter completeness and
+formatting (PR01–10), Returns completeness and formatting (RT01–05), a Yields
+section for generators detected by the static checker (YD01), and descriptions
+for any See Also entries (SA02–04). RT01 applies to functions with a value
+return. The static checks can miss generated constructor arguments and nested
+yields. For result records, use Attributes to explain fields with engineering
+meaning. Verify units, applicability, rounding and evidence against the
+implementation and its independent controls.
 
 The usual pytest command also collects doctests from the package. Use
 explicit tolerances for approximate values and keep numerical qualification

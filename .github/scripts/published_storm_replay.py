@@ -76,7 +76,7 @@ def write_json(path: Path, value: object) -> None:
 
 
 def prepare(root: Path, toolkit_tag: str) -> None:
-    require(bool(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", toolkit_tag)), "Use a stable Toolkit release tag")
+    require(bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2,3}", toolkit_tag)), "Use a stable Toolkit release tag")
     root.mkdir()
     evidence = root / "evidence"
     evidence.mkdir()

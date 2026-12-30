@@ -138,9 +138,9 @@ unpublished v2 data.
 ## Development build identity
 
 The [build version helper](../.github/scripts/build_version.py) uses the same
-first-parent calculation for development installs and CI. A source build or
+Perth calendar calculation for development installs and CI. A source build or
 editable install adds `+g<12-hex-commit>` and, for a modified checkout,
-`.dirty`. A feature branch can count more first-parent commits than its eventual
+`.dirty`. A feature branch can have a different date from its eventual
 squash merge. Only the stamped main build determines the published version.
 A shallow checkout reports `0+g<commit>.shallow` with a dirty
 suffix when applicable. Unavailable Git provenance gives `0+unknown`.
@@ -160,11 +160,12 @@ main-push PMP CI. No version edit, approval file, tag, dispatch or second
 confirmation is needed. To opt out, apply the `skip-release` PR label before
 merge or include `[skip release]` in the final merge message.
 
-1. CI counts first-parent commits since the last change to `.github/release-base`
-   and adds that count to the base patch number. The cutover keeps the published
-   0.1.1 intact. Skipped or superseded commits can
-   leave gaps. For a new series change only the release base.
-   Explicit development versions retain their separate path.
+1. With `.github/release-base` set to `calendar`, CI uses the Perth date of
+   the checked commit and the next daily revision (`YY.M.D.N`). The commit
+   time keeps the build and publisher consistent over midnight. The allocator
+   advances beyond all calendar tags and reuses the tag on a released commit.
+   Fetch full history and tags before reproducing a build. Legacy releases
+   and explicit development previews retain their original identities.
 2. In a full clean checkout, `python .github/scripts/release_publish.py stamp`
    reproduces the CI version in the working copy of pyproject.toml before the
    wheel and sdist are built. CI records the version and the original commit

@@ -6,11 +6,25 @@ from dataclasses import replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
+from itertools import pairwise
+from math import fsum
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from pyrorb.rorb_codec import parse_design_stm, parse_direct_design_stm
+from pyrorb.integration import run_model
+from pyrorb.rorb_codec import bind_stm, parse_design_stm, parse_direct_design_stm
+from pyrorb.rorb_model import (
+    CatchmentModel,
+    ControlStep,
+    LossValue,
+    ParameterSet,
+    PrintLocation,
+    Reach,
+    RoutingValue,
+    RunModel,
+    SubArea,
+)
 
 from pmp_toolkit.core.models import Method, ReviewStatus, SeasonKind
 from pmp_toolkit.data.contract import TrustedIndex, file_digest
@@ -326,6 +340,59 @@ def test_rorb_stm_direct_literal_and_roundtrip(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="extension"):
         exported.write_stm(tmp_path / "event.csv")
     assert path.read_bytes() == expected
+
+
+def test_pmp_direct_storm_routes_with_linear_reach_peak_and_mass_balance(tmp_path: Path) -> None:
+    storm = GrossStorm(
+        "synthetic-routing",
+        "historical",
+        "synthetic depth receipt",
+        (0, 450, 900, 1350),
+        (SubareaRainfall("A", 1.0, 5.0, (2.0, 0.0, 3.0)),),
+    )
+    exported = render_rorb_stm(storm, ("A",), 200, title="PMP ROUTING CONTROL")
+    event = tmp_path / "pmp.stm"
+    exported.write_stm(event)
+    catchment = CatchmentModel(
+        "Synthetic linear reach",
+        subareas=(SubArea("A", Decimal(1)),),
+        reaches=(Reach("reach_1", Decimal(1)),),
+        controls=(ControlStep(1, subarea_id="A", reach_id="reach_1"), ControlStep(7, print_id="outlet")),
+        print_locations=(PrintLocation("outlet"),),
+    )
+    parameters = ParameterSet(
+        "synthetic.catg",
+        event.name,
+        lumped_kc=True,
+        verbosity=3,
+        loss_model=1,
+        num_isa=1,
+        num_bursts=1,
+        routing=(RoutingValue(1, Decimal("0.5"), Decimal(1)),),
+        losses=(LossValue(1, 1, Decimal(0), Decimal(0)),),
+    )
+    supplied_storm = bind_stm(event.read_bytes(), catchment).model
+    result = run_model(RunModel(parameters, catchment, supplied_storm))
+    (outlet,) = result.prints
+    discharge = outlet.discharge_m3_s
+
+    assert exported.inputs.storm.event_id == "synthetic-routing"
+    assert exported.inputs.storm.depth_reference == "synthetic depth receipt"
+    assert result.numerical.dt_hours == 0.125
+    assert len(discharge) == 201
+    assert result.numerical.rainfall_excess_mm == ((2.0, 0.0, 3.0),)
+    (source,) = result.numerical.source_hydrographs_m3_s
+    assert source[:5] == pytest.approx((0, 2000 / 450, 0, 3000 / 450, 0))
+
+    # One natural reach has factor 1. With S = 1800 Q (m³) and dt = 450 s,
+    # trapezoidal continuity gives Q[i+1] = (7 Q[i] + I[i] + I[i+1]) / 9.
+    expected_peak = 109120 / 59049
+    assert outlet.print_id == "outlet"
+    assert max(discharge) == pytest.approx(expected_peak, rel=1e-12)
+    assert discharge.index(max(discharge)) * result.numerical.dt_hours == 0.5
+    outlet_volume = 450 * fsum((a + b) / 2 for a, b in pairwise(discharge))
+    stored_volume = 1800 * discharge[-1]
+    assert outlet_volume + stored_volume == pytest.approx(5000, abs=1e-8)
 
 
 def test_rorb_stm_weighted_literal_and_independent_reconstruction() -> None:

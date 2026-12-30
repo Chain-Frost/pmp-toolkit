@@ -40,7 +40,7 @@ The unrounded comparisons use the maximum of 1e-12 mm and 1e-6 times
 the reference magnitude. The discrete rounded value, exact-only failure
 and CRS mismatch refusal are checked separately. The
 [worked-example disposition](numerical-dispositions.md) retains the
-source residuals. Independent acceptance remains with
+source residuals. The bounded independent release review is recorded in
 [#20](https://github.com/Chain-Frost/pmp-toolkit/issues/20).
 
 ## GSDM automatic duration eligibility and uncertainty

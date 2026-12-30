@@ -58,7 +58,7 @@ unresolved discrepancies visible. Use small offline `Examples` with synthetic
 inputs or reviewed public controls.
 
 The development-only numpydoc pilot checks the six modules listed above.
-It checks section names and order (GL06–07), parameter completeness and
+It checks public docstring presence, section names and order (GL06–08), parameter completeness and
 formatting (PR01–10), Returns completeness and formatting (RT01–05), a Yields
 section for generators detected by the static checker (YD01), and descriptions
 for any See Also entries (SA02–04). RT01 applies to functions with a value

@@ -23,6 +23,8 @@ def run_docstring_lint(source: str, tmp_path: Path) -> subprocess.CompletedProce
 
 def test_pilot_reports_real_contract_errors(tmp_path: Path) -> None:
     valid = '''
+    """Synthetic scientific API used only for validation."""
+
     def preview_depth(raw_mm, *, factor):
         """Calculate the adjusted depth.
 
@@ -45,10 +47,11 @@ def test_pilot_reports_real_contract_errors(tmp_path: Path) -> None:
         return None
 
     def _private_depth(unknown):  # Excluded by the project's private scope.
-        """Private fixture."""
         return unknown
     '''
     malformed = '''
+    """Synthetic scientific API used only for validation."""
+
     def preview_depth(raw_mm, *, factor):
         """Calculate the adjusted depth.
 
@@ -65,7 +68,12 @@ def test_pilot_reports_real_contract_errors(tmp_path: Path) -> None:
         """Yield adjusted depths."""
         yield 10.0
     '''
-    expected = {"PR01", "PR02", "PR08", "PR09", "RT01", "YD01"}
+    # Remove the docstring from a valid procedure while leaving its return unchanged.
+    procedure = 'def validate_limit():\n    """Accept a reviewed duration limit."""\n    return None\n'
+    malformed = dedent(malformed) + "\n" + procedure.replace('    """Accept a reviewed duration limit."""\n', "")
+    """Synthetic scientific API used only for validation."""
+
+    expected = {"GL08", "PR01", "PR02", "PR08", "PR09", "RT01", "YD01"}
 
     proc = run_docstring_lint(valid, tmp_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr

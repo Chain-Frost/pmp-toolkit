@@ -38,6 +38,7 @@ from pmp_toolkit.data.installer import install_pack
 from pmp_toolkit.data.registry import Registry, RegistrySet
 from pmp_toolkit.methods.gsam import AreaInterpolation
 from pmp_toolkit.methods.gsdm.engine import FactorPolicy
+from pmp_toolkit.rainfall.assessment import assessed_storm_request
 from pmp_toolkit.rainfall.climate import (
     DepthStage,
     Evidence,
@@ -498,21 +499,36 @@ def _envelope(args: Arguments) -> None:
 
 
 def _storm(args: Arguments) -> None:
-    request = StormRequest(
-        Method(args.method),
-        SeasonKind(args.season),
-        args.area_km2,
-        args.duration_s,
-        args.timestep_s,
-        args.gross_depth_mm,
-        args.pattern_id,
-        DepthKind(args.depth_kind),
-        args.depth_reference,
-        args.eligibility_reference,
-        args.zone,
-        args.standard_area_km2,
-    )
-    run = generate_storm(request, _open_registries(args))
+    registries = _open_registries(args)
+    if args.command == "storm-from-assessment":
+        request = assessed_storm_request(
+            _input_bytes(args.request.expanduser()),
+            registries,
+            case_id=args.case_id,
+            duration_s=args.duration_s,
+            depth_stage=DepthStage(args.depth_stage),
+            pattern_id=args.pattern_id,
+            pattern_season=SeasonKind(args.season),
+            timestep_s=args.timestep_s,
+            eligibility_reference=args.eligibility_reference,
+            standard_area_km2=args.standard_area_km2,
+        )
+    else:
+        request = StormRequest(
+            Method(args.method),
+            SeasonKind(args.season),
+            args.area_km2,
+            args.duration_s,
+            args.timestep_s,
+            args.gross_depth_mm,
+            args.pattern_id,
+            DepthKind(args.depth_kind),
+            args.depth_reference,
+            args.eligibility_reference,
+            args.zone,
+            args.standard_area_km2,
+        )
+    run = generate_storm(request, registries)
     _print_json({"kind": "gross_rainfall_candidate", "schema_version": 1, "run": _json_record(asdict(run))})
 
 
@@ -670,7 +686,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _batch(args)
         elif args.command == "envelope":
             _envelope(args)
-        elif args.command == "storm":
+        elif args.command in ("storm", "storm-from-assessment"):
             _storm(args)
         elif args.command == "scenario":
             _scenario(args)

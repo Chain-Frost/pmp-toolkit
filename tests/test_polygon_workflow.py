@@ -2,7 +2,9 @@
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
+import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 from zipfile import ZipFile, is_zipfile
 
@@ -16,19 +18,25 @@ from pmp_toolkit.cli import main
 from pmp_toolkit.core.codec import result_from_json
 from pmp_toolkit.core.models import (
     Applicability,
+    AssessmentRequest,
     CalculationStatus,
     Method,
     SeasonKind,
+    VectorCatchment,
 )
+from pmp_toolkit.data.config import read_project_config
 from pmp_toolkit.data.registry import RegistrySet
+from pmp_toolkit.gis.applicability import ZoneRule
 from pmp_toolkit.gis.bom_rules import (
     ANNUAL,
     RULE_ID,
+    ZONE_ID,
     assess_australian,
 )
 from pmp_toolkit.methods.gtsmr import (
     ANNUAL_EPW_ID,
 )
+from pmp_toolkit.rainfall.assessment import assessed_storm_request
 from pmp_toolkit.rainfall.climate import (
     DepthStage,
     Evidence,
@@ -37,6 +45,7 @@ from pmp_toolkit.rainfall.climate import (
     Warming,
     calculate_assessment_scenario,
 )
+from pmp_toolkit.rainfall.design import generate_design_storm
 from pmp_toolkit.rainfall.gtsmr_spatial import SelectedGrossDepth, distribute_from_registry
 from pmp_toolkit.rainfall.model_exports import (
     ParentGrossTarget,
@@ -45,9 +54,22 @@ from pmp_toolkit.rainfall.model_exports import (
     render_tuflow_csv,
 )
 from pmp_toolkit.rainfall.scenario_data import RATE_ID, load_rates
+from pmp_toolkit.rainfall.spatial import SubareaGrossDepth
+from pmp_toolkit.reporting import write_assessment
 from pmp_toolkit.spatial_reporting import write_gtsmr_geopackage
-from pmp_toolkit.workflow import CandidateOptions, DepthKind, FactorRoute, StormRequest, assess_polygon, generate_storm
-from tests.bom_fixtures import native_project
+from pmp_toolkit.workflow import (
+    CandidateOptions,
+    DepthKind,
+    FactorRoute,
+    RuleAssessmentRun,
+    StormRequest,
+    assess_polygon,
+    assess_with_rules,
+    generate_storm,
+    polygon_overrides,
+)
+from scripts.synthetic_pack import stage_temporal
+from tests.bom_fixtures import VERSION, install_profile, native_project
 
 Site = tuple[Path, RegistrySet, Polygon, Path, Path]
 
@@ -55,7 +77,17 @@ Site = tuple[Path, RegistrySet, Polygon, Path, Path]
 @pytest.fixture(scope="module")
 def site(tmp_path_factory: pytest.TempPathFactory) -> Site:
     tmp_path = tmp_path_factory.mktemp("polygon-input")
-    config, registries = native_project(tmp_path)
+    config, _ = native_project(tmp_path)
+    project = read_project_config(config)
+    assert project.root is not None
+    staged = tmp_path / "temporal" / "staged"
+    staged.parent.mkdir()
+    stage_temporal(staged, VERSION)
+    _, index = install_profile(staged, project.root)
+    settings = json.loads(config.read_bytes())
+    settings["indices"].append({"path": str(index.path.relative_to(tmp_path)), "sha256": index.sha256})
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    registries = read_project_config(config).open_registries(allow_synthetic=True)
     # Node the parent on the common source boundary before projection.
     parent = Polygon(
         [
@@ -268,3 +300,169 @@ def test_practical_polygon_workflow(site: Site, tmp_path: Path) -> None:
     render_tuflow_csv(storm, (("north", "Rain_N"), ("south", "Rain_S"))).write_csv(tmp_path / "rainfall.csv")
     for name in ("rainfall.gpkg", "event.stm", "rainfall.csv"):
         assert (tmp_path / name).stat().st_size > 0
+
+
+@pytest.mark.parametrize(("method", "duration"), [(Method.GSDM, 3600), (Method.GTSMR, 86400)])
+def test_assessed_storm(
+    site: Site, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: Method, duration: int
+) -> None:
+    config, registries, _, gpkg, _ = site
+    short = method is Method.GSDM
+    zone = "short-duration" if short else "coastal"
+    coverage = box(600000, -3700000, 1100000, -3100000)
+    rule = ZoneRule(
+        method, ANNUAL, zone, coverage, coverage, (duration,), 0, 100, 0, registries.resolve(ZONE_ID).reference(ZONE_ID)
+    )
+    overrides = (
+        polygon_overrides(
+            area_evidence="fixture",
+            mean_elevation_m=None,
+            eaf=1,
+            smooth_fraction=0.6,
+            rough_fraction=0.4,
+            input_evidence="fixture",
+        )
+        if short
+        else ()
+    )
+    run = assess_with_rules(
+        AssessmentRequest(
+            VectorCatchment(str(gpkg)),
+            methods=(method,),
+            seasons=(ANNUAL,),
+            durations_s=(duration,),
+            overrides=overrides,
+        ),
+        registries,
+        (rule,),
+        qualification_reference="synthetic domain",
+        case_options={(method, ANNUAL, zone): CandidateOptions(FactorRoute.NATIVE, "fixture")},
+        automatic_gsdm_limit=True,
+    )
+    case = next(c for c in run.cases if c.calculation is CalculationStatus.COMPUTED)
+    (depth,) = case.depths
+    mm = depth.preliminary_rounded_mm
+    assert mm is not None
+    audit = tmp_path / "run.json"
+    write_assessment(run, run_json=audit)
+    before = audit.read_bytes()
+    step = duration // 4
+
+    def select(source: bytes | RuleAssessmentRun = before) -> StormRequest:
+        return assessed_storm_request(
+            source,
+            registries,
+            case_id=case.case_id,
+            duration_s=duration,
+            depth_stage=DepthStage.PRELIMINARY_ROUNDED,
+            pattern_season=SeasonKind.ANNUAL,
+            pattern_id="fixture",
+            timestep_s=step,
+            eligibility_reference="test",
+        )
+
+    request = select(run)
+    assert request == select()
+    direct = StormRequest(
+        method,
+        SeasonKind.ANNUAL,
+        run.catchment.area_km2,
+        duration,
+        step,
+        mm,
+        "fixture",
+        DepthKind.HISTORICAL,
+        request.depth_reference,
+        "test",
+        None if short else "coastal",
+    )
+    assert request == direct
+    design = generate_design_storm(request, registries, event_id="A")
+    assert design.run == generate_storm(direct, registries)
+    storm = design.for_export()
+    expected = [mm / 4, 0, mm / 2, mm / 4]
+    assert storm.parent_target_verified
+    assert storm.total_volume_m3 == pytest.approx(1000 * run.catchment.area_km2 * mm, rel=1e-12)
+    stm = tmp_path / "rain.stm"
+    render_rorb_stm(storm, ("A",), 200, title="Synthetic").write_stm(stm)
+    lines = stm.read_text().splitlines()
+    assert float(lines[3].split(",")[0]) * 3600 == step and lines[5] == "0,4"
+    assert list(map(float, lines[7:-1])) == expected
+    database = tmp_path / "bc_dbase.csv"
+    data = tmp_path / "rain.csv"
+    export = render_tuflow_csv(storm, (("A", "Depth"),))
+    export.write_bc_files(database, data, boundary_names={"A": "RF_A"})
+    with pytest.raises(FileExistsError):
+        export.write_bc_files(database, data, boundary_names={"A": "RF_A"})
+    with database.open(newline="") as stream:
+        (binding,) = csv.DictReader(stream)
+    assert binding["Name"] == "RF_A"
+    with (database.parent / binding["Source"]).open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [float(row[binding["Column 1"]]) * 3600 for row in rows] == [i * step for i in range(6)]
+    assert [float(row[binding["Column 2"]]) for row in rows] == [0, *expected, 0]
+
+    args = [
+        "storm-from-assessment",
+        str(audit),
+        "--config",
+        str(config),
+        "--allow-synthetic",
+        "--case-id",
+        case.case_id,
+        "--depth-stage",
+        "preliminary_rounded_mm",
+        "--duration-s",
+        str(duration),
+        "--pattern-id",
+        "fixture",
+        "--pattern-season",
+        "annual",
+        "--eligibility-reference",
+        "test",
+        "--timestep-s",
+        str(step),
+    ]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["run"]["request"]["depth_reference"] == request.depth_reference
+    for value, bad in [(case.case_id, "missing"), ("preliminary_rounded_mm", "adopted_mm"), (str(duration), "7")]:
+        invalid = args.copy()
+        invalid[invalid.index(value)] = bad
+        assert main(invalid) == 2
+        assert not capsys.readouterr().out
+    assert audit.read_bytes() == before
+    blocked = replace(case, calculation=CalculationStatus.BLOCKED, depths=())
+    with pytest.raises(ValueError, match="complete applicable"):
+        select(replace(run, result=replace(run.result, cases=(blocked,))))
+    for key, value in (("geometry_sha256", "a" * 64), ("area_km2", 2)):
+        modified = json.loads(before)
+        modified["run"]["catchment"][key] = value
+        with pytest.raises(ValueError, match="polygon"):
+            select(json.dumps(modified).encode())
+    modified = json.loads(before)
+    row = next(c for c in modified["run"]["result"]["cases"] if c["case_id"] == case.case_id)
+    row["depths"][0]["preliminary_rounded_mm"] = mm * 2
+    with pytest.raises(ValueError, match="trace"):
+        select(json.dumps(modified).encode())
+    with pytest.raises(ValueError):
+        generate_design_storm(replace(request, pattern_id="missing"), registries, event_id="A")
+
+    modified = json.loads(before)
+    modified["run"]["result"]["cases"][0]["resources"].pop()
+    with pytest.raises(ValueError, match="resource identity"):
+        select(json.dumps(modified).encode())
+    modified = json.loads(before)
+    modified["run"]["decisions"].clear()
+    with pytest.raises(ValueError, match="applicability decision"):
+        select(json.dumps(modified).encode())
+    modified = json.loads(before)
+    modified["run"]["candidates"] *= 2
+    with pytest.raises(ValueError, match="ambiguous"):
+        select(json.dumps(modified).encode())
+    area = run.catchment.area_km2
+    partial = SubareaGrossDepth("a", "a" * 64, area / 2, area * mm / 2)
+    with pytest.raises(ValueError):
+        generate_design_storm(request, registries, event_id="A", subareas=(partial,))
+    scaled = SubareaGrossDepth("a", "a" * 64, area, area * mm / 1.2, climate_factor=1.2)
+    with pytest.raises(ValueError, match="climate"):
+        generate_design_storm(request, registries, event_id="A", subareas=(scaled,))

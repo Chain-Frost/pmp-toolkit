@@ -316,6 +316,46 @@ development-only flag to bypass validation.
 
 ## 5. Catchment with subcatchments: GTSMR spatial rainfall, temporal rainfall and models
 
+### Reuse an assessed historical depth
+
+For an annual GSDM or supported GTSMR polygon, select the case once. The
+[CLI equivalent](CLI.md#generate-a-storm-from-an-assessed-polygon) uses
+the saved audit. In Python, pass the live assessment or the audit bytes.
+Use the same registries throughout. This single-area example assumes the
+reviewed model has one rainfall area named `RF_A` for the entire polygon.
+
+```python
+from pathlib import Path
+
+from pmp_toolkit.core.models import SeasonKind
+from pmp_toolkit.rainfall.assessment import assessed_storm_request
+from pmp_toolkit.rainfall.climate import DepthStage
+from pmp_toolkit.rainfall.design import generate_design_storm
+from pmp_toolkit.rainfall.model_exports import render_tuflow_csv
+
+request = assessed_storm_request(
+    long_run, registries, case_id=case_id, duration_s=86400,
+    depth_stage=DepthStage.PRELIMINARY_ROUNDED,
+    pattern_id=pattern_id, pattern_season=SeasonKind.SUMMER,
+    timestep_s=900, eligibility_reference=eligibility_reference,
+)
+design = generate_design_storm(request, registries, event_id="A")
+storm = design.for_export()
+render_tuflow_csv(storm, (("A", "Rain_A_mm"),)).write_bc_files(
+    Path("bc_dbase.csv"), Path("rainfall.csv"), boundary_names={"A": "RF_A"}
+)
+```
+
+For multiple areas, retain the reviewed placement and partition below.
+Use `request.duration_s`, `request.gross_depth_mm` and `request.depth_reference`
+for the historical spatial target and pass the checked distribution's
+`gross_subareas` as `subareas=` to `generate_design_storm`. This checks the
+parent total. The spatial method must independently verify coverage and
+geometry. Retain explicit model ordering and RF names. See the
+[BC database controls](MODEL_EXPORTS.md#write-a-standalone-tuflow-bc-database).
+
+### Distribute a selected depth across subcatchments
+
 For an exact native GDA94 source partition, read the parent and children from
 your own polygon files. This example uses GTSMR. The caller selects the event
 depth, its historical/scenario reference, applicable case, temporal pattern ID,

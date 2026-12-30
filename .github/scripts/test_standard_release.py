@@ -85,6 +85,18 @@ class StandardReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 acceptance.exact_tag(TAG)
 
+    def test_perth_calendar_transition(self):
+        allocate = build_version.calendar_version
+        midnight = 1798588800 - 8 * 3600
+        tags = ["v0.1.20", "v26.12.29.7", "v26.12.29.11"]
+        self.assertEqual(allocate(midnight - 1, tags, []), "26.12.29.12")
+        self.assertEqual(allocate(midnight, tags, []), "26.12.30.1")
+        self.assertEqual(allocate(midnight, tags, tags[1:2]), "26.12.29.7")
+        with self.assertRaisesRegex(RuntimeError, "Multiple"):
+            allocate(midnight, tags, tags)
+        with self.assertRaises(ValueError):
+            allocate(midnight, ["v26.2.30.1"], [])
+
     def test_patch_allocation_from_real_history(self):
         root = self.root
         marker = root / ".github/release-base"
@@ -150,10 +162,12 @@ class StandardReleaseTests(unittest.TestCase):
 
     def test_selection(self):
         source = {"head_sha": SHA, "id": 42, "run_attempt": 1}
-        records = [{"name": f"pmp-software-{SHA}-1", "expired": False, "digest": "sha256:" + "b" * 64}]
+
         with (
             patch.object(preview, "ROOT", self.root),
             patch.object(preview, "checked_trigger", return_value=source),
+            patch.object(preview, "checked_build") as checked,
+            patch.object(preview, "release_version", side_effect=AssertionError("must not reallocate")),
             patch.object(preview, "api") as api,
             patch.object(preview, "release_for_tag", return_value=None),
             patch.object(preview, "exact_tag", return_value=None),
@@ -161,14 +175,15 @@ class StandardReleaseTests(unittest.TestCase):
             patch.object(preview, "approved_merge", return_value=True),
             patch.object(preview, "outputs") as out,
         ):
-            for version, mode in [("0.1.0", "standard"), ("0.1.0.dev5", "new")]:
+            for version, mode in [("26.12.30.1", "standard"), ("0.1.0", "standard"), ("0.1.0.dev5", "new")]:
                 (self.root / "pyproject.toml").write_text(f'[project]\nversion = "{version}"')
                 api.side_effect = [
                     {"object": REF},
                     [{"merged_at": "today", "merge_commit_sha": SHA, "base": {"ref": "main"}}],
-                    {"artifacts": records},
                 ]
+                checked.return_value = version, "sha256:" + "b" * 64
                 preview.select()
+                self.assertEqual(out.call_args.kwargs["version"], version)
                 self.assertEqual(out.call_args.kwargs["mode"], mode)
 
     def test_owner_pins_and_retry(self):
@@ -357,7 +372,6 @@ class MergeApprovalTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.enterContext(patch.object(preview, "ROOT", root))
-        self.enterContext(patch.object(standard, "ROOT", root))
         (root / "pyproject.toml").write_text(f'[project]\nversion = "{TAG[1:]}"')
         self.change = {"commit": {"message": "Implement feature"}}
         repo = {"full_name": standard.REPO}
@@ -420,6 +434,7 @@ class MergeApprovalTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 GITHUB_RUN_ID="57",
+                RELEASE_VERSION=TAG[1:],
                 ACCEPTANCE_NAME="pmp-release-acceptance-1",
                 GITHUB_RUN_ATTEMPT="2",
                 ACCEPTANCE_DIGEST="sha256:" + "d" * 64,

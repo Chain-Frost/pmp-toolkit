@@ -22,12 +22,10 @@ from release_acceptance import (
     trusted_main_ci,
 )
 from release_publish import (
-    ROOT,
     approved_merge,
     check_tag_policy,
     download_and_verify,
     release_for_tag,
-    release_version,
     verify_release,
 )
 
@@ -249,10 +247,15 @@ def record_publication(tag: str, build: dict[str, Any], run_id: str, digest: str
 def main() -> None:
     require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main", "Main only")
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    version = release_version(ROOT)
-    tag = f"v{version}"
-    require(sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)), "Invalid checkout")
     automatic = sys.argv[1:] == ["publish-merge"]
+    require(automatic or not sys.argv[1:], "Unexpected arguments")
+    if automatic:
+        tag = "v" + os.environ["RELEASE_VERSION"]
+    else:
+        tag = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))["inputs"]["confirm_tag"]
+    require(
+        sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2,3}", tag)), "Invalid checkout"
+    )
     if automatic:
         source = trusted_main_ci()
         require(sha == source["head_sha"], "Wrong trigger")
@@ -264,7 +267,6 @@ def main() -> None:
         attempt = acceptance_attempt(os.environ["ACCEPTANCE_NAME"], int(os.environ["GITHUB_RUN_ATTEMPT"]))
         digest = os.environ["ACCEPTANCE_DIGEST"].removeprefix("sha256:")
     else:
-        require(not sys.argv[1:], "Unexpected arguments")
         build_id, run_id, attempt, digest = approval(sha, tag)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

@@ -13,7 +13,18 @@ from pathlib import Path
 from typing import Any
 
 from build_version import release_version
-from release_acceptance import REPO, api, exact_tag, read_acceptance, require, trusted_main_ci, verify_file
+from release_acceptance import (
+    REPO,
+    api,
+    artifact,
+    exact_tag,
+    read_acceptance,
+    read_json,
+    require,
+    stage_software,
+    trusted_main_ci,
+    verify_file,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -96,6 +107,18 @@ def approved_merge(sha: str) -> bool:
     )
 
 
+def checked_build(source: dict[str, Any]) -> tuple[str, str]:
+    """Bind selection to the exact checked wheel even if new tags appeared after CI."""
+    name = f"pmp-software-{source['head_sha']}-{source['run_attempt']}"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "receipts").mkdir()
+        item = artifact(str(source["id"]), name, root / "software.zip")
+        stage_software(root, source, item)
+        build = read_json(root / "receipts/build.json")
+        return build["version"], item["digest"]
+
+
 def select() -> None:
     source = checked_trigger()
     sha = source["head_sha"]
@@ -108,8 +131,9 @@ def select() -> None:
         any(pr["merged_at"] and pr["merge_commit_sha"] == sha and pr["base"]["ref"] == "main" for pr in prs),
         "Only an integrated main PR may select a release",
     )
-    version = release_version(ROOT)
-    standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
+    run_id = str(source["id"])
+    version, digest = checked_build(source)
+    standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", version))
     require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
     release = release_for_tag(tag)
@@ -122,7 +146,7 @@ def select() -> None:
             and ref["type"] == "commit",
             "Existing version is not the expected immutable release",
         )
-        require(ref["sha"] == release["target_commitish"], "Published tag target differs")
+        require(ref["sha"] == release["target_commitish"] == sha, "Version taken by another commit. Rebuild main CI.")
         print(f"{tag} is already published; no replacement or replay.")
         outputs(mode="skip")
         return
@@ -132,12 +156,6 @@ def select() -> None:
         return
     check_tag_policy()
     require(release is None and ref is None, "Version already staged or tagged; never replace it")
-    run_id = str(source["id"])
-    artifacts = api(f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
-    name = f"pmp-software-{sha}-{source['run_attempt']}"
-    (item,) = [record for record in artifacts if record["name"] == name and not record["expired"]]
-    digest = item["digest"]
-    require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", digest)), "Missing checked artifact digest")
     outputs(
         mode="standard" if standard else "new",
         version=version,

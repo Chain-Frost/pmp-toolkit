@@ -87,6 +87,17 @@ def test_log_area_and_exact_samples() -> None:
         lookup_raw(table(interpolation=AreaInterpolation.EXACT_ONLY), 5, 86400)
 
 
+def test_interpolation_axes_differ_at_same_area() -> None:
+    # The area ratio is 100:1. The area 10 is a full decade above the first
+    # node, so log-area is halfway. Linear-area travels only 9/99 of the span.
+    log_lookup = lookup_raw(table(interpolation=AreaInterpolation.LOG_AREA), 10, 86_400)
+    linear_lookup = lookup_raw(table(interpolation=AreaInterpolation.LINEAR_AREA), 10, 86_400)
+    assert log_lookup.depth_mm == pytest.approx(150, abs=1e-12, rel=0)
+    assert linear_lookup.depth_mm == pytest.approx(200 - 100 / 11, abs=1e-12, rel=0)
+    assert log_lookup.lower == linear_lookup.lower == AreaSample(1, 200)
+    assert log_lookup.upper == linear_lookup.upper == AreaSample(100, 100)
+
+
 @pytest.mark.parametrize("area", [0, 0.99, 150001, nan, True, 101])
 def test_area_refusals(area: float) -> None:
     with pytest.raises(ValueError):

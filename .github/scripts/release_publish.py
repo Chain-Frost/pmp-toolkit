@@ -109,7 +109,7 @@ def select() -> None:
         "Only an integrated main PR may select a release",
     )
     version = release_version(ROOT)
-    standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version))
+    standard = bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", version))
     require(standard or bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}\.dev[0-9]+", version)), "Unexpected version")
     tag = f"v{version}"
     release = release_for_tag(tag)

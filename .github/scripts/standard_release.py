@@ -251,7 +251,9 @@ def main() -> None:
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     version = release_version(ROOT)
     tag = f"v{version}"
-    require(sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)), "Invalid checkout")
+    require(
+        sha == os.environ["GITHUB_SHA"] and bool(re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2,3}", tag)), "Invalid checkout"
+    )
     automatic = sys.argv[1:] == ["publish-merge"]
     if automatic:
         source = trusted_main_ci()

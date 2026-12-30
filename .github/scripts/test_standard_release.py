@@ -85,6 +85,18 @@ class StandardReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 acceptance.exact_tag(TAG)
 
+    def test_perth_calendar_transition(self):
+        allocate = build_version.calendar_version
+        midnight = 1798588800 - 8 * 3600
+        tags = ["v0.1.20", "v26.12.29.7", "v26.12.29.11"]
+        self.assertEqual(allocate(midnight - 1, tags, []), "26.12.29.12")
+        self.assertEqual(allocate(midnight, tags, []), "26.12.30.1")
+        self.assertEqual(allocate(midnight, tags, tags[1:2]), "26.12.29.7")
+        with self.assertRaisesRegex(RuntimeError, "Multiple"):
+            allocate(midnight, tags, tags)
+        with self.assertRaises(ValueError):
+            allocate(midnight, ["v26.2.30.1"], [])
+
     def test_patch_allocation_from_real_history(self):
         root = self.root
         marker = root / ".github/release-base"
@@ -161,7 +173,7 @@ class StandardReleaseTests(unittest.TestCase):
             patch.object(preview, "approved_merge", return_value=True),
             patch.object(preview, "outputs") as out,
         ):
-            for version, mode in [("0.1.0", "standard"), ("0.1.0.dev5", "new")]:
+            for version, mode in [("26.12.30.1", "standard"), ("0.1.0", "standard"), ("0.1.0.dev5", "new")]:
                 (self.root / "pyproject.toml").write_text(f'[project]\nversion = "{version}"')
                 api.side_effect = [
                     {"object": REF},

@@ -162,10 +162,12 @@ class StandardReleaseTests(unittest.TestCase):
 
     def test_selection(self):
         source = {"head_sha": SHA, "id": 42, "run_attempt": 1}
-        records = [{"name": f"pmp-software-{SHA}-1", "expired": False, "digest": "sha256:" + "b" * 64}]
+
         with (
             patch.object(preview, "ROOT", self.root),
             patch.object(preview, "checked_trigger", return_value=source),
+            patch.object(preview, "checked_build") as checked,
+            patch.object(preview, "release_version", side_effect=AssertionError("must not reallocate")),
             patch.object(preview, "api") as api,
             patch.object(preview, "release_for_tag", return_value=None),
             patch.object(preview, "exact_tag", return_value=None),
@@ -178,9 +180,10 @@ class StandardReleaseTests(unittest.TestCase):
                 api.side_effect = [
                     {"object": REF},
                     [{"merged_at": "today", "merge_commit_sha": SHA, "base": {"ref": "main"}}],
-                    {"artifacts": records},
                 ]
+                checked.return_value = version, "sha256:" + "b" * 64
                 preview.select()
+                self.assertEqual(out.call_args.kwargs["version"], version)
                 self.assertEqual(out.call_args.kwargs["mode"], mode)
 
     def test_owner_pins_and_retry(self):
@@ -369,7 +372,6 @@ class MergeApprovalTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.enterContext(patch.object(preview, "ROOT", root))
-        self.enterContext(patch.object(standard, "ROOT", root))
         (root / "pyproject.toml").write_text(f'[project]\nversion = "{TAG[1:]}"')
         self.change = {"commit": {"message": "Implement feature"}}
         repo = {"full_name": standard.REPO}
@@ -432,6 +434,7 @@ class MergeApprovalTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 GITHUB_RUN_ID="57",
+                RELEASE_VERSION=TAG[1:],
                 ACCEPTANCE_NAME="pmp-release-acceptance-1",
                 GITHUB_RUN_ATTEMPT="2",
                 ACCEPTANCE_DIGEST="sha256:" + "d" * 64,

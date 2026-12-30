@@ -30,6 +30,7 @@ PACKAGE_FILES = {
     "methods/gtsmr.py",
     "methods/gsam.py",
     "rainfall/__init__.py",
+    "rainfall/assessment.py",
     "rainfall/envelope.py",
     "rainfall/model_exports.py",
     "rainfall/netcdf.py",

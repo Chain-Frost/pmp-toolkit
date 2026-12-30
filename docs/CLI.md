@@ -245,6 +245,35 @@ The output retains the exact temporal resource reference, selected pattern,
 interval edges, depths, explicit depth and eligibility references, and review
 status. It does not represent scientific qualification or model-specific export.
 
+## Generate a storm from an assessed polygon
+
+Save the audit with `assess-polygon --run-json run.json`. Inspect the cases
+under `run.result.cases`, including any refused alternatives. Use the exact
+case ID from that file and a pattern ID from the selected catalogue. The
+following placeholders show the annual GSDM route.
+
+```sh
+pmp-toolkit storm-from-assessment run.json --config project.json \
+  --case-id gsdm:annual:0:zone:short-duration --duration-s 3600 \
+  --depth-stage preliminary_rounded_mm --timestep-s 300 \
+  --pattern-season annual --pattern-id reviewed-pattern \
+  --eligibility-reference "Reviewed case and pattern, worksheet 7"
+```
+
+Only use trusted audit files. Replay reopens the original polygon, so keep
+the source files accessible. A bare `--result-json` document lacks the
+catchment receipt and calculation traces. The audit must match the project
+profiles, geometry, source files, GIS environment and selected calculation.
+The CLI emits a gross rainfall candidate with a reference to the canonical
+result digest, geometry, case, duration and stage. Keep the audit alongside
+it. No engineering adoption, climate adjustment or spatial placement occurs.
+
+Annual GSDM uses the annual selection. GTSMR uses an explicit catalogue
+season. For a Coastal annual depth, select summer explicitly when required
+by the catalogue. Use `--standard-area-km2` for a catalogue tie. Absent
+stages, partial cases and screening inputs are refused. Continue using the
+[separate scenario workflow](#climate-scenario-replay) for climate adjustments.
+
 ## Climate scenario replay
 
 `scenario` reads a canonical common-contract `assessment_result` JSON document

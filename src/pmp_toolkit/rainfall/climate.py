@@ -40,6 +40,21 @@ class DepthStage(StrEnum):
     CANDIDATE = "candidate_mm"
     ADOPTED = "adopted_mm"
 
+    def select(self, estimate: DepthEstimate) -> float:
+        """Read the requested depth in millimetres without substituting another stage."""
+        match self:
+            case DepthStage.ADJUSTED:
+                value = estimate.adjusted_mm
+            case DepthStage.PRELIMINARY_ROUNDED:
+                value = estimate.preliminary_rounded_mm
+            case DepthStage.CANDIDATE:
+                value = estimate.candidate_mm
+            case DepthStage.ADOPTED:
+                value = estimate.adopted_mm
+        if value is None:
+            raise ValueError("Selected historical depth stage is unavailable")
+        return value
+
 
 @dataclass(frozen=True, slots=True)
 class Evidence:
@@ -103,18 +118,7 @@ class HistoricalDepth:
     @property
     def depth_mm(self) -> float:
         """Return the selected unscaled historical gross depth in millimetres."""
-        match self.stage:
-            case DepthStage.ADJUSTED:
-                value = self.estimate.adjusted_mm
-            case DepthStage.PRELIMINARY_ROUNDED:
-                value = self.estimate.preliminary_rounded_mm
-            case DepthStage.CANDIDATE:
-                value = self.estimate.candidate_mm
-            case DepthStage.ADOPTED:
-                value = self.estimate.adopted_mm
-        if value is None:
-            raise ValueError("Selected historical depth stage is unavailable")
-        return value
+        return self.stage.select(self.estimate)
 
 
 @dataclass(frozen=True, slots=True)

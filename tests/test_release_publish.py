@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -185,7 +187,7 @@ def test_main_advancing_during_acceptance_prevents_publication(
     assert "Superseded main CI; no release." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("mode", ["draft", "new", "skip", "stale"])
+@pytest.mark.parametrize("mode", ["draft", "new", "skip", "stale", "collision"])
 def test_select_only_verified_main_version(
     publisher: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str
 ) -> None:
@@ -206,32 +208,47 @@ def test_select_only_verified_main_version(
             return {"object": {"sha": "c" * 40 if mode == "stale" else sha}}
         if "/pulls?" in endpoint:
             return [{"merged_at": "now", "merge_commit_sha": sha, "base": {"ref": "main"}}]
-        if "/artifacts?" in endpoint:
-            return {
-                "artifacts": [
-                    {
-                        "name": f"pmp-software-{sha}-1",
-                        "expired": False,
-                        "digest": "sha256:" + "d" * 64,
-                    }
-                ]
-            }
         raise AssertionError(endpoint)
 
     monkeypatch.setattr(publisher, "api", api)
     monkeypatch.setattr(publisher, "check_tag_policy", lambda: None)
+
+    def artifact(run_id: str, name: str, target: Path) -> dict[str, Any]:
+        assert mode != "stale" and run_id == "42" and name == f"pmp-software-{sha}-1"
+        files = [f"pmp_toolkit-{version}{suffix}" for suffix in ("-py3-none-any.whl", ".tar.gz")]
+        receipt = {
+            "schema_version": 1,
+            "source_commit": sha,
+            "source_tree": "e" * 40,
+            "workflow_run_id": 42,
+            "workflow_run_attempt": 1,
+            "build_version": version,
+            "event": "push",
+            "distributions": [
+                {"filename": file, "bytes": 1, "sha256": hashlib.sha256(b"x").hexdigest()} for file in files
+            ],
+        }
+        with zipfile.ZipFile(target, "w") as archive:
+            archive.writestr("build-receipt.json", json.dumps(receipt))
+            for file in files:
+                archive.writestr(file, b"x")
+        return {"id": 55, "digest": "sha256:" + "d" * 64}
+
+    monkeypatch.setattr(publisher, "artifact", artifact)
+    monkeypatch.setattr(importlib.import_module("release_acceptance"), "api", lambda _: {"tree": {"sha": "e" * 40}})
+    target_sha = "a" * 40 if mode == "collision" else sha
     release = (
         None
         if mode in {"new", "stale"}
         else {
             "id": 42,
-            "draft": mode != "skip",
-            "immutable": mode == "skip",
+            "draft": mode == "draft",
+            "immutable": mode in {"skip", "collision"},
             "prerelease": True,
-            "target_commitish": "a" * 40,
+            "target_commitish": target_sha,
         }
     )
-    ref = {"type": "commit", "sha": "a" * 40} if mode == "skip" else None
+    ref = {"type": "commit", "sha": target_sha} if mode in {"skip", "collision"} else None
 
     def release_for_tag(_: str) -> dict[str, Any] | None:
         return release
@@ -241,6 +258,11 @@ def test_select_only_verified_main_version(
 
     monkeypatch.setattr(publisher, "release_for_tag", release_for_tag)
     monkeypatch.setattr(publisher, "exact_tag", exact_tag)
+    if mode == "collision":
+        with pytest.raises(RuntimeError, match="another commit"):
+            publisher.select()
+        assert not calls
+        return
     if mode == "draft":
         with pytest.raises(RuntimeError, match="never replace"):
             publisher.select()

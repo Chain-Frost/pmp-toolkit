@@ -31,6 +31,7 @@ jobs:
       - run: python -m pip install "build>=1.2,<2" "ruff>=0.11,<1"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
+      - run: python .github/scripts/test_standard_release.py
       - name: Allocate the standard release version before building
         run: python .github/scripts/release_publish.py stamp
       - run: python -m build
@@ -49,9 +50,12 @@ jobs:
           src/pmp_toolkit/methods/gsdm/engine.py
           src/pmp_toolkit/methods/gtsmr.py
           src/pmp_toolkit/workflow.py
-      - run: python .github/scripts/test_standard_release.py
       - run: python -m pyright
-      - run: python -m coverage run --branch --source=src/pmp_toolkit -m pytest --durations=30 --durations-min=0.1
+      - name: Test with branch coverage
+        env:
+          PYTHONPATH: .github/pytest_plugins
+          PYTEST_ADDOPTS: ${{ github.event_name == 'pull_request' && '-p ci_validation_order --maxfail=1' || '' }}
+        run: python -m coverage run --branch --source=src/pmp_toolkit -m pytest --durations=30 --durations-min=0.1
       - name: Report statement and branch coverage
         shell: bash
         run: |

@@ -334,10 +334,15 @@ from pmp_toolkit.rainfall.design import generate_design_storm
 from pmp_toolkit.rainfall.model_exports import render_tuflow_csv
 
 request = assessed_storm_request(
-    long_run, registries, case_id=case_id, duration_s=86400,
+    long_run,
+    registries,
+    case_id=case_id,
+    duration_s=86400,
     depth_stage=DepthStage.PRELIMINARY_ROUNDED,
-    pattern_id=pattern_id, pattern_season=SeasonKind.SUMMER,
-    timestep_s=900, eligibility_reference=eligibility_reference,
+    pattern_id=pattern_id,
+    pattern_season=SeasonKind.SUMMER,
+    timestep_s=900,
+    eligibility_reference=eligibility_reference,
 )
 design = generate_design_storm(request, registries, event_id="A")
 storm = design.for_export()

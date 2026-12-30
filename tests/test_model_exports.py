@@ -705,3 +705,29 @@ def test_spatial_timing_refuses_underflow_and_inconsistent_parent_fractions() ->
         replace(series, intervals=(replace(series.intervals[0], cumulative_depth_mm=999), *series.intervals[1:]))
     with pytest.raises(ValueError, match="physical area"):
         design_storm_from_series(parent=replace(target, area_km2=1), series=series)
+
+
+def test_bc_files_use_explicit_names_and_protect_existing_files(tmp_path: Path) -> None:
+    exported = render_tuflow_csv(_storm(), (("B", "Rain_B"), ("A", "Rain_A")))
+    database, rainfall = tmp_path / "bc_dbase.csv", tmp_path / "event.csv"
+    names = {"A": "RF_01", "B": "RF_02"}
+    for bad in ({"A": "RF_01"}, {**names, "C": "RF_03"}, {**names, "B": "rf_01"}, {**names, "B": "RF!2"}):
+        with pytest.raises(ValueError):
+            exported.write_bc_files(database, rainfall, boundary_names=bad)
+    for path in (tmp_path / "BC_DBASE.csv", tmp_path / "event.txt", tmp_path / "a,b.csv", tmp_path / "sub" / "a.csv"):
+        with pytest.raises(ValueError):
+            exported.write_bc_files(database, path, boundary_names=names)
+    assert not list(tmp_path.iterdir())
+    for protected, other in ((database, rainfall), (rainfall, database)):
+        protected.write_bytes(b"original")
+        with pytest.raises(FileExistsError):
+            exported.write_bc_files(database, rainfall, boundary_names=names)
+        assert protected.read_bytes() == b"original" and not other.exists()
+        protected.unlink()
+    exported.write_bc_files(database, rainfall, boundary_names=names)
+    assert rainfall.read_bytes() == exported.to_csv().encode()
+    assert database.read_text(encoding="ascii").splitlines() == [
+        "Name,Source,Column 1,Column 2",
+        "RF_02,event.csv,Time_hours,Rain_B",
+        "RF_01,event.csv,Time_hours,Rain_A",
+    ]

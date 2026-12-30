@@ -697,7 +697,16 @@ def test_qualified_rule_native_gtsmr_dispatch(
     )
     stm, boundary = tmp_path / "design.stm", tmp_path / "design.csv"
     render_rorb_stm(storm, ("south", "north"), 200, title=zone).write_stm(stm)
-    render_tuflow_csv(storm, (("north", "N"), ("south", "S"))).write_csv(boundary)
+    database = tmp_path / "bc_dbase.csv"
+    render_tuflow_csv(storm, (("north", "N"), ("south", "S"))).write_bc_files(
+        database, boundary, boundary_names={"south": "RF_02", "north": "RF_01"}
+    )
+    with database.open(encoding="ascii", newline="") as stream:
+        bindings = {row["Name"]: row for row in csv.DictReader(stream)}
+    assert set(bindings) == {"RF_01", "RF_02"}
+    assert all(row["Column 1"] == "Time_hours" and row["Source"] == "design.csv" for row in bindings.values())
+    assert [bindings[name]["Column 2"] for name in ("RF_01", "RF_02")] == ["N", "S"]
+    boundary = database.parent / bindings["RF_01"]["Source"]
     payload = stm.read_bytes()
     totals = tuple(map(float, parse_design_stm(payload).model.depths_mm))
     assert totals == pytest.approx(expected[::-1], rel=1e-6)

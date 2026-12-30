@@ -444,6 +444,16 @@ def publish_gross_storm(distribution, storm, event_reference, model_order, colum
     render_tuflow_csv(storm, columns).write_csv(Path("rainfall.csv"))
 ```
 
+For an agent preparing a new TUFLOW database, use the
+[paired CSV writer](MODEL_EXPORTS.md#write-a-standalone-tuflow-bc-database)
+in place of the last line. Supply reviewed RF names for every subarea.
+Record the [release receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1),
+project index hashes, selected case, duration, depth stage, eligibility,
+scaling and temporal pattern with the partition and model mapping. Check
+those choices against the result and audit before transferring values to
+another command. Retain blocked alternatives and keep model files separate
+from adopted engineering results.
+
 Call `partition_storm` once for each selected historical or scenario depth.
 For a historical event construct `SelectedGrossDepth(86400, historical_mm,
 historical_reference)` and pass `"historical"`; for a scenario use

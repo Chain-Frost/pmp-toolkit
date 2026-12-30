@@ -367,6 +367,27 @@ def test_conservative_intermediate_bounds() -> None:
     assert replace(constraint, interpolate=False).evaluate(polygon, 14_400, 0)[0] is Applicability.UNCERTAIN
 
 
+def test_intermediate_uncertainty_widens_analytical_bounds() -> None:
+    region = box(0, 0, 100, 100)
+    face = IntermediateFace(region, LineString([(0, 0), (0, 100)]), LineString([(100, 0), (100, 100)]))
+    constraint = GsdmDurationConstraint(box(100, 0, 200, 100), (face,), True)
+    polygon = box(40, 40, 46, 48)
+
+    # A 6 m by 8 m polygon has a 10 m diagonal and is 40 m and 54 m
+    # from the parallel lines. With 2 m uncertainty the lower fraction
+    # is 38/104 and the upper fraction is 1/2.
+    assert constraint.evaluate(polygon, 14_746, 2)[0] is Applicability.APPLICABLE
+    assert constraint.evaluate(polygon, 14_747, 2)[0] is Applicability.UNCERTAIN
+    assert constraint.evaluate(polygon, 16_200, 2)[0] is Applicability.UNCERTAIN
+    assert constraint.evaluate(polygon, 16_201, 2)[0] is Applicability.NOT_APPLICABLE
+    assert constraint.evaluate(polygon, 14_747, 0)[0] is Applicability.APPLICABLE
+    assert constraint.evaluate(polygon, 16_100, 0)[0] is Applicability.NOT_APPLICABLE
+    assert constraint.evaluate(polygon, 10_800, 40) == (
+        Applicability.UNCERTAIN,
+        "gsdm_duration_band_overlap_or_boundary",
+    )
+
+
 def test_unqualified_and_incompatible(
     prepared: tuple[RegistrySet, tuple[TrustedIndex, ...], dict[str, object]],
 ) -> None:

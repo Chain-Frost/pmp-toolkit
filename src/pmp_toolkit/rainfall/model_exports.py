@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, DecimalException, Inexact, localcontext
 from fractions import Fraction
@@ -15,7 +17,7 @@ from typing import TYPE_CHECKING, Literal, Self
 
 from packaging.version import Version
 
-from pmp_toolkit._publication import staged_output
+from pmp_toolkit._publication import staged_output, staged_outputs
 from pmp_toolkit.core.units import Quantity
 from pmp_toolkit.core.validation import require_instance, require_items
 from pmp_toolkit.rainfall._gross import closes as _close
@@ -780,6 +782,55 @@ class TuflowStormExport:
         """Delegate exclusive creation to the canonical BC data writer."""
         with staged_output(path) as staged:
             self.boundary.write_csv(staged)
+
+    def write_bc_files(self, database: Path, rainfall: Path, *, boundary_names: Mapping[str, str]) -> None:
+        """Create a standalone TUFLOW BC database and its adjacent rainfall CSV.
+
+        Parameters
+        ----------
+        database
+            New BC database CSV. Existing model files are never updated.
+        rainfall
+            New data CSV in the same directory, referenced by filename.
+        boundary_names
+            Explicit mapping from each storm subarea ID to its model RF name.
+            Names and data columns use simple ASCII identifiers for literal lookup.
+
+        Raises
+        ------
+        ValueError
+            For ambiguous names, incomplete mappings or incompatible paths.
+        FileExistsError
+            If either destination already exists.
+        """
+        if database.parent.resolve() != rainfall.parent.resolve():
+            raise ValueError("BC database and rainfall must share a directory")
+        if database.suffix.lower() != ".csv" or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.-]*[.]csv", rainfall.name, re.ASCII | re.IGNORECASE
+        ):
+            raise ValueError("Use CSV paths and a simple rainfall filename")
+        if database.name.casefold() == rainfall.name.casefold():
+            raise ValueError("BC database and rainfall filenames must be distinct")
+        if set(boundary_names) != {source for source, _ in self.column_mapping}:
+            raise ValueError("Provide a boundary name for every storm subarea and no others")
+        rows: list[tuple[str, str, str, str]] = []
+        seen: set[str] = set()
+        for source, column in self.column_mapping:
+            name = boundary_names[source]
+            for label in (name, column):
+                _identity(label)
+                if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", label):
+                    raise ValueError("Use simple literal BC names and rainfall columns")
+            if name.casefold() in seen:
+                raise ValueError("BC names must be unique ignoring case")
+            seen.add(name.casefold())
+            rows.append((name, rainfall.name, "Time_hours", column))
+        with staged_outputs(rainfall, database) as staged:
+            self.boundary.write_csv(staged[rainfall])
+            with staged[database].open("x", encoding="ascii", newline="") as stream:
+                writer = csv.writer(stream, lineterminator="\n")
+                writer.writerow(("Name", "Source", "Column 1", "Column 2"))
+                writer.writerows(rows)
 
 
 def render_tuflow_csv(storm: GrossStorm, column_mapping: tuple[tuple[str, str], ...]) -> TuflowStormExport:

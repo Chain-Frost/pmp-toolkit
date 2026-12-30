@@ -143,7 +143,7 @@ Both model exporters use the canonical `pyrorb` import namespace introduced by
 source `f8cb603319ac63af88ae1dffb2a77a41cff20f96`.
 The [independently authenticated wheel](https://github.com/Chain-Frost/pyrorb/issues/266#issuecomment-7280312939)
 has SHA-256 `3781f16ed90f757d2b4a14dafe0e6f235cd0230fd42eb1e865b389db066c729e`.
-The optional dependency is declared as bare `pyrorb`, without a version pin.
+The models extra sets a minimum supported PyRORB version and permits newer releases.
 Export calls require version 26.11.30.1 or newer and the supported canonical
 APIs; missing or older installations are refused with an installation/upgrade
 diagnostic. No legacy namespace fallback is provided. To upgrade an existing
@@ -221,7 +221,41 @@ per-column totals and whether a dry boundary-only tail was added).
 `to_csv()` and exclusive `write_csv()` delegate to that writer; there is no
 duplicate native CSV grammar.
 
-The file is metric STEPPED interval-end rainfall in mm with simulation
+### Write a standalone TUFLOW BC database
+
+For a new pair, replace the preceding `write_csv` call with this call.
+The keys are storm subarea IDs. Values are the exact model RF names, which
+can differ from both the subarea IDs and rainfall column headings.
+
+```python
+exported.write_bc_files(
+    Path("bc_dbase.csv"),
+    Path("rainfall.csv"),
+    boundary_names={"A": "RF_01", "B": "RF_02"},
+)
+```
+
+The writer stages both new files in the same existing directory and refuses
+to overwrite either. It emits the following [BC database](https://docs.tuflow.com/classic-hpc/manual/2026.3/07-Boundaries-and-Initial-Conditions.html)
+for the mapping above. Column order follows the explicit rainfall mapping.
+
+```csv
+Name,Source,Column 1,Column 2
+RF_02,rainfall.csv,Time_hours,Rain_B_mm
+RF_01,rainfall.csv,Time_hours,Rain_A_mm
+```
+
+For a new standalone model with both CSVs beside the TCF, use
+`BC Database == bc_dbase.csv` and `Rainfall Boundaries == STEPPED`.
+Match the names to the intended rainfall polygons. Check that no configured
+event substitutions match these fields. For existing models, review and
+integrate the rows with the existing database, retaining other boundaries.
+The writer never edits a model, infers polygon names or runs TUFLOW.
+Use simple ASCII letters, digits, underscores, dots and hyphens for the
+rainfall filename, columns and RF names. Start each with a letter, digit
+or underscore. RF names must be unique ignoring case.
+
+The rainfall data file is metric STEPPED interval-end rainfall in mm with simulation
 hours, not intensity or a BC database/control file. A zero anchor and a
 conditional dry boundary-only tail are necessary for the documented
 boundary convention; the latter does not extend the physical rainfall

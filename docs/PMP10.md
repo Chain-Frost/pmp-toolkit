@@ -35,6 +35,12 @@ evidenced adopted depth. Use the same temporal selection for all alternatives
 when generating gross storms. A candidate changing the reference calculation frame or depth basis is refused.
 Use a common projected CRS for translated centres.
 
+To compare flood response, run each accepted rainfall field through the same
+independently reviewed loss, routing and hydraulic models. Hold other inputs,
+initial conditions and clocks fixed. Compare peak flows, levels and timing at
+the same locations. A rainfall delta alone cannot establish a critical flood.
+See the [paired BC export](MODEL_EXPORTS.md#write-a-standalone-tuflow-bc-database).
+
 ## Windowed export (#102)
 
 Install the netcdf extra. The target is the [TUFLOW Classic/HPC 2026.3

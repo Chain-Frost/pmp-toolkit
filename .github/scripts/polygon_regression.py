@@ -69,6 +69,56 @@ def check_wa(project: Path) -> None:
     print("PASS WA Coastal GTSMR 610 mm preliminary, Inland GSAM blocked")
 
 
+def check_qld(project: Path) -> None:
+    """Exercise native factors separately from geographic eligibility or adoption."""
+    from pyproj import Transformer
+    from shapely.geometry import box
+    from shapely.ops import transform
+
+    from pmp_toolkit.data.config import read_project_config
+    from pmp_toolkit.data.raster import RasterCoverageError
+    from pmp_toolkit.methods import gtsmr
+
+    registries = read_project_config(project / "project.json").open_registries()
+    to_grid = Transformer.from_crs(9473, 4283, always_xy=True)
+
+    def calculate(west: float, south: float) -> gtsmr.RegistryCalculation:
+        square = box(west, south, west + 10000, south + 10000).segmentize(50)
+        return gtsmr.calculate_from_registry(
+            registries,
+            gtsmr.TableKind.COASTAL_ANNUAL,
+            square.area / 1e6,
+            wkt=transform(to_grid.transform, square).wkt,
+            crs="EPSG:4283",
+            durations_s=(86400,),
+        )
+
+    # Independently forward-project native cell centres into each 100 km² square.
+    result = calculate(1510972.3970667212, -2196583.731940132)
+    expected = (94.40933588405797, 1.0, 1.1812381449275362)
+    for receipt, mean in zip(result.grid_means, expected, strict=True):
+        oracle.require(
+            receipt.centre_count == 345 and math.isclose(receipt.mean, mean, rel_tol=1e-12),
+            "Queensland grid selection changed",
+        )
+    (depth,) = result.preliminary.depths
+    oracle.require(
+        depth.duration_s == 86400
+        and depth.raw_depths[0].depth_mm == 1327
+        and math.isclose(depth.adjusted_mm, 1327 * expected[0] / 120 * expected[2], rel_tol=1e-12)
+        and depth.preliminary_rounded_mm == 1230
+        and depth.adopted_mm is None,
+        "Queensland annual GTSMR control changed",
+    )
+    try:
+        calculate(1547231.5813549876, -2156030.206249253)
+    except RasterCoverageError as error:
+        oracle.require((error.centre_count, error.nodata_count) == (344, 248), "Queensland EPW mask changed")
+    else:
+        raise RuntimeError("Partial Queensland EPW coverage supplied a depth")
+    print("PASS Queensland GTSMR 1230 mm preliminary and incomplete EPW refusal")
+
+
 def main() -> None:
     (wheel,) = Path("dist").glob("*.whl")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -93,6 +143,7 @@ def main() -> None:
         with chdir(project):
             oracle.check(root, "3.14")
             check_wa(project)
+            check_qld(project)
         receipt = oracle.read_json(root / "receipts" / "3.14" / "acceptance.json")
         print(commit, receipt["actual_depth"], receipt["missing_input_exit"])
 

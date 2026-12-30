@@ -60,3 +60,27 @@ selected 450 mm test depth yields four 112.5 mm increments and four dry
 increments at a three-hour step. Both reopened formats must preserve those
 exact increments. No control adopts a site depth, runs a routing model or
 establishes national applicability.
+
+## Installed regional controls
+
+The [installed polygon job](../.github/scripts/polygon_regression.py) uses the
+hash-verified v1.4.0 complete ZIP. WA exercises the transition CLI and keeps
+the unsupported Inland result blocked. Queensland isolates the Coastal
+annual table and native factors from zone eligibility. Neither constructed
+100 km² square is an adopted catchment assessment.
+
+To reproduce the Queensland references independently, project the EPSG:4283
+grid centres into EPSG:9473 and count those inside each 10,000 m square
+extending east and north from the following coordinates.
+
+| Southwest corner (m) | Independent check |
+|---|---|
+| 1510972.3970667212, −2196583.731940132 | 345 centres per factor. Mean EPW 94.40933588405797 mm, DAF 1 and TAF 1.1812381449275362. |
+| 1547231.5813549876, −2156030.206249253 | 248 of 344 annual EPW centres masked. Refuse the calculation. |
+
+For the complete square, use the 100 km², 24 h ordinate of 1327 mm.
+Multiply by mean EPW / 120 mm, DAF and TAF. Check the means and adjusted
+depth at relative tolerance 1e-12, then require 1230 mm preliminary and
+no adopted depth. Check counts exactly. The synthetic regional dispatch
+tests separately reopen the BC database, resolve its adjacent CSV, and
+compare the two RF mappings and interval volumes against the STM.

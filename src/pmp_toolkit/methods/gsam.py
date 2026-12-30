@@ -93,18 +93,44 @@ class CatchmentFactors:
 
     @property
     def summer_maf(self) -> float:
-        """Return summer EPW divided by the standard 80.8 mm."""
+        """Calculate the summer moisture adjustment factor.
+
+        Returns
+        -------
+        float
+            Dimensionless ratio of summer EPW to the standard 80.8 mm.
+        """
         return self.summer_epw_mm / SUMMER_STANDARD_EPW_MM
 
     @property
     def autumn_maf(self) -> float:
-        """Return autumn EPW divided by the standard 71.0 mm."""
+        """Calculate the autumn moisture adjustment factor.
+
+        Returns
+        -------
+        float
+            Dimensionless ratio of autumn EPW to the standard 71.0 mm.
+        """
         return self.autumn_epw_mm / AUTUMN_STANDARD_EPW_MM
 
 
 @dataclass(frozen=True, slots=True)
 class PreliminaryResult:
-    """Unenveloped worksheet values, not an adopted design estimate."""
+    """Record unenveloped GSAM worksheet depths before engineering adoption.
+
+    Attributes
+    ----------
+    factors : CatchmentFactors
+        Seasonal equivalent precipitable water (EPW), modified topographic adjustment factor and evidence.
+    raw_depth_evidence : str
+        Locator for the source chart readings or replay fixture.
+    summer_adjusted_mm : float
+        Summer component after applying the summer moisture and topographic factors, in millimetres.
+    autumn_adjusted_mm : float
+        Autumn component after applying the autumn moisture and topographic factors, in millimetres.
+    depth : DepthEstimate
+        Raw components, the larger seasonal adjusted depth and its preliminary value rounded to 10 mm.
+    """
 
     factors: CatchmentFactors
     raw_depth_evidence: str

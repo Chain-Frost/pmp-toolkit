@@ -67,7 +67,13 @@ class RuleAssessmentRun:
 
     @property
     def cases(self) -> tuple[MethodCaseResult, ...]:
-        """All cases, including blocked and inapplicable selections."""
+        """Expose the cases in the canonical assessment.
+
+        Returns
+        -------
+        tuple of MethodCaseResult
+            All cases in result order, including blocked and inapplicable selections.
+        """
         return self.result.cases
 
     def write_json(self, destination: Path | str) -> None:

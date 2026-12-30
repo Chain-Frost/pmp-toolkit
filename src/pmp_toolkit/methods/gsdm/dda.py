@@ -29,7 +29,25 @@ class GsdmError(ValueError):
 
 
 def finite_number(value: object, name: str) -> float:
-    """Return a finite real number, rejecting booleans and nonnumeric inputs."""
+    """Convert a real number to a finite binary64 value.
+
+    Parameters
+    ----------
+    value : object
+        Candidate integer or floating-point value.
+    name : str
+        Field label for error messages.
+
+    Returns
+    -------
+    float
+        Finite value in the input's units.
+
+    Raises
+    ------
+    GsdmError
+        If the value is a boolean, nonnumeric, non-finite or outside binary64 range.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GsdmError(f"{name} must be a finite number")
     try:
@@ -42,7 +60,25 @@ def finite_number(value: object, name: str) -> float:
 
 
 def positive_number(value: object, name: str) -> float:
-    """Return a strictly positive finite real number."""
+    """Require a strictly positive finite real number.
+
+    Parameters
+    ----------
+    value : object
+        Candidate integer or floating-point value.
+    name : str
+        Field label for error messages.
+
+    Returns
+    -------
+    float
+        Strictly positive finite value in the input's units.
+
+    Raises
+    ------
+    GsdmError
+        If the value is invalid or not strictly positive.
+    """
     number = finite_number(value, name)
     if number <= 0:
         raise GsdmError(f"{name} must be positive")
@@ -50,13 +86,39 @@ def positive_number(value: object, name: str) -> float:
 
 
 def validate_area(area_km2: float) -> None:
-    """Require an area between zero and 1000 km² inclusive."""
+    """Check the GSDM area domain.
+
+    Parameters
+    ----------
+    area_km2 : float
+        Catchment area in square kilometres. Zero denotes a point.
+
+    Raises
+    ------
+    GsdmError
+        If the area is invalid or outside the inclusive range from zero to 1000 square kilometres.
+    """
     if not 0 <= finite_number(area_km2, "area_km2") <= 1000:
         raise GsdmError("GSDM area must be in 0..1000 km²")
 
 
 def validate_duration(duration_s: int) -> None:
-    """Require an integer duration from 900 to 21600 seconds inclusive."""
+    """Check the GSDM duration domain.
+
+    Parameters
+    ----------
+    duration_s : int
+        Requested duration in whole seconds.
+
+    Raises
+    ------
+    GsdmError
+        If the duration is invalid or outside the inclusive range from 900 to 21600 seconds.
+
+    Notes
+    -----
+    The request must also meet the separately established catchment-specific duration limit.
+    """
     if type(duration_s) is not int or not DURATIONS_S[0] <= duration_s <= DURATIONS_S[-1]:
         raise GsdmError("GSDM duration must be integer seconds in 900..21600")
 
@@ -136,22 +198,33 @@ class DdaTable:
         Parameters
         ----------
         duration_s : int
-            Requested duration in seconds.
+            Requested whole-second duration from 900 to 21600 seconds inclusive.
         terrain : Terrain
-            Combined through one hour, smooth or rough above one hour.
+            Terrain category. Short durations use the combined curve regardless of
+            category. Above one hour, supply smooth or rough terrain.
         area_km2 : float
-            Catchment area in square kilometres.
+            Catchment area from zero to 1000 square kilometres inclusive. Zero is a point.
 
         Returns
         -------
         float
             Raw depth in millimetres.
 
+        Raises
+        ------
+        GsdmError
+            If inputs are outside the supported domain or a required curve or bracket depth is unavailable.
+
         Notes
         -----
-        Between the point and 1 km², interpolate in linear area. Above 1 km²,
-        interpolate depth in log area. Between native durations, interpolate
-        log depth in linear duration. Missing brackets are refused.
+        Between the point and 1 km², interpolate depth in linear area. Above 1 km²,
+        interpolate depth in log area. Between native durations, interpolate log depth
+        in linear duration. A missing endpoint prevents any interpolation using it.
+
+        References
+        ----------
+        Bureau of Meteorology, June 2003, The Estimation of Probable Maximum
+        Precipitation in Australia: Generalised Short-Duration Method, Figure 4.
         """
         validate_area(area_km2)
         validate_duration(duration_s)
@@ -241,7 +314,17 @@ def decode_dda(value: object) -> DdaTable:
 
 @dataclass(frozen=True, slots=True)
 class LoadedDda:
-    """Bind a DDA table to its resource reference and distribution status."""
+    """Bind a DDA table to its resource reference and distribution status.
+
+    Attributes
+    ----------
+    table : DdaTable
+        Validated Figure 4 depth curves with unavailable samples retained.
+    reference : ResourceReference
+        Exact selected DDA resource and pack identity.
+    distribution : str
+        Distribution status reported by the selected registry.
+    """
 
     table: DdaTable
     reference: ResourceReference

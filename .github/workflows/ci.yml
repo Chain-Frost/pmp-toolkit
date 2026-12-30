@@ -47,6 +47,7 @@ jobs:
           python -X utf8 -m numpydoc lint --config .
           src/pmp_toolkit/core/units.py
           src/pmp_toolkit/methods/gsam.py
+          src/pmp_toolkit/methods/gsdm/dda.py
           src/pmp_toolkit/methods/gsdm/engine.py
           src/pmp_toolkit/methods/gtsmr.py
           src/pmp_toolkit/workflow.py

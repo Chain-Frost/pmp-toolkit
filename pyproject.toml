@@ -100,5 +100,10 @@ convention = "numpy"
 ".github/**" = ["D"]
 
 [tool.numpydoc_validation]
-checks = ["PR01", "PR02", "PR03", "RT03"]
+checks = [
+    "GL06", "GL07", "GL08",
+    "PR01", "PR02", "PR03", "PR04", "PR05", "PR06", "PR07", "PR08", "PR09", "PR10",
+    "RT01", "RT02", "RT03", "RT04", "RT05",
+    "YD01", "SA02", "SA03", "SA04",
+]
 exclude = ['\._']

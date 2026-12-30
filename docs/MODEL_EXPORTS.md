@@ -172,10 +172,16 @@ serialized bytes and prepared inputs (including original scenario/depth
 identity and verified model order). No-clobber STM creation is explicit.
 The adapter delegates both layouts to the canonical serializers; independent
 literal byte and parsing controls verify the expected timing, order, dry bins,
-per-series and area-weighted interval volume. No native solver run or
-CATG geometry/area verification is implied. Uniform direct format support
-does not establish executable PyRORB RunModel support; use the separately
-qualified native format where appropriate.
+per-series and area-weighted interval volume.
+
+The [routing regression](../tests/test_model_exports.py) binds an exported direct
+STM to a synthetic 1 km² PyRORB catchment with one linear natural reach, zero
+initial and continuing losses, and a 450 s timestep. Its three rainfall
+intervals contain 2, 0 and 3 mm. Trapezoidal outlet volume plus final storage
+recovers the input 5,000 m³, and an independent linear-reservoir calculation
+gives an outlet peak of approximately 1.848 m³/s at 0.5 model hours.
+This evidence is bounded to the synthetic PyRORB calculation. Native routing,
+model geometry and event suitability require their own checks.
 
 For offline wheel smoke, include the optional dependency in the wheelhouse
 alongside the base runtime wheels: `python -m pip download --only-binary=:all:

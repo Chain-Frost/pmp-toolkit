@@ -328,7 +328,15 @@ class GsdmInput:
             raise GsdmError("Unknown factor rounding policy")
 
     def active_terrain(self) -> tuple[tuple[Terrain, float], ...]:
-        """Return the combined unit weight through one hour or positive terrain weights above one hour."""
+        """Select the terrain components used by the requested duration.
+
+        Returns
+        -------
+        tuple of tuple of Terrain and float
+            Category and dimensionless weight pairs. Through one hour the combined category
+            has unit weight. Above one hour the smooth and rough weights are returned in
+            that order, omitting zero weights.
+        """
         if self.duration_s <= 3600:
             return ((Terrain.COMBINED, 1.0),)
         terrain = self.terrain
@@ -343,7 +351,35 @@ class GsdmInput:
 
 @dataclass(frozen=True, slots=True)
 class GsdmDepth:
-    """Unadopted candidate, with exact raw/used inputs and source identities."""
+    """Record an unadopted GSDM candidate with calculation and source evidence.
+
+    Attributes
+    ----------
+    inputs : GsdmInput
+        Evidenced area, duration, adjustment factors and terrain weights used in the calculation.
+    depth : DepthEstimate
+        Raw components, adjusted depth and preliminary depth rounded to the nearest 10 mm.
+    weighted_dda_mm : float
+        Terrain-weighted raw duration-depth-area (DDA) depth in millimetres.
+    raw_maf : float
+        Dimensionless moisture adjustment factor before calculation.
+    used_maf : float
+        Dimensionless moisture adjustment factor applied at full precision.
+    raw_eaf : float
+        Dimensionless elevation adjustment factor before worksheet rounding.
+    used_eaf : float
+        Dimensionless elevation adjustment factor applied under the selected rounding policy.
+    full_precision_adjusted_mm : float
+        Weighted raw depth multiplied by the full-precision moisture and elevation factors, in millimetres.
+    dda_evidence : str
+        Locator for the chart readings or identity of the bound tabulation.
+    resources : tuple of ResourceReference
+        Bound DDA and native EPW source references, in that order when both are present.
+    dda_distribution : str
+        Distribution status of the bound DDA table, or ``"manual_unadmitted"`` for supplied chart readings.
+    screening : bool
+        True for zero-area point estimates or the point EPW screening route.
+    """
 
     inputs: GsdmInput
     depth: DepthEstimate
@@ -424,12 +460,25 @@ def calculate_manual(inputs: GsdmInput, components: tuple[RawDepth, ...], *, evi
     GsdmDepth
         Weighted raw depth, factor-adjusted depth and preliminary depth rounded to 10 mm.
 
+    Raises
+    ------
+    GsdmError
+        If the source evidence is empty, components are duplicated or incompatible,
+        or their depths cannot produce finite positive adjusted depths.
+
+    See Also
+    --------
+    calculate_gsdm : Calculate the preliminary depth using a bound DDA resource.
+
     Examples
     --------
+    An invented manual replay shows the raw, adjusted and preliminary stages in millimetres.
+
     >>> inputs = GsdmInput(1, 3600, 3600, "example area", "example duration",
     ...                    Moisture(1, "example MAF"), Elevation(1, "example EAF"))
-    >>> calculate_manual(inputs, (RawDepth("combined", 123),), evidence="synthetic").depth.preliminary_rounded_mm
-    120.0
+    >>> candidate = calculate_manual(inputs, (RawDepth("combined", 123),), evidence="synthetic")
+    >>> candidate.weighted_dda_mm, candidate.depth.adjusted_mm, candidate.depth.preliminary_rounded_mm
+    (123.0, 123.0, 120.0)
     """
     return _calculate(inputs, components, evidence, None)
 

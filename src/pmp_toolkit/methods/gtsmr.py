@@ -253,7 +253,13 @@ class RawLookup:
 
     @property
     def increasing_bracket(self) -> bool:
-        """Report whether the source depth increases across the bracket."""
+        """Report whether the source depth increases across the bracket.
+
+        Returns
+        -------
+        bool
+            True when both source depths are present and the upper-area depth exceeds the lower-area depth.
+        """
         return (
             self.lower.depth_mm is not None
             and self.upper.depth_mm is not None
@@ -344,12 +350,24 @@ class CatchmentFactors:
 
     @property
     def standard_epw_mm(self) -> float:
-        """Return the standard EPW of 120 mm for annual or 82.30 mm for winter."""
+        """Select the reference equivalent precipitable water (EPW).
+
+        Returns
+        -------
+        float
+            Standard EPW in millimetres. The annual value is 120.0 and the winter value is 82.30.
+        """
         return 82.30 if self.epw_season is SeasonKind.WINTER else 120.0
 
     @property
     def maf(self) -> float:
-        """Return the ratio of catchment EPW to the standard EPW."""
+        """Calculate the moisture adjustment factor.
+
+        Returns
+        -------
+        float
+            Dimensionless ratio of catchment EPW to the standard EPW for the selected season.
+        """
         return self.epw_mm / self.standard_epw_mm
 
 

@@ -238,7 +238,23 @@ class Quantity:
         return convert_value(origin.value, origin.unit, unit)
 
     def seconds(self) -> int:
-        """Convert a time edge or duration without rounding fractional seconds."""
+        """Convert a time edge or duration without rounding fractional seconds.
+
+        Returns
+        -------
+        int
+            Exact time or duration in whole seconds.
+
+        Raises
+        ------
+        ValueError
+            If the source unit is incompatible with seconds or the converted value is fractional or out of range.
+
+        Examples
+        --------
+        >>> Quantity(0.5, "min").seconds()
+        30
+        """
         origin = self.supplied or self
         exact = convert_exact(Fraction(str(origin.value)), origin.unit, "s")
         if exact.denominator != 1:

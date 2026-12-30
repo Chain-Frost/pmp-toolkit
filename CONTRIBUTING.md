@@ -74,6 +74,8 @@ Reviewers check scientific meaning, units and references. Run examples with
 
 ## Test coverage
 
+Pull request CI runs the lightweight units, input validation and core contract tests first and stops at the first failure on every attempt. Main CI and local pytest runs keep the default order and report all failures.
+
 Run `python -m coverage run --branch --source=src/pmp_toolkit -m pytest` in the development environment,
 then `python -m coverage report -m`. CI instruments the existing pytest run once.
 The job summary shows missing statements and branches. Download `pytest-coverage`

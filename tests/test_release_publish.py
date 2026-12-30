@@ -235,7 +235,12 @@ def test_select_only_verified_main_version(
         return {"id": 55, "digest": "sha256:" + "d" * 64}
 
     monkeypatch.setattr(publisher, "artifact", artifact)
-    monkeypatch.setattr(importlib.import_module("release_acceptance"), "api", lambda _: {"tree": {"sha": "e" * 40}})
+
+    def git_tree(endpoint: str) -> dict[str, dict[str, str]]:
+        assert endpoint.endswith(f"/git/commits/{sha}")
+        return {"tree": {"sha": "e" * 40}}
+
+    monkeypatch.setattr(importlib.import_module("release_acceptance"), "api", git_tree)
     target_sha = "a" * 40 if mode == "collision" else sha
     release = (
         None

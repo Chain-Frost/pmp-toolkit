@@ -60,7 +60,7 @@ Future software candidates must preserve the accepted limits and identify
 exact source, distribution and compatible profiles. Do not hold them for
 separately qualified extensions or site-specific adoption. Follow the
 owner-approved protected-main publication process in [RELEASE.md](RELEASE.md);
-PyPI and Datapack publication require separate owner approval.
+standard Toolkit publication includes PyPI. Datapack publication requires separate owner approval.
 
 ## Earlier development work — PMP2
 

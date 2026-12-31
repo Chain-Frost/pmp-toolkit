@@ -89,6 +89,9 @@ jobs:
     if: needs.select.outputs.mode == 'standard' && needs.acceptance.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      wheel: ${{ steps.release.outputs.wheel }}
+      sdist: ${{ steps.release.outputs.sdist }}
     permissions:
       actions: read
       contents: write
@@ -102,9 +105,54 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Verify the accepted merge, publish and record the receipt
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.select.outputs.version }}
           ACCEPTANCE_NAME: ${{ needs.acceptance.outputs.artifact_name }}
           ACCEPTANCE_DIGEST: ${{ needs.acceptance.outputs.artifact_digest }}
         run: python3 .github/scripts/standard_release.py publish-merge
+
+  pypi:
+    needs: [select, publish-merge]
+    if: github.repository == 'Chain-Frost/pmp-toolkit' && needs.select.outputs.mode == 'standard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pmp-toolkit/${{ needs.select.outputs.version }}/
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      WHEEL_SHA: ${{ needs.publish-merge.outputs.wheel }}
+      SDIST_SHA: ${{ needs.publish-merge.outputs.sdist }}
+    steps:
+      - name: Download only the accepted distributions and check both hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          wheel="pmp_toolkit-$VERSION-py3-none-any.whl"
+          sdist="pmp_toolkit-$VERSION.tar.gz"
+          mkdir dist
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir dist -p "$wheel" -p "$sdist"
+          printf '%s  %s\n' "$WHEEL_SHA" "dist/$wheel" "$SDIST_SHA" "dist/$sdist" | sha256sum --strict --check
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Publish with PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+      - name: Verify the exact public PyPI file set and hashes
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 10 \
+            "https://pypi.org/pypi/pmp-toolkit/$VERSION/json" -o release.json
+          jq -e --arg v "$VERSION" --arg whl "$WHEEL_SHA" --arg src "$SDIST_SHA" '
+            .info.version == $v and (.urls | length == 2) and
+            all(.urls[]; .yanked == false) and
+            (.urls | map({key: .filename, value: .digests.sha256}) | from_entries) ==
+              {("pmp_toolkit-" + $v + "-py3-none-any.whl"): $whl,
+               ("pmp_toolkit-" + $v + ".tar.gz"): $src}
+          ' release.json

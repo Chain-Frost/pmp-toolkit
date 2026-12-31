@@ -59,10 +59,31 @@ class StandardReleaseTests(unittest.TestCase):
         self.assertIn("Hydrology Datapack v1.4.0.", notes)
         wheel = "pmp_toolkit-0.1.27-py3-none-any.whl"
         self.assertIn(f"/download/v0.1.27/{wheel}", notes)
+        self.assertIn("/releases/download/v0.1.27/SHA256SUMS.txt", notes)
+        self.assertNotIn("/issues/1", notes)
         self.assertIn(f"verify-asset v0.1.27 {wheel}", notes)
         self.assertIn(f"./{wheel}[gis,reports,models]", notes)
         for historical in ("v0.1.0", "v0.1.1", "v0.1.2"):
             self.assertNotIn("verify-asset", standard.metadata(historical, SHA)[1])
+
+    def test_publication_receipt_is_a_job_summary_without_issue_write(self):
+        summary = self.root / "summary"
+        build = {
+            **self.build,
+            "source_tree": "b" * 40,
+            "build_run_id": "12",
+            "artifact_id": "34",
+            "artifact_sha256": "c" * 64,
+        }
+        with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
+            standard.record_publication(TAG, build, "56", "d" * 64)
+        report = summary.read_text(encoding="utf-8")
+        self.assertIn(f"/releases/tag/{TAG}", report)
+        self.assertIn("c" * 64, report)
+        self.assertIn("d" * 64, report)
+        for item in build["release_files"]:
+            self.assertIn(item["sha256"], report)
+        self.run.assert_not_called()
 
     def test_cross_platform_receipt_order(self):
         names = [

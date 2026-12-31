@@ -3,7 +3,8 @@
 Use the [current installation instructions](RELEASE.md#current-standard-release),
 [workflow checks](WORKFLOW_REGRESSION.md) and [numerical review](validation/numerical-dispositions.md).
 Check the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
-against the matching [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
+against its `SHA256SUMS.txt` asset and the matching successful
+[publication workflow](https://github.com/Chain-Frost/pmp-toolkit/actions/workflows/auto-publish.yml).
 The verified [v0.1.7 checkpoint](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-8149117588)
 passed installed acceptance on Windows Python 3.11 and 3.14 with the 27-resource baseline.
 Automatic GSAM complete storms use both profiles in the

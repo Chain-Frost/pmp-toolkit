@@ -679,12 +679,8 @@ def draft(root: Path) -> None:
     report.extend(f"- {item['filename']}: {item['sha256']}" for item in build["release_files"])
     report.extend(["", "Publication is separate from installed acceptance."])
     # Record the passing acceptance even if the optional draft step later fails.
-    comment = json.loads(
-        subprocess.check_output(
-            ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(report)]
-        )
-    )
-    print(f"Acceptance receipt: {comment['html_url']}")
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+        print("\n".join(report), file=summary)
     if os.environ["PREPARE_DRAFT"] != "true":
         return
 
@@ -704,7 +700,7 @@ def draft(root: Path) -> None:
         f"Windows 3.11/3.14 installed Hydrology Datapack v2 acceptance: https://github.com/{REPO}/actions/runs/{run_id}\n\n"
         "Compatible with Hydrology Datapack v1.4.0 (36 resources). "
         "Installed regression is not new scientific qualification or site-specific engineering adoption. "
-        "Review the release disposition under issue #1 before publication."
+        "Review the acceptance run before publication."
     )
     subprocess.run(
         [
@@ -751,20 +747,8 @@ def draft(root: Path) -> None:
     for record in build["release_files"]:
         verify_file(downloaded / record["filename"], record["bytes"], record["sha256"])
     print(f"Verified unpublished draft: {release['url']}")
-    report.extend(["", f"Verified unpublished draft: {release['url']}"])
-    subprocess.run(
-        [
-            "gh",
-            "api",
-            "--method",
-            "PATCH",
-            f"repos/{REPO}/issues/comments/{comment['id']}",
-            "-f",
-            "body=" + "\n".join(report),
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+        print(f"\nVerified unpublished draft: {release['url']}", file=summary)
 
 
 if __name__ == "__main__":

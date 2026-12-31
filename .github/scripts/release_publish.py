@@ -264,11 +264,8 @@ def publish() -> None:
         "",
     ]
     body.extend(f"- {item['filename']}: {item['bytes']} bytes, {item['sha256']}" for item in build["release_files"])
-    subprocess.run(
-        ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(body)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
+        print("\n".join(body), file=report)
     print(f"Verified immutable prerelease: {published['html_url']}")
 
 

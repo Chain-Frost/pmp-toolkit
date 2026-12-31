@@ -9,8 +9,9 @@ admit data, publish a package or establish engineering fitness.
 Open the [latest standard release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest).
 The publisher generates the wheel link and verification and installation
 commands from the accepted version. Match the tag and SHA-256 with the
-[publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1)
-before installing. If the receipt is pending, wait for verification.
+release's `SHA256SUMS.txt` asset before installing. Check the successful
+[publication workflow](https://github.com/Chain-Frost/pmp-toolkit/actions/workflows/auto-publish.yml)
+for that commit if verification is pending.
 Use the [v1.4.0 complete ZIP](DATAPACK.md#use-datapack-v140) for data.
 See [installation and upgrades](INSTALL.md) for user instructions.
 The remaining sections are for maintainers. See [release history](RELEASE_HISTORY.md)
@@ -173,7 +174,8 @@ merge or include `[skip release]` in the final merge message.
    rechecks the owner merge, opt-out, main, both ZIP digests and receipts.
 4. The publisher verifies the staged assets, publishes the immutable standard
    release, checks the direct tag and all four public downloads and verifies
-   GitHub attestations. It posts the GitHub receipt to #1.
+   GitHub attestations. It records the GitHub receipt in the Actions job summary;
+   the immutable release retains the build receipt and checksums. No issue comment is posted.
 5. The separate `pypi` job downloads only the accepted wheel and source archive,
    checks both SHA-256 values and the main tip, and publishes using OIDC.
    It checks the public PyPI version, filenames, hashes and withdrawal status.
@@ -224,7 +226,7 @@ The write job verifies the acceptance artifact digest, matching
 candidate and installed receipts, exact staged assets and tag target.
 It publishes the existing draft, verifies the resulting immutable
 prerelease and exact tag, re-downloads all four assets and records their
-identities under #1. Keep repository immutable releases enabled; the
+identities in the Actions job summary. Keep repository immutable releases enabled; the
 workflow cannot change repository settings. A failed publication must
 be investigated and retried for the same accepted candidate, never
 substituted with a later same-version build. The existing dev1, dev2 and

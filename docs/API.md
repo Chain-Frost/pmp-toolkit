@@ -121,6 +121,26 @@ status and `batch.record()` for the complete JSON-compatible batch record. Error
 layer, invalid batch structure and a source change during processing can
 raise before a batch is returned.
 
+## Replay manual GSDM chart depths
+
+Use `pmp_toolkit.methods.gsdm.engine.calculate_manual` to calculate a
+preliminary GSDM depth from evidenced duration-depth-area (DDA) chart readings.
+Supply the catchment area in km², the requested and applicable maximum
+durations in whole seconds, and the dimensionless moisture and elevation
+adjustment factors. Through one hour, use the combined terrain component.
+Above one hour, supply smooth and rough area fractions and depths in mm for
+each component with a positive fraction. The result retains the weighted
+chart depth, factor-adjusted depth and preliminary depth rounded to the
+nearest 10 mm.
+
+The base wheel ships a [machine-readable capability manifest](../src/pmp_toolkit/capabilities.json)
+for Ryan Tools discovery. Read it with
+`importlib.resources.files("pmp_toolkit").joinpath("capabilities.json")`.
+Its runnable example uses invented input values and needs no Datapack or
+optional dependencies. For a real catchment, establish method applicability
+and retain references for the area, duration limit, factors and chart
+readings. Engineering adoption is a separate step.
+
 ## Units and further workflows
 
 | Field | Unit |

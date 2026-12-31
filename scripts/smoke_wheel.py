@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import venv
 from pathlib import Path
+from textwrap import dedent
 from zipfile import ZipFile
 
 PACKAGE_FILES = {
@@ -16,6 +17,7 @@ PACKAGE_FILES = {
     "_arguments.py",
     "session.py",
     "_publication.py",
+    "capabilities.json",
     "core/validation.py",
     "py.typed",
     "methods/__init__.py",
@@ -240,6 +242,28 @@ def main() -> None:
             cwd=workdir,
             text=True,
         ).strip()
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-c",
+                dedent("""\
+                    import json
+                    from importlib import import_module
+                    from importlib.resources import files
+
+                    manifest = files('pmp_toolkit').joinpath('capabilities.json')
+                    capabilities = json.loads(manifest.read_text(encoding='utf-8'))
+                    assert capabilities
+                    for capability in capabilities:
+                        module = import_module(capability['module'])
+                        assert callable(getattr(module, capability['function']))
+                        exec(compile(capability['example'], capability['id'], 'exec'), {})
+                    """),
+            ],
+            cwd=workdir,
+            check=True,
+        )
         subprocess.run(
             [python, "-I", Path(__file__).with_name("synthetic_pack.py").resolve()],
             cwd=workdir,

@@ -11,7 +11,10 @@
       "duration-depth-area",
       "terrain weighting",
       "moisture adjustment",
-      "elevation adjustment"
+      "elevation adjustment",
+      "PMP applicability",
+      "GSDM duration limit",
+      "manual terrain weighting"
     ],
     "inputs": {
       "inputs": "GsdmInput with area in km², requested and applicable maximum durations in whole seconds, evidence references, a positive dimensionless moisture factor and a dimensionless elevation factor in [0.85, 1]. Above 3600 s include evidenced smooth and rough area fractions summing to one.",
@@ -23,10 +26,29 @@
       "depth": "DepthEstimate with raw readings, adjusted depth in millimetres and preliminary depth rounded to the nearest 10 mm, with ties rounded up.",
       "dda_evidence": "The supplied source locator for the chart readings."
     },
-    "limits": "The manual engine accepts area from 0 to 1000 km² and durations from 900 to 21600 seconds within the supplied applicability limit. Zero area is point screening. Establish method eligibility and the chart and factor evidence separately. The result provides a preliminary rainfall candidate for engineering review.",
-    "example": "from math import isclose\n\nfrom pmp_toolkit.core.models import RawDepth\nfrom pmp_toolkit.methods.gsdm.engine import (\n    Elevation,\n    GsdmInput,\n    Moisture,\n    TerrainFractions,\n    calculate_manual,\n)\n\ninputs = GsdmInput(\n    area_km2=20.0,\n    duration_s=7200,\n    maximum_duration_s=10800,\n    area_evidence=\"synthetic area\",\n    duration_limit_evidence=\"synthetic duration limit\",\n    moisture=Moisture(1.25, \"synthetic moisture factor\"),\n    elevation=Elevation(0.90, \"synthetic elevation factor\"),\n    terrain=TerrainFractions(0.25, 0.75, \"synthetic terrain fractions\"),\n)\ncomponents = (RawDepth(\"smooth\", 124.0), RawDepth(\"rough\", 180.0))\ncandidate = calculate_manual(inputs, components, evidence=\"synthetic chart readings\")\nassert candidate.weighted_dda_mm == 166.0\nadjusted_mm = candidate.depth.adjusted_mm\nassert adjusted_mm is not None and isclose(adjusted_mm, 186.75, rel_tol=0.0, abs_tol=1e-9)\nassert candidate.depth.preliminary_rounded_mm == 190.0\nassert candidate.depth.adopted_mm is None",
+    "limits": "The manual engine accepts area from 0 to 1000 km² and durations from 900 to 21600 seconds within the supplied applicability limit. Zero area is point screening. Establish method eligibility and the chart and factor evidence separately. The result provides a preliminary rainfall candidate for engineering review. Use a reviewed geographic duration limit. For durations above one hour supply terrain fractions. A passing arithmetic check does not establish site eligibility or an adopted depth.",
+    "example": "from dataclasses import replace\nfrom pmp_toolkit.methods.gsdm.dda import GsdmError\nfrom math import isclose\n\nfrom pmp_toolkit.core.models import RawDepth\nfrom pmp_toolkit.methods.gsdm.engine import (\n    Elevation,\n    GsdmInput,\n    Moisture,\n    TerrainFractions,\n    calculate_manual,\n)\n\ninputs = GsdmInput(\n    area_km2=20.0,\n    duration_s=7200,\n    maximum_duration_s=10800,\n    area_evidence=\"synthetic area\",\n    duration_limit_evidence=\"synthetic duration limit\",\n    moisture=Moisture(1.25, \"synthetic moisture factor\"),\n    elevation=Elevation(0.90, \"synthetic elevation factor\"),\n    terrain=TerrainFractions(0.25, 0.75, \"synthetic terrain fractions\"),\n)\ncomponents = (RawDepth(\"smooth\", 124.0), RawDepth(\"rough\", 180.0))\ncandidate = calculate_manual(inputs, components, evidence=\"synthetic chart readings\")\nassert candidate.weighted_dda_mm == 166.0\nadjusted_mm = candidate.depth.adjusted_mm\nassert adjusted_mm is not None and isclose(adjusted_mm, 186.75, rel_tol=0.0, abs_tol=1e-9)\nassert candidate.depth.preliminary_rounded_mm == 190.0\nassert candidate.depth.adopted_mm is None\n\n# A two-hour request cannot use a one-hour maximum.\ntry:\n    replace(inputs, maximum_duration_s=3600)\nexcept GsdmError as error:\n    assert \"applicability\" in str(error)\nelse:\n    raise AssertionError(\"Duration exceeded the supplied applicability limit\")",
     "expected": "For the synthetic two-hour GSDM case, the weighted chart depth is 166 mm, the adjusted depth is 186.75 mm and the preliminary rounded depth is 190 mm. The result has no adopted depth.",
     "requires": [],
-    "native": false
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "BoM GSDM manual method, chart interpolation and geographic duration limits. The caller supplies the reviewed limit and chart evidence.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/e331fbead5e610733b18fddef49d7bd0b9fa2f30/docs/GSDM.md#source-decisions",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/e331fbead5e610733b18fddef49d7bd0b9fa2f30/docs/validation/gsdm-duration-applicability.md"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic manual terrain weighting, moisture and elevation adjustment, rounding, absence of an adopted depth and rejection outside the supplied duration limit.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/e331fbead5e610733b18fddef49d7bd0b9fa2f30/tests/test_gsdm.py#L107-L157",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/e331fbead5e610733b18fddef49d7bd0b9fa2f30/src/pmp_toolkit/capabilities.json",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/e331fbead5e610733b18fddef49d7bd0b9fa2f30/scripts/smoke_wheel.py"
+        ]
+      }
+    }
   }
 ]

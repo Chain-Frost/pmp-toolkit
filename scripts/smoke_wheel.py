@@ -256,6 +256,12 @@ def main() -> None:
                     capabilities = json.loads(manifest.read_text(encoding='utf-8'))
                     assert capabilities
                     for capability in capabilities:
+                        if capability['id'] == 'gsdm.calculate_manual':
+                            evidence = capability['qualification']
+                            assert 'native_comparison' not in evidence
+                            for axis in ('source_reference', 'numerical_regression'):
+                                claim = evidence[axis]
+                                assert claim['status'] == 'supported' and claim['scope'].strip() and claim['references']
                         module = import_module(capability['module'])
                         assert callable(getattr(module, capability['function']))
                         exec(compile(capability['example'], capability['id'], 'exec'), {})

@@ -14,7 +14,9 @@
       "elevation adjustment",
       "PMP applicability",
       "GSDM duration limit",
-      "manual terrain weighting"
+      "manual terrain weighting",
+      "GSDM rainfall",
+      "GSDM depth"
     ],
     "inputs": {
       "inputs": "GsdmInput with area in km², requested and applicable maximum durations in whole seconds, evidence references, a positive dimensionless moisture factor and a dimensionless elevation factor in [0.85, 1]. Above 3600 s include evidenced smooth and rough area fractions summing to one.",
@@ -63,7 +65,9 @@
       "moisture adjustment",
       "DAF",
       "TAF",
-      "tropical storm method"
+      "tropical storm method",
+      "GTSMR rainfall",
+      "GTSMR depth"
     ],
     "inputs": {
       "table": "Prepared DepthAreaTable for one coastal annual, inland annual or SW WA winter case with the source area axis and interpolation policy.",
@@ -110,7 +114,9 @@
       "summer",
       "autumn",
       "EPW",
-      "topographic adjustment"
+      "topographic adjustment",
+      "GSAM rainfall",
+      "GSAM depth"
     ],
     "inputs": {
       "duration_s": "One admitted GSAM worksheet duration in whole seconds.",

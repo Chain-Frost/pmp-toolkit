@@ -64,6 +64,7 @@ artifacts = ["/.github/scripts/build_version.py"]
 [tool.hatch.build]
 include = [
     "/src/pmp_toolkit/**/*.py",
+    "/src/pmp_toolkit/capabilities.json",
     "/src/pmp_toolkit/py.typed",
     "/src/pmp_toolkit/data/schemas/index-v2.json",
     "/src/pmp_toolkit/data/schemas/manifest-v2.json",

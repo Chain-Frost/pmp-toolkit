@@ -79,7 +79,7 @@ across seven profiles plus a separate QGIS companion. The [distribution
 receipt](https://github.com/Chain-Frost/pmp-datapack/issues/11#issuecomment-7296341904) records identical sealed payloads and offline
 installation/rule loading on Windows Python 3.11.16 and 3.14.6. #3, #20,
 #24, #25, #28 and Datapack #11 are closed. These are immutable prereleases;
-PyPI is not published.
+these previews were never published to PyPI.
 
 The [PMP2 bounded integration receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1#issuecomment-7379215100)
 pins the [published dev2 GSDM/GTSMR preview](https://github.com/Chain-Frost/pmp-toolkit/releases/tag/v0.1.0.dev2) at

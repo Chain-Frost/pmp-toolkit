@@ -76,7 +76,7 @@ selections.
 Review scope, scientific limits and rights before merging. The protected owner
 merge authorises the [automatic standard release](#automatic-standard-releases).
 GitHub Actions records the build, installed acceptance and publication evidence
-on #1. PyPI and Datapack publication remain separate owner decisions.
+on #1. Datapack publication remains separate.
 
 Keep the existing main and tag immutability rulesets (Toolkit 28281478,
 28392533; Datapack 28281882, 28281885, 28281884) and immutable releases.
@@ -92,9 +92,7 @@ custodian separately prepares and verifies data assets and records the
 data-specific disposition before owner-authorised publication. Follow the
 [Datapack governance sequence](https://github.com/Chain-Frost/pmp-datapack/blob/ef694013d6a346d6a424ed25d23b796a9a6060d6/docs/DISTRIBUTION.md).
 The existing owner approval is not a blanket publisher licence or a
-verification of a not-yet-built draft. PyPI remains disabled; establish
-and independently review a fail-closed Trusted Publishing mechanism
-before any PyPI upload. No credentials or publishing permissions are
+verification of a not-yet-built draft. Development previews remain on GitHub. No credentials or publishing permissions are
 introduced by the artifact retention step.
 
 Publish only after all applicable gates pass. Corrections use a new
@@ -175,7 +173,25 @@ merge or include `[skip release]` in the final merge message.
    rechecks the owner merge, opt-out, main, both ZIP digests and receipts.
 4. The publisher verifies the staged assets, publishes the immutable standard
    release, checks the direct tag and all four public downloads and verifies
-   GitHub attestations. It posts the receipt to #1. No PyPI or data writes.
+   GitHub attestations. It posts the GitHub receipt to #1.
+5. The separate `pypi` job downloads only the accepted wheel and source archive,
+   checks both SHA-256 values and the main tip, and publishes using OIDC.
+   It checks the public PyPI version, filenames, hashes and withdrawal status.
+   The GitHub receipt alone confirms only GitHub publication.
+
+### PyPI publisher setup and recovery
+
+Register a pending publisher once at [PyPI](https://pypi.org/manage/account/publishing/)
+for project `pmp-toolkit`, owner `Chain-Frost`, repository `pmp-toolkit`,
+workflow `auto-publish.yml` and environment `pypi`. Only the upload job can
+request an identity token. It runs without a checkout or long-lived token.
+
+If registration or upload fails, correct the cause and rerun the failed
+job while the accepted commit remains current. Already uploaded files are
+skipped on retry and both hashes must still match. Investigate any mismatch
+before releasing a new version. Never replace an existing distribution.
+If main has advanced, use the next accepted merge. Manual GitHub recovery
+and preview jobs do not upload to PyPI.
 
 After creating a draft, the publisher allows up to 60 seconds of waiting
 between release-list reads if the tag is absent. It creates the draft once.
@@ -214,5 +230,4 @@ be investigated and retried for the same accepted candidate, never
 substituted with a later same-version build. The existing dev1, dev2 and
 public.3 releases remain unchanged.
 
-No PyPI publishing, data publication or private evidence access is
-introduced. Site-specific engineering adoption remains separate.
+Data publication and private evidence access remain separate. Site-specific engineering adoption remains separate.

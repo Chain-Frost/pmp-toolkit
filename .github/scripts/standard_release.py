@@ -25,6 +25,7 @@ from release_publish import (
     approved_merge,
     check_tag_policy,
     download_and_verify,
+    outputs,
     release_for_tag,
     verify_release,
 )
@@ -274,6 +275,11 @@ def main() -> None:
         publish(root, tag, build, main_sha=sha)
         if automatic:
             record_publication(tag, build, run_id, digest)
+            hashes = {item["filename"]: item["sha256"] for item in build["release_files"]}
+            outputs(
+                wheel=hashes[f"pmp_toolkit-{tag[1:]}-py3-none-any.whl"],
+                sdist=hashes[f"pmp_toolkit-{tag[1:]}.tar.gz"],
+            )
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
             print("Publication verified", tag, file=report)
             for key, value in (

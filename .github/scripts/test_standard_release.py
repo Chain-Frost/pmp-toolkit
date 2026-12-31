@@ -429,7 +429,12 @@ class MergeApprovalTests(unittest.TestCase):
             preview.approved_merge(self.merge)
 
     def test_publish_current_merge_from_same_run(self):
-        build = {"source_commit": self.merge, "source_tree": "c" * 40, "release_files": []}
+        files = [
+            {"filename": "pmp_toolkit-0.1.0-py3-none-any.whl", "sha256": "a" * 64},
+            {"filename": "pmp_toolkit-0.1.0.tar.gz", "sha256": "b" * 64},
+            {"filename": "receipt.json", "sha256": "c" * 64},
+        ]
+        build = {"source_commit": self.merge, "source_tree": "c" * 40, "release_files": files}
         with (
             patch.dict(
                 os.environ,
@@ -445,6 +450,7 @@ class MergeApprovalTests(unittest.TestCase):
             patch.object(standard, "verify_candidate", return_value=build) as verify,
             patch.object(standard, "publish") as publish,
             patch.object(standard, "record_publication") as receipt,
+            patch.object(standard, "outputs") as outputs,
         ):
             standard.main()
             self.assertEqual(verify.call_args.args[1:], (self.merge, TAG, "56", "57", "1", "d" * 64))
@@ -459,6 +465,7 @@ class MergeApprovalTests(unittest.TestCase):
                 standard.main()
             publish.assert_called_once()
             receipt.assert_called_once()
+            outputs.assert_called_once_with(wheel="a" * 64, sdist="b" * 64)
 
     def test_obsolete_commands_cannot_publish(self):
         for command in ("check-record", "publish-record", "rehearse"):

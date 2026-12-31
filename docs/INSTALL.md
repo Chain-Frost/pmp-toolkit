@@ -1,8 +1,22 @@
 # Install PMP Toolkit
 
 Use Python 3.11–3.14, subject to dependency wheel availability for your
-platform and Python version. Download the Toolkit wheel and the Hydrology
-Datapack independently from their GitHub releases.
+platform and Python version. Install the Toolkit in a fresh virtual environment.
+Download the Hydrology Datapack separately from GitHub.
+
+## Install from PyPI
+
+Once the first [standard release on PyPI](https://pypi.org/project/pmp-toolkit/) is available, run
+
+```sh
+python -m pip install --upgrade "pmp-toolkit[gis,reports,models]"
+python -m pip check
+pmp-toolkit --version
+```
+
+Use `python -m pip install pmp-toolkit` for the base package. For a specific
+engineering record, match the version and wheel hash against the GitHub
+receipt using the procedure below. This also works while a PyPI upload is pending.
 
 ## Install the Toolkit wheel
 

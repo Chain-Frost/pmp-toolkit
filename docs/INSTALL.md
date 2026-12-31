@@ -22,8 +22,8 @@ receipt using the procedure below. This also works while a PyPI upload is pendin
 
 1. Open the [latest standard Toolkit release](https://github.com/Chain-Frost/pmp-toolkit/releases/latest)
    and download its `.whl` asset. Match the release tag and the wheel's
-   SHA-256 with the corresponding [publication receipt](https://github.com/Chain-Frost/pmp-toolkit/issues/1).
-   Wait for the receipt if it is pending.
+   SHA-256 with the release's `SHA256SUMS.txt` asset.
+   Check the successful publication workflow for the release commit if verification is pending.
 2. From the download directory, create a virtual environment and activate
    it for your shell.
 
@@ -125,7 +125,7 @@ offline with the installed dependencies and extracted prepared resources.
 
 | Symptom | Check |
 | --- | --- |
-| Wheel or ZIP SHA-256 differs from the publication receipt | Confirm the exact release and asset filename, then download it again and recheck the digest. |
+| Wheel or ZIP SHA-256 differs from the published checksums | Confirm the exact release and asset filename, then download it again and recheck the digest. |
 | PowerShell blocks environment activation | Use `.venv\Scripts\python.exe -m pip` for package commands and `.venv\Scripts\pmp-toolkit.exe` for Toolkit commands. |
 | `pmp-toolkit` is missing or reports a different version | Confirm the intended environment is active and run `python -m pip show pmp-toolkit`. Repeat the installation in that environment if needed. |
 | pip cannot find a compatible dependency offline | Check the target Python version and architecture, the extras selected, and whether the wheelhouse contains a compatible binary for each dependency. |

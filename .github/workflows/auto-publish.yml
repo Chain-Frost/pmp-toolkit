@@ -50,7 +50,6 @@ jobs:
     permissions:
       contents: write
       actions: read
-      issues: write
     with:
       candidate_sha: ${{ needs.select.outputs.candidate_sha }}
       build_run_id: ${{ needs.select.outputs.build_run_id }}
@@ -65,7 +64,6 @@ jobs:
     permissions:
       contents: write
       actions: read
-      issues: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -97,7 +95,6 @@ jobs:
       contents: write
       pull-requests: read
       attestations: read
-      issues: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:

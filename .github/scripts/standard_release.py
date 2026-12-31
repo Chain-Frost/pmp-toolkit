@@ -134,7 +134,8 @@ def metadata(tag: str, sha: str) -> tuple[str, str]:
         url = f"https://github.com/{REPO}"
         notes += (
             f"\n\n[Download the wheel]({url}/releases/download/{tag}/{wheel})"
-            f" · [Verified hashes]({url}/issues/1) · [Data installation]({url}/blob/{sha}/docs/DATAPACK.md)"
+            f" · [Verified hashes]({url}/releases/download/{tag}/SHA256SUMS.txt)"
+            f" · [Data installation]({url}/blob/{sha}/docs/DATAPACK.md)"
             "\n\nIn a fresh Python environment, verify the download before installing.\n\n```sh\n"
             f"gh release verify {tag} --repo {REPO}\n"
             f"gh release verify-asset {tag} {wheel} --repo {REPO}\n"
@@ -238,11 +239,8 @@ def record_publication(tag: str, build: dict[str, Any], run_id: str, digest: str
         "|---|---:|---|",
     ]
     body.extend(f"| {item['filename']} | {item['bytes']} | `{item['sha256']}` |" for item in build["release_files"])
-    subprocess.run(
-        ["gh", "api", "--method", "POST", f"repos/{REPO}/issues/1/comments", "-f", "body=" + "\n".join(body)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
+        print("\n".join(body), file=report)
 
 
 def main() -> None:

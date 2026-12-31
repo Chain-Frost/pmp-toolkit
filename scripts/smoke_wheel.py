@@ -243,34 +243,6 @@ def main() -> None:
             text=True,
         ).strip()
         subprocess.run(
-            [
-                python,
-                "-I",
-                "-c",
-                dedent("""\
-                    import json
-                    from importlib import import_module
-                    from importlib.resources import files
-
-                    manifest = files('pmp_toolkit').joinpath('capabilities.json')
-                    capabilities = json.loads(manifest.read_text(encoding='utf-8'))
-                    assert capabilities
-                    for capability in capabilities:
-                        if capability['id'] == 'gsdm.calculate_manual':
-                            evidence = capability['qualification']
-                            assert 'native_comparison' not in evidence
-                            for axis in ('source_reference', 'numerical_regression'):
-                                claim = evidence[axis]
-                                assert claim['status'] == 'supported' and claim['scope'].strip() and claim['references']
-                        module = import_module(capability['module'])
-                        assert callable(getattr(module, capability['function']))
-                        exec(compile(capability['example'], capability['id'], 'exec'), {})
-                    """),
-            ],
-            cwd=workdir,
-            check=True,
-        )
-        subprocess.run(
             [python, "-I", Path(__file__).with_name("synthetic_pack.py").resolve()],
             cwd=workdir,
             check=True,
@@ -291,7 +263,7 @@ def main() -> None:
                 "--no-index",
                 "--find-links",
                 wheelhouse,
-                f"{wheel}[models]",
+                f"{wheel}[gis,models]",
             ],
             cwd=workdir,
             check=True,
@@ -326,6 +298,34 @@ def main() -> None:
                 "assert boundary.to_csv() == 'Time_hours,rain_a,rain_b\\n0,0,0\\n0.125,3.0,6.0\\n0.25,0,0\\n'; "
                 "assert exported.pyrorb_version == boundary.pyrorb_version == version('pyrorb'); "
                 "print('Installed optional PyRORB codec:', version('pyrorb')); ",
+            ],
+            cwd=workdir,
+            check=True,
+        )
+        subprocess.run(
+            [
+                python,
+                "-I",
+                "-c",
+                dedent("""\
+                    import json
+                    from importlib import import_module
+                    from importlib.resources import files
+
+                    manifest = files('pmp_toolkit').joinpath('capabilities.json')
+                    capabilities = json.loads(manifest.read_text(encoding='utf-8'))
+                    assert capabilities
+                    for capability in capabilities:
+                        evidence = capability['qualification']
+                        assert capability['native'] is False and 'native_comparison' not in evidence
+                        for axis in ('source_reference', 'numerical_regression'):
+                            claim = evidence[axis]
+                            assert claim['status'] == 'supported' and claim['scope'].strip() and claim['references']
+                        print(capability['id'], flush=True)
+                        module = import_module(capability['module'])
+                        assert callable(getattr(module, capability['function']))
+                        exec(compile(capability['example'], capability['id'], 'exec'), {})
+                    """),
             ],
             cwd=workdir,
             check=True,

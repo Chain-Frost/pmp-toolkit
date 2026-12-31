@@ -7,6 +7,17 @@ installed, pinned reference data. Start with the
 Install the `gis` extra for the examples on this page and `reports` for Word
 output. Use the version of this guide that accompanies your installed build.
 
+## Installed capability examples
+
+Read the wheel's curated capability entries with
+`importlib.resources.files("pmp_toolkit").joinpath("capabilities.json")`.
+The examples use synthetic inputs to check manual GSDM, preliminary GTSMR
+and GSAM, polygon rule screening, temporal rainfall increments, and gross
+rainfall export to RORB and TUFLOW. Each entry records its requirements and
+qualification evidence. Use `gis` for the polygon example and `models` for
+the exporters. Follow the practical workflow for verified project data and
+engineering evidence.
+
 ## Assess one polygon
 
 Save the example as a Python script and run it in the extracted Datapack

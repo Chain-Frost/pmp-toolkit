@@ -50,5 +50,284 @@
         ]
       }
     }
+  },
+  {
+    "id": "gtsmr.calculate_preliminary",
+    "module": "pmp_toolkit.methods.gtsmr",
+    "function": "calculate_preliminary",
+    "title": "Calculate preliminary GTSMR PMP from explicit depths and factors",
+    "keywords": [
+      "PMP",
+      "GTSMR",
+      "depth-area",
+      "moisture adjustment",
+      "DAF",
+      "TAF",
+      "tropical storm method"
+    ],
+    "inputs": {
+      "table": "Prepared DepthAreaTable for one coastal annual, inland annual or SW WA winter case with the source area axis and interpolation policy.",
+      "area_km2": "Catchment area in km² within the prepared source domain.",
+      "factors": "Evidenced CatchmentFactors with seasonal EPW in mm and dimensionless duration and topographic adjustment factors.",
+      "durations_s": "Requested exact supported native durations in whole seconds."
+    },
+    "result": {
+      "lookups": "Source nodes and interpolated raw depths in mm for each requested duration.",
+      "depths": "Separate raw, adjusted and preliminary rounded depths in mm."
+    },
+    "limits": "Establish geographic applicability and source admission before use. Use admitted duration and area axes and the declared interpolation policy. This engine refuses duration interpolation, area extrapolation and unavailable depth brackets. Preliminary depths require engineering review and adoption.",
+    "example": "from math import isclose\n\nfrom pmp_toolkit.core.models import SeasonKind\nfrom pmp_toolkit.methods.gtsmr import (\n    AreaInterpolation, AreaSample, CatchmentFactors, DepthAreaCurve, DepthAreaTable,\n    TableKind, calculate_preliminary, standard_durations,\n)\n\nkind = TableKind.COASTAL_ANNUAL\nsamples = (AreaSample(1, 200), AreaSample(100, 100))\ncurves = tuple(DepthAreaCurve(t, samples) for t in standard_durations(kind))\ntable = DepthAreaTable(kind, AreaInterpolation.LOG_AREA, \"Synthetic log-area control\", curves)\nfactors = CatchmentFactors(\n    60, SeasonKind.ANNUAL, 0.8, 1.25, \"synthetic EPW\", \"synthetic DAF\",\n    \"synthetic TAF\", \"explicit synthetic factors\",\n)\nresult = calculate_preliminary(table, 10.0, factors, durations_s=(86_400,))\n(lookup,) = result.lookups\n(depth,) = result.depths\nassert isclose(lookup.depth_mm, 150.0)\nassert isclose(depth.adjusted_mm, 75.0)\nassert depth.preliminary_rounded_mm == 80.0 and depth.adopted_mm is None",
+    "expected": "At 10 km² the synthetic 24-hour lookup gives 150 mm. The factors give 75 mm adjusted and 80 mm preliminary, with no adopted depth.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "BoM GTSMR case domains, factor formula and recorded interpolation policies.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/GTSMR.md#domain",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/GTSMR.md#factor-and-result-api"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic source brackets, interpolation axes, season restrictions and separated depth stages.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_gtsmr.py#L38-L99"
+        ]
+      }
+    }
+  },
+  {
+    "id": "gsam.calculate_preliminary",
+    "module": "pmp_toolkit.methods.gsam",
+    "function": "calculate_preliminary",
+    "title": "Calculate an ordinary preliminary GSAM depth from seasonal chart readings",
+    "keywords": [
+      "PMP",
+      "GSAM",
+      "Generalised Southeast Australia Method",
+      "summer",
+      "autumn",
+      "EPW",
+      "topographic adjustment"
+    ],
+    "inputs": {
+      "duration_s": "One admitted GSAM worksheet duration in whole seconds.",
+      "summer_raw_mm, autumn_raw_mm": "Positive raw summer and autumn chart depths in mm for the resolved duration and catchment area.",
+      "factors": "CatchmentFactors with separate seasonal EPWs in mm, an already modified catchment topographic factor and evidence for each.",
+      "raw_depth_evidence": "Source locator for the seasonal depth readings."
+    },
+    "result": {
+      "summer_adjusted_mm, autumn_adjusted_mm": "Separate adjusted seasonal depths in mm.",
+      "depth": "Preliminary depth based on the larger adjusted value, with both raw depths and the rounded preliminary value retained."
+    },
+    "limits": "This ordinary GSAM arithmetic requires separately established geographic eligibility, area and source qualification. Use the admitted duration nodes and already modified topographic factors. It leaves seasonal extensions, storm selection and engineering adoption to the applicable workflows.",
+    "example": "from math import isclose\n\nfrom pmp_toolkit.methods.gsam import CatchmentFactors, calculate_preliminary\n\nfactors = CatchmentFactors(60.6, 35.5, 1.5, \"synthetic summer\", \"synthetic autumn\", \"synthetic TAF\")\nresult = calculate_preliminary(259_200, 600, 1000, factors, raw_depth_evidence=\"Synthetic chart values\")\nassert isclose(result.summer_adjusted_mm, 675.0)\nassert isclose(result.autumn_adjusted_mm, 750.0)\nassert isclose(result.depth.adjusted_mm, 750.0)\nassert result.depth.preliminary_rounded_mm == 750.0 and result.depth.adopted_mm is None",
+    "expected": "The synthetic 72-hour summer and autumn adjusted depths are 675 and 750 mm respectively, yielding 750 mm preliminary with no adopted depth.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "BoM ordinary GSAM candidate scope, seasonal adjustments and separately reviewed eligibility.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/GSAM_QUALIFICATION.md#integrated-ordinary-scope"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic seasonal maxima, independently calculated Decimal factors and rejected non-native durations.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_gsam.py#L20-L49",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_gsam.py#L81-L90"
+        ]
+      }
+    }
+  },
+  {
+    "id": "polygon.evaluate_applicability",
+    "module": "pmp_toolkit.gis.applicability",
+    "function": "evaluate_applicability",
+    "title": "Screen a catchment polygon against supplied PMP applicability rules",
+    "keywords": [
+      "PMP polygon assessment",
+      "GIS",
+      "GIS catchment",
+      "applicability",
+      "coverage",
+      "boundary overlap",
+      "assess-polygon"
+    ],
+    "inputs": {
+      "catchment": "ResolvedCatchment from a valid polygon with a known CRS. Use resolve_geometry for in-memory polygons.",
+      "method, season, duration_s": "Requested Method, Season and whole-second duration.",
+      "rules": "Explicitly qualified ZoneRule objects with equal-area region, coverage, area and duration limits, boundary uncertainty and source references."
+    },
+    "result": {
+      "decisions": "ApplicabilityDecision records including status, reason, overlap and coverage fractions and provenance when available."
+    },
+    "limits": "Synthetic boundaries demonstrate rule evaluation only. Use pmp-toolkit assess-polygon or AssessmentSession.assess_polygon with a verified project Datapack for national rules, evidence-based factor extraction and depth assessment. Polygon overlap alone cannot establish a design depth.",
+    "example": "from math import isclose\n\nfrom shapely.geometry import box\n\nfrom pmp_toolkit.core.models import Applicability, Method, PackReference, ResourceReference, Season, SeasonKind\nfrom pmp_toolkit.gis.applicability import ZoneRule, evaluate_applicability\nfrom pmp_toolkit.gis.catchments import AREA_CRS, resolve_geometry\n\nx, y = 1_147_000, -4_213_000\nseason = Season(SeasonKind.ANNUAL)\nresource = ResourceReference(\n    PackReference(\"synthetic\", \"spatial\", \"0\" * 64),\n    \"synthetic-zones\", \"1\", \"synthetic-zone-schema\", \"1\" * 64,\n    (\"synthetic\",), (\"notices/synthetic.txt\",),\n)\nrule = ZoneRule(\n    Method.GSDM, season, \"synthetic\",\n    box(x, y, x + 10_000, y + 10_000),\n    box(x - 5000, y - 5000, x + 15_000, y + 15_000),\n    (3600,), 0.0, 100.0, 10.0, resource,\n)\n\nfor offset, status, fraction in (\n    (100, Applicability.APPLICABLE, 1.0), (-500, Applicability.UNCERTAIN, 0.5),\n):\n    polygon = box(x + offset, y + 100, x + offset + 1000, y + 1100)\n    catchment = resolve_geometry(polygon, AREA_CRS)\n    decision, = evaluate_applicability(catchment, Method.GSDM, season, 3600, (rule,))\n    assert isclose(catchment.area_km2, 1.0)\n    assert decision.applicability is status\n    assert isclose(decision.overlap_fraction, fraction)\n    assert decision.coverage_fraction == 1.0 and decision.resource == resource",
+    "expected": "The two synthetic one-square-kilometre polygons have full source coverage. The interior polygon is applicable and the 50%-overlap polygon is uncertain.",
+    "requires": [
+      "pmp-toolkit[gis]"
+    ],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Polygon CRS and regional rule inputs for eligibility. The project workflow additionally uses explicit data and factor evidence.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/GIS_CONTRACT.md",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/PRACTICAL_WORKFLOW.md#2-single-catchment-eligibility-and-depth"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic interior, boundary, incomplete coverage and partial overlap tests; installed synthetic profiles also exercise assess_polygon.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_gis_applicability.py#L49-L70",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_polygon_workflow.py#L117-L165"
+        ]
+      }
+    }
+  },
+  {
+    "id": "temporal.rainfall_series",
+    "module": "pmp_toolkit.rainfall.temporal",
+    "function": "rainfall_series",
+    "title": "Project a selected storm temporal pattern to gross rainfall intervals",
+    "keywords": [
+      "hyetograph",
+      "temporal pattern",
+      "rainfall time series",
+      "storm duration",
+      "mass balance",
+      "GSDM",
+      "GTSMR",
+      "GSAM"
+    ],
+    "inputs": {
+      "selection": "SelectedPattern from select_pattern for a method, duration, zone, season and area where applicable. Use load_pattern with verified data profiles for supplied source patterns.",
+      "gross_depth_mm": "Explicitly selected nonnegative gross depth in mm.",
+      "timestep_seconds": "Positive timestep in whole seconds. The final bin can be shorter."
+    },
+    "result": {
+      "intervals": "Elapsed start and end times in seconds, interval fractions and increments and cumulative gross depth in mm."
+    },
+    "limits": "Pattern selection uses the admitted method and area/season/duration axes. Establish event applicability and depth selection separately. The interval depths are gross rainfall. Check loss treatment and model timing in the downstream workflow.",
+    "example": "from math import fsum, isclose\n\nfrom pmp_toolkit.core.models import Method\nfrom pmp_toolkit.rainfall.temporal import PatternCatalog, PatternGroup, TemporalPattern, rainfall_series, select_pattern\n\npattern = TemporalPattern(\n    \"demo\", \"gsdm\", None, None, \"synthetic cumulative fractions\",\n    (0.0, 0.25, 0.5, 0.75, 1.0), (0.0, 0.25, 0.25, 0.75, 1.0),\n)\ncatalog = PatternCatalog(Method.GSDM, None, (PatternGroup(None, None, (), (pattern,)),))\nselection = select_pattern(catalog, duration_seconds=1200, catchment_area_km2=3.0, pattern_id=\"demo\")\nseries = rainfall_series(selection, 100.0, 500)\nassert series.time_edges_seconds == (0, 500, 1000, 1200)\nfor interval, expected in zip(series.intervals, (25.0, 175.0 / 3.0, 50.0 / 3.0), strict=True):\n    assert isclose(interval.depth_mm, expected)\nassert isclose(fsum(interval.depth_mm for interval in series.intervals), 100.0)\nassert series.intervals[-1].cumulative_depth_mm == 100.0",
+    "expected": "The 100 mm synthetic storm occupies 500 s, 500 s and 200 s bins with about 25.00, 58.33 and 16.67 mm respectively.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Temporal pattern selection, piecewise-linear cumulative projection and event clock.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/TEMPORAL.md#calculation",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/PRACTICAL_WORKFLOW.md#5-catchment-with-subcatchments-gtsmr-spatial-rainfall-temporal-rainfall-and-models"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Aligned and unaligned bins including short final bin, mass conservation, seasonal and standard area selection.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_temporal.py#L72-L130"
+        ]
+      }
+    }
+  },
+  {
+    "id": "model_exports.render_rorb_stm",
+    "module": "pmp_toolkit.rainfall.model_exports",
+    "function": "render_rorb_stm",
+    "title": "Render a gross rainfall storm to a RORB DESIGN STM",
+    "keywords": [
+      "PMP model export",
+      "RORB",
+      "DESIGN STM",
+      "gross rainfall",
+      "PyRORB",
+      "hyetograph"
+    ],
+    "inputs": {
+      "storm": "GrossStorm with reviewed gross increments and a common supported regular clock.",
+      "model_subarea_order, calculation_increments": "Explicit complete model subarea ordering and positive integer RORB calculation increments.",
+      "title": "Printable ASCII storm title."
+    },
+    "result": {
+      "payload": "Serialized RORB DESIGN STM bytes with codec version and conversion inputs retained."
+    },
+    "limits": "A single subarea can use direct depths. Weighted subarea output requires proportional interval patterns. Model-ready use needs a verified parent depth/volume target and reviewed model mapping. The export supplies gross rainfall for downstream routing and losses.",
+    "example": "from decimal import Decimal\n\nfrom pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_rorb_stm\n\nstorm = GrossStorm(\n    \"demo\", \"historical\", \"Synthetic diagnostic storm\",\n    (0, 450, 900), (SubareaRainfall(\"A\", 2.0, 4.0, (3.0, 1.0)),),\n)\n\nfrom pyrorb.rorb_codec import parse_direct_design_stm\n\nexport = render_rorb_stm(storm, (\"A\",), 5, title=\"Synthetic storm\")\ndecoded = parse_direct_design_stm(export.payload).model\nassert decoded.interval_depths_mm == (Decimal(3), Decimal(1))\nassert decoded.timestep_hours == Decimal(\"0.125\")\nassert storm.total_volume_m3 == 8000.0",
+    "expected": "Decoding the synthetic direct STM retains the 0.125 h clock and 3 mm then 1 mm increments. Its input storm volume is 8,000 m³.",
+    "requires": [
+      "pmp-toolkit[models]"
+    ],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "RORB regular clock and subarea ordering, direct and proportional weighted encodings and model-readiness evidence.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/MODEL_EXPORTS.md"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Exact literal RORB export and decode with independent reconstruction checks.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_model_exports.py#L303-L342",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_model_exports.py#L398-L431"
+        ]
+      }
+    }
+  },
+  {
+    "id": "model_exports.render_tuflow_csv",
+    "module": "pmp_toolkit.rainfall.model_exports",
+    "function": "render_tuflow_csv",
+    "title": "Render gross rainfall to a TUFLOW metric STEPPED boundary CSV",
+    "keywords": [
+      "PMP model export",
+      "TUFLOW",
+      "STEPPED",
+      "BC database",
+      "rainfall boundary",
+      "gross rainfall"
+    ],
+    "inputs": {
+      "storm": "GrossStorm with reviewed interval depths and common time edges in whole seconds.",
+      "column_mapping": "Explicit complete mapping from storm subarea identifiers to rainfall CSV columns."
+    },
+    "result": {
+      "boundary": "Canonical rainfall boundary with time edges and subarea totals. to_csv returns metric STEPPED data with Time_hours and incremental depths in mm. write_bc_files can publish a paired BC database."
+    },
+    "limits": "Review the receiving model boundary names, timing and rainfall conventions. A wet end can produce a boundary-only dry row. Model-ready use needs a verified parent depth/volume target. The export carries gross rainfall and does not run the model.",
+    "example": "from decimal import Decimal\n\nfrom pmp_toolkit.rainfall.model_exports import GrossStorm, SubareaRainfall, render_tuflow_csv\n\nstorm = GrossStorm(\n    \"demo\", \"historical\", \"Synthetic diagnostic storm\",\n    (0, 450, 900), (SubareaRainfall(\"A\", 2.0, 4.0, (3.0, 1.0)),),\n)\n\nexport = render_tuflow_csv(storm, ((\"A\", \"Rain_A\"),))\nassert export.boundary.time_edges_seconds == (0, 450, 900)\nassert export.boundary.totals_mm == (Decimal(4),)\nassert export.to_csv().splitlines() == [\"Time_hours,Rain_A\", \"0,0\", \"0.125,3.0\", \"0.25,1.0\", \"0.375,0\"]\nassert storm.total_volume_m3 == 8000.0",
+    "expected": "The synthetic boundary contains 3 mm then 1 mm at the two interval ends and a dry terminal row, preserving 4 mm total and 8,000 m³ in the input storm.",
+    "requires": [
+      "pmp-toolkit[models]"
+    ],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Metric STEPPED rainfall timing, explicit boundary mapping and reviewed gross storm inputs.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/docs/MODEL_EXPORTS.md"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Literal TUFLOW CSV, independent interval and volume checks, trailing dry row and explicit BC file names.",
+        "references": [
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_model_exports.py#L471-L505",
+          "https://github.com/Chain-Frost/pmp-toolkit/blob/6388d438d25ef375d3a05dabfabf15c5a150275c/tests/test_model_exports.py#L710-L760"
+        ]
+      }
+    }
   }
 ]
